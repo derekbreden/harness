@@ -32,8 +32,8 @@ CLASS_NAME = "WhisperTranscriber"
 DEFAULT_GPU = os.environ.get("HARNESS_WHISPER_GPU", "L4")
 DEFAULT_MODEL = "turbo"
 BAKED_MODELS = ("turbo", "small.en")
-MAX_CONTAINERS = 8
-SCALEDOWN_WINDOW_SECS = 180
+MAX_CONTAINERS = 2
+SCALEDOWN_WINDOW_SECS = 45
 LOCKBOX_BIN = Path.home() / ".local/bin/lockbox"
 
 app = modal.App(APP_NAME)
