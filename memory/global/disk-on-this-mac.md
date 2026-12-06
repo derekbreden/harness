@@ -21,7 +21,7 @@ Free disk is the swap ceiling on this 8 GB Apple M3 — disk exhaustion under sw
 
 ### Current Mac storage configuration
 
-- **Spotlight:** `~/Developer` is excluded in System Settings → Spotlight → Search Privacy (so `mdfind` returns nothing under `~/Developer` and `mds_stores` stops burning CPU on build trees).
+- **Spotlight:** `~/Developer`, `~/.gemini`, `~/.codex`, `~/.cache`, `~/.platformio`, `~/.local`, `~/.cargo`, and `~/.rustup` are excluded in System Settings → Spotlight → Search Privacy (so `mdfind` returns nothing under those trees and `mds_stores` stops burning CPU/RAM on build caches and agent stores).
 - **iCloud Drive & transcript offloading:** Derek has the 2 TB iCloud plan (`brctl quota` prints remaining room; `defaults read com.apple.bird optimize-storage` is `1`; Photos uses Optimize Mac Storage). Archived Claude, Codex, and Antigravity transcripts are offloaded hourly to `iCloud Drive/Agent transcripts/` by `~/Developer/harness/offload/transcript_offload.py` ([[archived-transcripts-in-icloud]]).
 - **`brctl evict` delay:** `brctl evict <file>` succeeds only on uploaded files (setting `SF_DATALESS`) and does not immediately increase `df` — CloudKit retains purgeable clones in `~/Library/Caches/CloudKit/com.apple.bird/.../MMCS/ClonedFiles` until macOS reclaims them.
 - **Claude Desktop Cowork VM disabled:** `preferences.secureVmFeaturesEnabled: false` in `~/Library/Application Support/Claude/claude_desktop_config.json` disables the ~12 GiB Cowork VM (`claudevm.bundle`) while keeping Claude Code working and preventing VM re-downloads on app updates.
