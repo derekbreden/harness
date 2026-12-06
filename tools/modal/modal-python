@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Lockbox-authenticated Python interpreter from the shared harness Modal venv.
+set -euo pipefail
+
+VENV="${HARNESS_MODAL_VENV:-$HOME/.local/share/harness/modal-venv}"
+BIN="$VENV/bin/python"
+LOCKBOX="${HARNESS_LOCKBOX_BIN:-$HOME/.local/bin/lockbox}"
+
+if [ ! -x "$BIN" ]; then
+  echo "modal-python: missing venv binary at $BIN (run ~/Developer/harness/install.sh)" >&2
+  exit 127
+fi
+
+if [ -n "${MODAL_TOKEN_ID:-}" ] && [ -n "${MODAL_TOKEN_SECRET:-}" ]; then
+  exec "$BIN" "$@"
+fi
+
+if [ ! -x "$LOCKBOX" ]; then
+  echo "modal-python: credentials not in env and lockbox not found at $LOCKBOX" >&2
+  exit 127
+fi
+
+exec "$LOCKBOX" run \
+  -e MODAL_TOKEN_ID=modal-token-id \
+  -e MODAL_TOKEN_SECRET=modal -- \
+  "$BIN" "$@"

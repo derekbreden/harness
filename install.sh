@@ -82,17 +82,44 @@ for proj_dir in "$REPO"/memory/projects/*; do
   echo "memory   -> ~/.claude/projects/$encoded/memory -> $proj_dir"
 done
 
-# 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, lockbox, and walkguard.
-mkdir -p "$HOME/.local/bin"
+# 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, lockbox, modal, video-venv, and walkguard.
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/harness"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
-  "$REPO/tools/lockbox/lockbox" "$REPO/tools/walkguard/walkguard" 2>/dev/null || true
+  "$REPO/tools/lockbox/lockbox" "$REPO/tools/walkguard/walkguard" \
+  "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
+  "$REPO/tools/video-venv/video-python" "$REPO/tools/video-venv/mlx_whisper" \
+  "$REPO/tools/video-venv/setup.sh" 2>/dev/null || true
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
+ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
+ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
+ln -sfn "$REPO/tools/video-venv/video-python" "$HOME/.local/bin/video-python"
+ln -sfn "$REPO/tools/video-venv/mlx_whisper" "$HOME/.local/bin/mlx_whisper"
+
+MODAL_VENV="${HARNESS_MODAL_VENV:-$HOME/.local/share/harness/modal-venv}"
+if [ ! -x "$MODAL_VENV/bin/modal" ]; then
+  MODAL_PY=/opt/homebrew/opt/python@3.13/bin/python3.13
+  [ -x "$MODAL_PY" ] || MODAL_PY="$(command -v python3)"
+  if command -v uv >/dev/null 2>&1; then
+    uv venv --python "$MODAL_PY" "$MODAL_VENV"
+    uv pip install --python "$MODAL_VENV/bin/python" -r "$REPO/tools/modal/requirements.txt"
+  else
+    "$MODAL_PY" -m venv "$MODAL_VENV"
+    "$MODAL_VENV/bin/pip" install -r "$REPO/tools/modal/requirements.txt"
+  fi
+fi
+
 echo
 echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
+echo "cli      -> ~/.local/bin/{modal,modal-python} -> $MODAL_VENV"
+if [ -x "${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}/bin/python3" ]; then
+  echo "cli      -> ~/.local/bin/{video-python,mlx_whisper} -> ${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}"
+else
+  echo "cli      -> ~/.local/bin/{video-python,mlx_whisper} (venv missing; run tools/video-venv/setup.sh)"
+fi
 for tool in rg grep find fd bfs ugrep ag; do
   ln -sfn "$REPO/tools/walkguard/walkguard" "$HOME/.local/bin/$tool"
 done

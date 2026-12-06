@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Python 3 interpreter from the shared harness video/audio/Whisper venv.
+set -euo pipefail
+
+VENV="${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}"
+BIN="$VENV/bin/python3"
+
+if [ ! -x "$BIN" ]; then
+  echo "video-python: missing venv binary at $BIN (run ~/Developer/harness/tools/video-venv/setup.sh)" >&2
+  exit 127
+fi
+
+exec "$BIN" "$@"
