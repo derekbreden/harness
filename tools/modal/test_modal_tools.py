@@ -87,6 +87,27 @@ class ModalWrapperTests(unittest.TestCase):
             self.assertEqual(res.returncode, 127)
             self.assertIn("missing venv binary", res.stderr)
 
+    def test_modal_whisper_wrapper_invokes_modal_python_with_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            venv = root / "venv"
+            make_exec(venv / "bin" / "python", "#!/usr/bin/env bash\nprintf 'PY:%s\\n' \"$*\"\n")
+            env = {
+                "PATH": os.environ["PATH"],
+                "HOME": str(root),
+                "HARNESS_MODAL_VENV": str(venv),
+                "MODAL_TOKEN_ID": "test-id",
+                "MODAL_TOKEN_SECRET": "test-secret",
+            }
+            res = subprocess.run(
+                [str(TOOLS_DIR / "modal-whisper"), "deploy"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(res.stdout, f"PY:{TOOLS_DIR / 'modal_whisper.py'} deploy\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -87,6 +87,7 @@ mkdir -p "$HOME/.local/bin" "$HOME/.local/share/harness"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
   "$REPO/tools/lockbox/lockbox" "$REPO/tools/walkguard/walkguard" \
   "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
+  "$REPO/tools/modal/modal-whisper" "$REPO/tools/modal/modal_whisper.py" \
   "$REPO/tools/video-venv/video-python" "$REPO/tools/video-venv/mlx_whisper" \
   "$REPO/tools/video-venv/setup.sh" 2>/dev/null || true
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
@@ -94,6 +95,7 @@ ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcrip
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
 ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
+ln -sfn "$REPO/tools/modal/modal-whisper" "$HOME/.local/bin/modal-whisper"
 ln -sfn "$REPO/tools/video-venv/video-python" "$HOME/.local/bin/video-python"
 ln -sfn "$REPO/tools/video-venv/mlx_whisper" "$HOME/.local/bin/mlx_whisper"
 
@@ -114,7 +116,7 @@ echo
 echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
-echo "cli      -> ~/.local/bin/{modal,modal-python} -> $MODAL_VENV"
+echo "cli      -> ~/.local/bin/{modal,modal-python,modal-whisper} -> $MODAL_VENV"
 if [ -x "${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}/bin/python3" ]; then
   echo "cli      -> ~/.local/bin/{video-python,mlx_whisper} -> ${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}"
 else
