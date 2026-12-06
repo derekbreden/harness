@@ -9,11 +9,12 @@ Notes live in `~/Developer/harness/memory/global/`.
 - [find/grep are wrappers](shell-find-grep-are-wrappers.md) — `walkguard` blocks `$HOME`/iCloud tree walks (`WALKGUARD_ALLOW=1`); `find` is `bfs`; `set -e` is a no-op; zsh doesn't split `$VAR`; `${VAR}:path`; `git grep -E` has no `\b`; `pgrep -f` matches its own shell; `cmd >/dev/null | x` still pipes stdout (`MULTIOS`)
 - [Lockbox secret store](lockbox-secrets.md) — API keys live in the login keychain via `lockbox` (`lockbox list`); use `lockbox run -e <name> -- cmd`, never print a value, export one from `.zshrc`, or run `security dump-keychain -d`; give Derek `lockbox set <name>` for new keys
 - [Mac Bluetooth tools](mac-bluetooth-tools.md) — a CoreBluetooth binary from a Claude shell dies in TCC; bundle as an ad-hoc-signed `.app`
-- [Modal cloud compute](modal-cloud.md) — `~/.local/bin/modal` and `modal-python` auto-auth via lockbox (`MODAL_TOKEN_ID=modal-token-id`, `MODAL_TOKEN_SECRET=modal`) for workspace `derekbreden`; use `enumerate(fn.map(...))` instead of `zip`
+- [Modal cloud compute](modal-cloud.md) — `~/.local/bin/modal` and `modal-python` (`harness/tools/modal/`, `~/.local/share/harness/modal-venv`) auto-auth via lockbox (`MODAL_TOKEN_ID=modal-token-id`, `MODAL_TOKEN_SECRET=modal`) for workspace `derekbreden`; use `enumerate`/`list` on `.map(...)`
 - [OpenCode API returns keys](opencode-api-returns-keys.md) — `opencode-cli api model.list` puts each provider's key in `settings.apiKey`; print ids and variant ids only
 - [OpenCode Desktop is patched](opencode-desktop-patched.md) — ad-hoc-signed 2.4.2 with Archive in Side tabs menus; restore original before updating
 - [Prime means the logo](amazon-prime-logo-check.md) — "FREE delivery for Prime members" isn't Prime; verify `✓prime` logo or `#desktop_buybox i.a-icon-prime`
 - [Rust on this Mac](rust-on-this-mac.md) — Homebrew rustup at `/opt/homebrew/opt/rustup/bin` (off PATH), brew cmake, 104-byte Unix socket limit
 - [USB boards on this Mac](usb-boards-on-this-mac.md) — `system_profiler SPUSBDataType` is empty; use `SPUSBHostDataType` and `ioreg` `Port-USB-C`
+- [Video & Whisper venv](video-venv.md) — shared `video-python` and `mlx_whisper` on PATH (`harness/tools/video-venv/`, `~/.local/share/harness/video-venv`: mlx-whisper, Pillow, SciPy, NumPy, PyTorch)
 - [Voice narration](voice-narration.md) — ElevenLabs `Eleven v4` with `Roger - Calm, Clear and Neutral` (`1L0ubPimgT4w6tFx3EmH`) is the standard voice (`Jack John` as upbeat alt); Fish Audio and Voice Changer STS ruled out
 - [Which Chrome is connected](chrome-check-which-browser.md) — in Claude in Chrome, closed Mac Chrome silently falls back to the Windows work laptop; check `list_connected_browsers`

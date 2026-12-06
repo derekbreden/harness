@@ -9,7 +9,7 @@ metadata:
 `hsm-marketing` (`kitchen-scene`, `studio-stage`, `studio-render`) dispatches native Blender `5.1.2` Cycles renders to Modal cloud GPUs by default (`tools/render/modal_blender.py`, commit `cd4abc769`), keeping heavy GPU/RAM work off this Mac.
 
 - **Deployed app:** `hsm-blender` (`BlenderRenderer`) in Modal workspace `derekbreden`, pinned to `bpy==5.1.2` on NVIDIA `L40S` (`OPTIX`) with GPU memory snapshots (`enable_gpu_snapshot=True`), `scaledown_window=180s`, `max_containers=16`, and zlib bundle transport.
-- **Local runtime & auth:** see [[modal-cloud]] (`~/.local/bin/modal` and `~/.local/bin/modal-python` wrap `~/.local/share/hsm/modal-venv` with lockbox keys `modal-token-id` + `modal`; override Python with `HSM_MODAL_PYTHON`).
+- **Local runtime & auth:** see [[modal-cloud]] (`modal` and `modal-python` on `PATH`, backed by `~/.local/share/harness/modal-venv` + lockbox keys `modal-token-id`/`modal`; override Python with `HSM_MODAL_PYTHON`).
 - **Redeploy after editing `tools/render/blender_adapter.py` or `tools/render/modal_blender.py`:**
 
 ```sh
