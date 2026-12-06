@@ -1,42 +1,43 @@
 # lockbox
 
-macOS Login Keychain secret store for Derek's cross-harness setup (`~/.local/bin/lockbox`, linked by `install.sh`).
+`lockbox` keeps API keys and tokens in the macOS login keychain instead of in files (`~/.local/bin/lockbox`, linked by `install.sh`).
 
-- **Encrypted at rest:** Secrets live inside macOS `login.keychain-db` (encrypted with your Mac login password on top of FileVault full-disk encryption) under service `dev.derekbreden.lockbox:<name>`.
-- **Zero leakage:** Secrets are written via `/usr/bin/security -i` (`-X <hex>` over stdin) so they never appear in `argv`, `ps`, shell history, or plaintext manifests. `~/.config/lockbox/index.json` (`chmod 600`) stores only key names, default env var names, 8-char SHA-256 fingerprints, timestamps, and optional mirror paths.
-- **No Keychain popups while logged in:** Items are added with `-T /usr/bin/security`, allowing silent reads during an unlocked login session.
+## What it protects
+
+- A key in lockbox is not in a file, so a search, backup, sync, `cat` or commit cannot pick it up. The login keychain is encrypted with the Mac login password, on a FileVault disk, under service `dev.derekbreden.lockbox:<name>`.
+- A value reaches `/usr/bin/security` on stdin, so it never appears in a process list or in shell history.
+- `~/.config/lockbox/index.json` (`chmod 600`) holds each key's name, environment variable, optional file copy and update time, and nothing derived from the value.
+
+Any program running as Derek, every agent session included, can read every lockbox key with one command and no prompt (items carry `-T /usr/bin/security`). lockbox keeps keys out of files; it does not keep them from programs.
 
 ## Commands
 
 ```sh
-# Add or rotate a key (hidden paste prompt — never hits shell history)
-lockbox set elevenlabs
-
-# Or read from clipboard and immediately clear clipboard
-lockbox set elevenlabs --clip
-
-# Run a command with key(s) injected ONLY into the child process environment
-lockbox run -e elevenlabs -- python3 render.py
-lockbox run -e render -- render deploys list srv-d7oqj0og4nts7384fgog --output json
-lockbox run -e XI_API_KEY=elevenlabs -- ./my-tool
-
-# Inspect registered keys and health (never prints secret values)
-lockbox list
-lockbox doctor
-
-# Read a raw key value (for shell substitution or tools expecting an env var)
-lockbox get elevenlabs
-lockbox has elevenlabs
-
-# Migrate an existing plaintext key file safely (verifies round-trip before deleting)
-lockbox import render ~/.config/homesodamachine/render-api-key --delete
-
-# Remove a key
+lockbox set elevenlabs                                # hidden paste prompt
+lockbox set elevenlabs --clip                         # reads the clipboard, then clears it
+lockbox run -e elevenlabs -- python3 render.py        # the key goes into that command's environment only
+lockbox run -e XI_API_KEY=elevenlabs -- ./my-tool     # under another variable name
+lockbox list                                          # names and status, never values
+lockbox doctor                                        # disk encryption, entries, file copies, keys exported by shell startup files
+lockbox has elevenlabs                                # exit 0 when present
+lockbox get elevenlabs                                # prints the value
+lockbox import render ~/keys/render-api-key --delete  # moves a plaintext key file in, then deletes it
 lockbox rm old-key
 ```
 
-## Keychain vs. PEM / Dock-App Mirrors
+`get` prints the value to stdout, and whatever captures that output keeps it. In an agent session use `run`, or read the value inside one process.
 
-- **API keys & tokens** (`elevenlabs`, `openai`, `gemini`, `render`, `anthropic`, `tinker`) live canonically in `lockbox`.
-- **Dock apps requiring `{file:...}`** (OpenCode Desktop's `opencode.jsonc` reads `~/.config/opencode/tinker_api_key` and `~/.claude/anthropic_api_key` directly when launched from the Dock) register those `chmod 600` paths as `file_mirror` entries; rotating the key via `lockbox set <name>` updates both Login Keychain and the mirror atomically, and `lockbox doctor` verifies SHA-256 parity.
-- **PEM / `.p8` signing certificates** (`~/.config/homesodamachine/*.pem`, `apns/*.p8`, `~/.appstoreconnect/private_keys/`) remain `chmod 600` files on FileVault because Apple `xcrun` and Rust PEM loaders open certificate files directly by path.
+## Limits
+
+- A value holds up to about 1,900 characters of plain text, fewer with line breaks or non-ASCII characters; `set` refuses a longer one and changes nothing. `/usr/bin/security` reads commands in 4,096-character lines.
+- A value with line breaks or non-ASCII characters is stored as `lockbox-b64:` plus base64, because `security find-generic-password -w` hex-dumps such values. `lockbox get` returns the original.
+- lockbox runs under `/usr/bin/python3 -I`, apart from whichever `python3` is first on `PATH`.
+
+## File copies and signing keys
+
+- OpenCode Desktop launched from the Dock reads `{file:...}` paths, so `anthropic` and `tinker` keep `chmod 600` file copies (`~/.claude/anthropic_api_key`, `~/.config/opencode/tinker_api_key`). `lockbox set <name>` updates the keychain and the copy together, and `lockbox doctor` reports both.
+- Signing keys and certificates (`~/.config/homesodamachine/*.pem`, `apns/*.p8`, `~/.appstoreconnect/private_keys/`) stay `chmod 600` files, because `xcrun` and the Rust PEM loaders open them by path.
+
+## Tests
+
+`tools/lockbox/test_lockbox.py` runs every command, and the hidden prompt on a pseudo-terminal, against a throwaway service prefix in the login keychain.

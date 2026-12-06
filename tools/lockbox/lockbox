@@ -1,19 +1,22 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """
-lockbox — macOS Login Keychain secret store for Derek's cross-harness setup.
+lockbox keeps Derek's API keys and tokens in the macOS login keychain.
 
-Stores API keys and tokens encrypted at rest in login.keychain-db (tied to
-macOS login + FileVault). Secrets are passed to /usr/bin/security over stdin
-(-i + -X hex) so they never appear in argv, ps output, shell history, or disk
-manifests. Metadata (names, env var mappings, 8-char SHA-256 fingerprints) is
-stored in ~/.config/lockbox/index.json (chmod 600) with zero secret bytes.
+Values reach /usr/bin/security on stdin, so they never appear in a process
+list or in shell history. ~/.config/lockbox/index.json (mode 600) records each
+key's name, environment variable and optional file copy, and nothing derived
+from the value.
+
+Any program running as this user can read these keys without a prompt: the
+store keeps keys out of files, not away from programs.
 """
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import datetime as dt
 import getpass
-import hashlib
 import json
 import os
 import re
@@ -21,6 +24,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import termios
 from pathlib import Path
 from typing import Any
 
@@ -31,8 +35,18 @@ KEYCHAIN_ACCOUNT = os.environ.get("LOCKBOX_ACCOUNT") or getpass.getuser()
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 ENV_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+# The account and service prefix sit inside a quoted `security -i` command line.
+QUOTABLE_RE = re.compile(r"^[A-Za-z0-9._:@-]+$")
 
-# Canonical default env vars for common harness keys.
+# `security -i` reads 4,096-character lines; it cuts a longer one and runs the tail as a second command.
+MAX_COMMAND_CHARS = 4000
+# `security find-generic-password -w` hex-dumps anything outside printable ASCII, so such values are stored as base64.
+B64_MARK = "lockbox-b64:"
+HIDDEN_INPUT_CAP = 16384
+# A keychain request that macOS answers with a dialog waits on a person; lockbox expects none and gives up.
+SECURITY_TIMEOUT = float(os.environ.get("LOCKBOX_SECURITY_TIMEOUT", "60"))
+INDEX_FIELDS = ("env", "description", "file_mirror", "updated_at")
+
 DEFAULT_ENV_MAP = {
     "elevenlabs": "ELEVENLABS_API_KEY",
     "openai": "OPENAI_API_KEY",
@@ -43,6 +57,14 @@ DEFAULT_ENV_MAP = {
     "github": "GITHUB_TOKEN",
     "stripe": "STRIPE_API_KEY",
 }
+LEGACY_KEY_FILES = ("Developer/.gemini_key", ".config/homesodamachine/render-api-key")
+SHELL_STARTUP_FILES = (".zshrc", ".zprofile", ".zshenv")
+EXPORTED_SECRET_RE = re.compile(r"^\s*export\s+([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*)=", re.M)
+
+
+def die(msg: str, code: int = 1) -> None:
+    print(f"lockbox: {msg}", file=sys.stderr)
+    raise SystemExit(code)
 
 
 def validate_name(name: str) -> str:
@@ -64,38 +86,36 @@ def service_for(name: str) -> str:
     return f"{SERVICE_PREFIX}{name}"
 
 
-def sha256_prefix(val: str) -> str:
-    return hashlib.sha256(val.encode("utf-8")).hexdigest()[:8]
-
-
-def die(msg: str, code: int = 1) -> None:
-    print(f"lockbox: {msg}", file=sys.stderr)
-    raise SystemExit(code)
+def read_index() -> tuple[dict[str, dict[str, Any]], bool]:
+    """Returns the index entries and whether the file holds fields this version does not keep."""
+    if not INDEX_PATH.exists():
+        return {}, False
+    try:
+        data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        die(f"Failed to read {INDEX_PATH}: {exc}")
+    entries = data.get("keys") if isinstance(data, dict) else None
+    if not isinstance(entries, dict):
+        return {}, False
+    kept = {name: {f: meta[f] for f in INDEX_FIELDS if f in meta} for name, meta in entries.items() if isinstance(meta, dict)}
+    return kept, kept != entries
 
 
 def load_index() -> dict[str, dict[str, Any]]:
-    if not INDEX_PATH.exists():
-        return {}
-    try:
-        data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("keys"), dict):
-            return data["keys"]
-    except Exception as exc:
-        die(f"Failed to read {INDEX_PATH}: {exc}")
-    return {}
+    return read_index()[0]
 
 
 def save_index(keys: dict[str, dict[str, Any]]) -> None:
-    INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(INDEX_PATH.parent, 0o700)
-    payload = json.dumps({"version": 1, "keys": dict(sorted(keys.items()))}, indent=2) + "\n"
-    fd, tmp = tempfile.mkstemp(prefix=".index.", dir=str(INDEX_PATH.parent))
+    parent = INDEX_PATH.parent
+    if not parent.exists():
+        parent.mkdir(parents=True, mode=0o700)
+    payload = json.dumps({"version": 2, "keys": dict(sorted(keys.items()))}, indent=2) + "\n"
+    fd, tmp = tempfile.mkstemp(prefix=".index.", dir=str(parent))
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(payload)
         os.replace(tmp, INDEX_PATH)
-        os.chmod(INDEX_PATH, 0o600)
     except Exception:
         try:
             os.unlink(tmp)
@@ -104,60 +124,73 @@ def save_index(keys: dict[str, dict[str, Any]]) -> None:
         raise
 
 
-def keychain_set(name: str, secret: str) -> None:
-    """Write secret to Login Keychain over stdin (-i + -X hex) so argv never contains secret bytes."""
-    svc = service_for(name)
-    hex_pw = secret.encode("utf-8").hex()
-    # Delete any pre-existing entry first to guarantee clean ACL (-T /usr/bin/security) on update.
-    subprocess.run(
-        [SECURITY_BIN, "delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", svc],
-        capture_output=True,
-        check=False,
-    )
-    cmd = f'add-generic-password -U -a "{KEYCHAIN_ACCOUNT}" -s "{svc}" -X "{hex_pw}" -T "{SECURITY_BIN}"\n'
-    res = subprocess.run([SECURITY_BIN, "-i"], input=cmd, text=True, capture_output=True, check=False)
-    if res.returncode != 0:
-        err = (res.stderr or res.stdout or "").strip()
-        die(f"Keychain write failed for '{name}': {err or f'exit {res.returncode}'}")
+def to_keychain(secret: str) -> str:
+    if all(" " <= ch <= "~" for ch in secret) and not secret.startswith(B64_MARK):
+        return secret
+    return B64_MARK + base64.b64encode(secret.encode("utf-8")).decode("ascii")
 
 
-def keychain_get(name: str, expected_sha8: str | None = None) -> str | None:
-    """Read secret from Login Keychain. Transparently decodes hex output for multiline values."""
-    svc = service_for(name)
-    res = subprocess.run(
-        [SECURITY_BIN, "find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", svc, "-w"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+def from_keychain(stored: str) -> str:
+    if stored.startswith(B64_MARK):
+        return base64.b64decode(stored[len(B64_MARK):], validate=True).decode("utf-8")
+    return stored
+
+
+def security(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run([SECURITY_BIN, *args], input=stdin, text=True, capture_output=True, check=False, timeout=SECURITY_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        die(f"macOS did not answer a keychain request within {SECURITY_TIMEOUT:g} seconds; it may have shown a dialog. Nothing further was done.")
+
+
+def keychain_has(name: str) -> bool:
+    """Looks the item up without asking for its value."""
+    return security(["find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", service_for(name)]).returncode == 0
+
+
+def keychain_read(name: str, strict: bool = True) -> str | None:
+    res = security(["find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", service_for(name), "-w"])
     if res.returncode != 0:
         return None
-    raw = res.stdout.rstrip("\r\n")
-    # Apple's `security find-generic-password -w` prints raw UTF-8 for single-line printable
-    # secrets, and prints hex for values containing newlines or non-printable bytes.
-    if expected_sha8 and sha256_prefix(raw) == expected_sha8:
-        return raw
-    if len(raw) >= 2 and len(raw) % 2 == 0 and re.fullmatch(r"[0-9a-fA-F]+", raw):
-        try:
-            decoded = bytes.fromhex(raw).decode("utf-8")
-            if expected_sha8 is None:
-                if "\n" in decoded or "\r" in decoded:
-                    return decoded
-            elif sha256_prefix(decoded) == expected_sha8:
-                return decoded
-        except Exception:
-            pass
-    return raw
+    stored = res.stdout[:-1] if res.stdout.endswith("\n") else res.stdout
+    try:
+        return from_keychain(stored)
+    except (binascii.Error, ValueError):
+        if strict:
+            die(f"The stored value for '{name}' is not readable. Replace it with: lockbox set {name}")
+        return None
+
+
+def write_command(name: str, secret: str) -> str:
+    hexed = to_keychain(secret).encode("ascii").hex()
+    return f'add-generic-password -a "{KEYCHAIN_ACCOUNT}" -s "{service_for(name)}" -X "{hexed}" -T "{SECURITY_BIN}"\n'
 
 
 def keychain_rm(name: str) -> bool:
-    svc = service_for(name)
-    res = subprocess.run(
-        [SECURITY_BIN, "delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", svc],
-        capture_output=True,
-        check=False,
+    return security(["delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", service_for(name)]).returncode == 0
+
+
+def keychain_write(name: str, secret: str) -> bool:
+    """Replaces the item and confirms the value reads back.
+
+    Changing an existing item in place makes macOS ask the user to approve its access list,
+    so a replacement deletes the item and adds it again. `security`'s own output can echo
+    the value and is never shown.
+    """
+    keychain_rm(name)
+    res = security(["-i"], stdin=write_command(name, secret))
+    return res.returncode == 0 and keychain_read(name, strict=False) == secret
+
+
+def require_fit(name: str, secret: str) -> None:
+    if len(write_command(name, secret)) <= MAX_COMMAND_CHARS:
+        return
+    room = (MAX_COMMAND_CHARS - len(write_command(name, "x"))) // 2
+    die(
+        f"The value for '{name}' is too long. lockbox holds up to about {room:,} characters of plain text, "
+        "fewer when the value has line breaks or non-ASCII characters. Nothing was changed. "
+        "Keep long keys and certificates as chmod 600 files."
     )
-    return res.returncode == 0
 
 
 def write_mirror_file(path_str: str, secret: str) -> None:
@@ -169,7 +202,6 @@ def write_mirror_file(path_str: str, secret: str) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(secret + "\n")
         os.replace(tmp, p)
-        os.chmod(p, 0o600)
     except Exception:
         try:
             os.unlink(tmp)
@@ -186,9 +218,10 @@ def store_secret(
     mirror_path: str | None = None,
 ) -> dict[str, Any]:
     validate_name(name)
-    secret = secret.strip("\r\n").strip()
+    secret = secret.strip()
     if not secret:
-        die(f"Refusing to store empty value for '{name}'.")
+        die(f"Refusing to store an empty value for '{name}'.")
+    require_fit(name, secret)
 
     keys = load_index()
     prev = keys.get(name, {})
@@ -198,19 +231,22 @@ def store_secret(
     final_mirror = mirror_path if mirror_path is not None else prev.get("file_mirror")
     final_desc = desc if desc is not None else prev.get("description", "")
 
-    fp = sha256_prefix(secret)
-    keychain_set(name, secret)
-    roundtrip = keychain_get(name, expected_sha8=fp)
-    if roundtrip != secret:
-        die(f"Keychain round-trip verification failed for '{name}'!")
+    previous = keychain_read(name, strict=False)
+    if not keychain_write(name, secret):
+        if previous is None:
+            keychain_rm(name)
+            outcome = "nothing is stored under that name"
+        elif keychain_write(name, previous):
+            outcome = "the previous value is back in place"
+        else:
+            outcome = "the previous value could NOT be restored"
+        die(f"The keychain write for '{name}' failed; {outcome}.")
 
     if final_mirror:
         write_mirror_file(final_mirror, secret)
 
-    entry = {
+    entry: dict[str, Any] = {
         "env": final_env,
-        "sha256_prefix": fp,
-        "length": len(secret),
         "updated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     if final_desc:
@@ -222,22 +258,69 @@ def store_secret(
     return entry
 
 
+def read_hidden(prompt: str) -> str:
+    """Reads one unechoed line from the terminal in raw mode, which has no 1,024-byte line limit."""
+    fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    try:
+        saved = termios.tcgetattr(fd)
+        raw = termios.tcgetattr(fd)
+        raw[3] &= ~(termios.ECHO | termios.ICANON)
+        raw[6][termios.VMIN] = 1
+        raw[6][termios.VTIME] = 0
+        os.write(fd, prompt.encode("utf-8"))
+        line = bytearray()
+        try:
+            termios.tcsetattr(fd, termios.TCSAFLUSH, raw)
+            reading = True
+            while reading:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    raise EOFError
+                for byte in chunk:
+                    if byte in (0x0A, 0x0D) or (byte == 0x04 and line):
+                        reading = False
+                        break
+                    if byte == 0x04:
+                        raise EOFError
+                    if byte in (0x7F, 0x08):
+                        while line and (line.pop() & 0xC0) == 0x80:
+                            pass
+                    elif byte == 0x15:
+                        line.clear()
+                    elif len(line) < HIDDEN_INPUT_CAP:
+                        line.append(byte)
+        finally:
+            # Flushing drops any pasted lines after the first, so they never reach the shell.
+            termios.tcsetattr(fd, termios.TCSAFLUSH, saved)
+            os.write(fd, b"\n")
+    finally:
+        os.close(fd)
+    text = line.decode("utf-8", "replace")
+    for paste_mark in ("\x1b[200~", "\x1b[201~"):
+        text = text.replace(paste_mark, "")
+    return text
+
+
 def cmd_set(args: argparse.Namespace) -> int:
     name = validate_name(args.name)
+    typed = False
     if args.clip:
         pb = subprocess.run(["/usr/bin/pbpaste"], text=True, capture_output=True, check=False)
         if pb.returncode != 0:
-            die("Failed to read clipboard via pbpaste.")
+            die("Failed to read the clipboard via pbpaste.")
         secret = pb.stdout
-        # Immediately clear clipboard so the secret doesn't linger in clipboard history.
         subprocess.run(["/usr/bin/pbcopy"], input="", text=True, check=False)
     elif sys.stdin.isatty():
-        prompt = f"Paste secret for '{name}' (input hidden, press Enter): "
+        typed = True
+        prompt = f"Paste the value for '{name}' (hidden), then press Enter: "
         try:
-            secret = getpass.getpass(prompt)
+            secret = read_hidden(prompt)
         except (KeyboardInterrupt, EOFError):
-            print("", file=sys.stderr)
-            die("Cancelled.", code=130)
+            die("Cancelled. Nothing was changed.", code=130)
+        except (OSError, termios.error):
+            secret = getpass.getpass(prompt)
+        if any(ch < " " or ch == "\x7f" for ch in secret):
+            die("The pasted value contains control characters (an arrow key, perhaps). Nothing was changed.")
     else:
         secret = sys.stdin.read()
 
@@ -248,9 +331,11 @@ def cmd_set(args: argparse.Namespace) -> int:
         desc=args.desc,
         mirror_path=args.mirror,
     )
-    msg = f"Stored '{name}' in macOS Login Keychain (env={entry['env']}, {entry['length']} chars, sha256={entry['sha256_prefix']})"
+    msg = f"Stored '{name}' in the macOS login keychain (env={entry['env']})"
+    if typed:
+        msg += f", {len(secret.strip())} characters"
     if entry.get("file_mirror"):
-        msg += f" + synced chmod 600 mirror {entry['file_mirror']}"
+        msg += f", and updated the chmod 600 file copy {entry['file_mirror']}"
     if args.clip:
         msg += " (clipboard cleared)"
     print(msg)
@@ -259,11 +344,9 @@ def cmd_set(args: argparse.Namespace) -> int:
 
 def cmd_get(args: argparse.Namespace) -> int:
     name = validate_name(args.name)
-    keys = load_index()
-    expected = keys.get(name, {}).get("sha256_prefix")
-    val = keychain_get(name, expected_sha8=expected)
+    val = keychain_read(name)
     if val is None:
-        die(f"Key '{name}' not found in macOS Login Keychain.", code=1)
+        die(f"Key '{name}' is not in lockbox. Add it with: lockbox set {name}")
     sys.stdout.write(val)
     if sys.stdout.isatty():
         sys.stdout.write("\n")
@@ -272,10 +355,7 @@ def cmd_get(args: argparse.Namespace) -> int:
 
 
 def cmd_has(args: argparse.Namespace) -> int:
-    name = validate_name(args.name)
-    keys = load_index()
-    expected = keys.get(name, {}).get("sha256_prefix")
-    return 0 if keychain_get(name, expected_sha8=expected) is not None else 1
+    return 0 if keychain_has(validate_name(args.name)) else 1
 
 
 def cmd_list(_args: argparse.Namespace) -> int:
@@ -283,20 +363,11 @@ def cmd_list(_args: argparse.Namespace) -> int:
     if not keys:
         print("No keys registered in lockbox yet. Add one with: lockbox set <name>")
         return 0
-    rows = []
-    for name, meta in sorted(keys.items()):
-        expected = meta.get("sha256_prefix")
-        val = keychain_get(name, expected_sha8=expected)
-        if val is None:
-            status = "MISSING"
-        elif expected and sha256_prefix(val) != expected:
-            status = "DRIFT"
-        else:
-            status = "OK"
-        mirror = meta.get("file_mirror", "-")
-        rows.append((name, meta.get("env", "-"), status, expected or "-", mirror, meta.get("updated_at", "-")))
-
-    headers = ("NAME", "ENV", "KEYCHAIN", "SHA256", "FILE MIRROR", "UPDATED")
+    rows = [
+        (name, meta.get("env", "-"), "OK" if keychain_has(name) else "MISSING", meta.get("file_mirror", "-"), meta.get("updated_at", "-"))
+        for name, meta in sorted(keys.items())
+    ]
+    headers = ("NAME", "ENV", "KEYCHAIN", "FILE COPY", "UPDATED")
     widths = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(headers)]
     fmt = "  ".join(f"{{:<{w}}}" for w in widths)
     print(fmt.format(*headers))
@@ -328,8 +399,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         validate_name(name)
         if not ENV_RE.match(env_var):
             die(f"Invalid env variable name {env_var!r}.")
-        expected = keys.get(name, {}).get("sha256_prefix")
-        val = keychain_get(name, expected_sha8=expected)
+        val = keychain_read(name)
         if val is None:
             die(f"Key '{name}' is not in lockbox. Add it with: lockbox set {name}")
         child_env[env_var] = val
@@ -340,19 +410,19 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_import(args: argparse.Namespace) -> int:
     name = validate_name(args.name)
+    if args.delete and args.mirror:
+        die("Cannot combine --delete and --mirror.")
     src = Path(args.file).expanduser()
     if not src.exists():
         die(f"Source file not found: {src}")
     raw = src.read_text(encoding="utf-8").strip()
     if args.strip_env:
-        # Handle optional `export VAR="value"` or `VAR=value`
         m = re.match(r"^(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=(.*)$", raw)
         if m:
             raw = m.group(1).strip().strip('"').strip("'")
 
     mirror_path = None
     if args.mirror:
-        # Store canonical tilde form if inside $HOME
         home = str(Path.home())
         resolved = str(src.resolve())
         mirror_path = "~" + resolved[len(home):] if resolved.startswith(home + "/") else resolved
@@ -367,15 +437,12 @@ def cmd_import(args: argparse.Namespace) -> int:
 
     extra = ""
     if args.delete:
-        if args.mirror:
-            die("Cannot combine --delete and --mirror.")
         src.unlink()
-        extra = f" and deleted plaintext {src}"
+        extra = f" and deleted the plaintext file {src}"
     elif args.mirror:
-        os.chmod(src, 0o600)
-        extra = f" and kept chmod 600 mirror {entry['file_mirror']}"
+        extra = f" and kept the chmod 600 file copy {entry['file_mirror']}"
 
-    print(f"Imported '{name}' from {src} into macOS Login Keychain (env={entry['env']}, {entry['length']} chars, sha256={entry['sha256_prefix']}){extra}")
+    print(f"Imported '{name}' from {src} into the macOS login keychain (env={entry['env']}){extra}")
     return 0
 
 
@@ -398,129 +465,124 @@ def cmd_rm(args: argparse.Namespace) -> int:
 
 def cmd_doctor(_args: argparse.Namespace) -> int:
     ok = True
-    # 1. FileVault check
     fv = subprocess.run(["/usr/bin/fdesetup", "status"], text=True, capture_output=True, check=False)
     fv_txt = (fv.stdout or fv.stderr or "").strip()
-    print(f"Disk encryption : {fv_txt}")
+    print(f"Disk encryption  : {fv_txt}")
     if "FileVault is On" not in fv_txt:
         ok = False
 
-    # 2. Index permissions
+    keys, has_dropped_fields = read_index()
+    if has_dropped_fields:
+        save_index(keys)
+        print("Index            : removed fields this version does not keep (key fingerprints and lengths)")
     if INDEX_PATH.exists():
         mode = stat.S_IMODE(INDEX_PATH.stat().st_mode)
-        print(f"Index manifest  : {INDEX_PATH} (mode {oct(mode)[-3:]})")
+        print(f"Index            : {INDEX_PATH} (mode {oct(mode)[-3:]})")
         if mode != 0o600:
-            print(f"  WARN: expected mode 600 on {INDEX_PATH}")
+            print(f"  WARN expected mode 600 on {INDEX_PATH}")
             ok = False
     else:
-        print(f"Index manifest  : {INDEX_PATH} (not created yet)")
+        print(f"Index            : {INDEX_PATH} (not created yet)")
 
-    # 3. Verify every registered key in Login Keychain & mirrors
-    keys = load_index()
-    print(f"Stored keys     : {len(keys)}")
+    print(f"Keys             : {len(keys)}")
+    copies = []
     for name, meta in sorted(keys.items()):
-        expected = meta.get("sha256_prefix")
-        val = keychain_get(name, expected_sha8=expected)
+        val = keychain_read(name, strict=False)
         if val is None:
-            print(f"  FAIL [{name}]: missing from macOS Login Keychain")
+            print(f"  FAIL {name}: missing from the login keychain, or unreadable")
             ok = False
             continue
-        actual = sha256_prefix(val)
-        if expected and actual != expected:
-            print(f"  FAIL [{name}]: keychain sha256 ({actual}) != manifest ({expected})")
-            ok = False
-            continue
-        mirror_note = ""
+        note = ""
         if meta.get("file_mirror"):
             mp = Path(meta["file_mirror"]).expanduser()
             if not mp.exists():
-                print(f"  FAIL [{name}]: registered mirror missing ({mp})")
+                print(f"  FAIL {name}: its file copy is missing ({mp})")
                 ok = False
                 continue
             m_mode = stat.S_IMODE(mp.stat().st_mode)
-            m_sha = sha256_prefix(mp.read_text(encoding="utf-8").strip())
-            if m_mode != 0o600 or m_sha != actual:
-                print(f"  FAIL [{name}]: mirror {mp} mode={oct(m_mode)[-3:]} sha={m_sha} (expected 600, {actual})")
+            same = mp.read_text(encoding="utf-8").strip() == val
+            if m_mode != 0o600 or not same:
+                print(f"  FAIL {name}: file copy {mp} has mode {oct(m_mode)[-3:]} and {'matches' if same else 'DIFFERS from'} the keychain (expected 600, matching)")
                 ok = False
                 continue
-            mirror_note = f" (mirror OK: {meta['file_mirror']} chmod 600)"
-        print(f"  OK   [{name}]: keychain sha256={actual} env={meta.get('env')}{mirror_note}")
+            copies.append(name)
+            note = f" + plaintext file copy {meta['file_mirror']} (matches, mode 600)"
+        print(f"  OK   {name}: in the login keychain, env={meta.get('env')}{note}")
+    if copies:
+        print(f"Plaintext copies : {len(copies)} ({', '.join(copies)}), kept for apps that read a key file")
 
-    # 4. Warn about known legacy plaintext locations
-    legacy = [
-        Path.home() / "Developer/.gemini_key",
-        Path.home() / ".config/homesodamachine/render-api-key",
-    ]
-    stray = [p for p in legacy if p.exists()]
-    zshrc = Path.home() / ".zshrc"
-    if zshrc.exists():
-        ztxt = zshrc.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"^\s*export\s+OPENAI_API_KEY\s*=\s*['\"]?sk-", ztxt, re.M):
-            print("  WARN: hardcoded plaintext OPENAI_API_KEY found in ~/.zshrc")
+    for rel in SHELL_STARTUP_FILES:
+        startup = Path.home() / rel
+        if startup.exists():
+            for var in EXPORTED_SECRET_RE.findall(startup.read_text(encoding="utf-8", errors="replace")):
+                print(f"  WARN ~/{rel} exports {var} into every terminal; use `lockbox run -e <name> -- <command>` where it is needed")
+                ok = False
+    for rel in LEGACY_KEY_FILES:
+        if (Path.home() / rel).exists():
+            print(f"  WARN plaintext key file still exists: ~/{rel}")
             ok = False
-    for p in stray:
-        print(f"  WARN: legacy plaintext key file still exists: {p}")
-        ok = False
 
-    print("Result          : HEALTHY" if ok else "Result          : ISSUES FOUND")
+    print("Result           : HEALTHY" if ok else "Result           : ISSUES FOUND")
     return 0 if ok else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="lockbox",
-        description="macOS Login Keychain secret store for Derek's cross-harness setup.",
+        description="Keeps API keys and tokens in the macOS login keychain instead of in files.",
     )
     sub = p.add_subparsers(dest="subcmd", required=True)
 
-    p_set = sub.add_parser("set", help="Store or update a key (hidden paste prompt or --clip).")
+    p_set = sub.add_parser("set", help="Store or replace a key (hidden paste prompt, --clip, or stdin).")
     p_set.add_argument("name", help="Short key name (e.g. elevenlabs, openai, gemini, render).")
     p_set.add_argument("--env", help="Default env var name for `lockbox run` (e.g. ELEVENLABS_API_KEY).")
     p_set.add_argument("--desc", help="Short human description.")
-    p_set.add_argument("--clip", action="store_true", help="Read secret from clipboard and clear clipboard immediately.")
-    p_set.add_argument("--mirror", help="Optional chmod 600 file path to keep synced (for Dock apps requiring {file:...}).")
+    p_set.add_argument("--clip", action="store_true", help="Read the value from the clipboard, then clear the clipboard.")
+    p_set.add_argument("--mirror", help="A chmod 600 file to keep in step with the key, for apps that only read a key file.")
     p_set.set_defaults(func=cmd_set)
 
-    p_get = sub.add_parser("get", help="Print a key's raw value to stdout.")
+    p_get = sub.add_parser("get", help="Print a key's value to stdout.")
     p_get.add_argument("name")
     p_get.set_defaults(func=cmd_get)
 
-    p_has = sub.add_parser("has", help="Exit 0 if key exists in Keychain, 1 otherwise.")
+    p_has = sub.add_parser("has", help="Exit 0 if the key is in the keychain, 1 otherwise.")
     p_has.add_argument("name")
     p_has.set_defaults(func=cmd_has)
 
-    p_ls = sub.add_parser("list", aliases=["ls"], help="List registered keys and status (never prints values).")
+    p_ls = sub.add_parser("list", aliases=["ls"], help="List registered keys (never prints values).")
     p_ls.set_defaults(func=cmd_list)
 
-    p_run = sub.add_parser("run", help="Run a command with selected keys injected into its environment.")
-    p_run.add_argument("-e", "--env", action="append", help="Key name (uses default env var) or ENV_VAR=name. Repeatable.")
+    p_run = sub.add_parser("run", help="Run a command with selected keys in its environment.")
+    p_run.add_argument("-e", "--env", action="append", help="Key name (uses its default env var) or ENV_VAR=name. Repeatable.")
     p_run.add_argument("cmd", nargs=argparse.REMAINDER, help="Command to execute (prefix with --).")
     p_run.set_defaults(func=cmd_run)
 
-    p_imp = sub.add_parser("import", help="Import an existing plaintext key file into Keychain safely.")
+    p_imp = sub.add_parser("import", help="Move an existing plaintext key file into the keychain.")
     p_imp.add_argument("name")
     p_imp.add_argument("file")
     p_imp.add_argument("--env", help="Default env var name.")
     p_imp.add_argument("--desc", help="Short human description.")
-    p_imp.add_argument("--strip-env", action="store_true", help="Strip leading `export VAR=` or `VAR=` wrapper.")
-    p_imp.add_argument("--delete", action="store_true", help="Delete source file after verified Keychain round-trip.")
-    p_imp.add_argument("--mirror", action="store_true", help="Keep source file as a chmod 600 synced mirror.")
+    p_imp.add_argument("--strip-env", action="store_true", help="Strip a leading `export VAR=` or `VAR=` wrapper.")
+    p_imp.add_argument("--delete", action="store_true", help="Delete the source file once the keychain copy reads back.")
+    p_imp.add_argument("--mirror", action="store_true", help="Keep the source file as a chmod 600 copy that `set` updates.")
     p_imp.set_defaults(func=cmd_import)
 
-    p_rm = sub.add_parser("rm", help="Remove a key from Keychain and manifest.")
+    p_rm = sub.add_parser("rm", help="Remove a key from the keychain and the index.")
     p_rm.add_argument("name")
-    p_rm.add_argument("--delete-mirror", action="store_true", help="Also delete registered mirror file.")
+    p_rm.add_argument("--delete-mirror", action="store_true", help="Also delete its file copy.")
     p_rm.set_defaults(func=cmd_rm)
 
-    p_doc = sub.add_parser("doctor", help="Audit FileVault, Keychain health, mirrors, and legacy plaintext files.")
+    p_doc = sub.add_parser("doctor", help="Check disk encryption, the keychain entries, file copies, and keys exported by shell startup files.")
     p_doc.set_defaults(func=cmd_doctor)
 
     return p
 
 
 def main() -> int:
-    parser = build_parser()
-    args = parser.parse_args()
+    for label, value in (("keychain account", KEYCHAIN_ACCOUNT), ("service prefix", SERVICE_PREFIX)):
+        if not QUOTABLE_RE.match(value):
+            die(f"The {label} may hold only letters, digits and . _ : @ -")
+    args = build_parser().parse_args()
     return args.func(args)
 
 
