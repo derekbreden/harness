@@ -82,15 +82,17 @@ for proj_dir in "$REPO"/memory/projects/*; do
   echo "memory   -> ~/.claude/projects/$encoded/memory -> $proj_dir"
 done
 
-# 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, and walkguard.
+# 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, lockbox, and walkguard.
 mkdir -p "$HOME/.local/bin"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
-  "$REPO/tools/walkguard/walkguard" 2>/dev/null || true
+  "$REPO/tools/lockbox/lockbox" "$REPO/tools/walkguard/walkguard" 2>/dev/null || true
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
+ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 echo
 echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
+echo "cli      -> ~/.local/bin/lockbox"
 for tool in rg grep find fd bfs ugrep ag; do
   ln -sfn "$REPO/tools/walkguard/walkguard" "$HOME/.local/bin/$tool"
 done
