@@ -1,2 +1,3 @@
 - [Build environment](build-environment.md) — Homebrew Python vs PlatformIO venv, headless Chrome smooth-scroll quirk, sibling `polite-confessions` path
 - [Direct sales setup](direct-sales-setup.md) — `docs/shop.js` per-SKU Stripe Payment Link toggle, Lulu project IDs (`84gzm44`, `zmq5nmj`), and pointer to untracked local tax/Stripe record
+- [Modal film cloud renders](modal-film-render.md) — `film/render.mjs` and `film/modal_render.py` fan out all 20 Chromium + `bt709` FFmpeg scenes across Modal `sbw-render` in `derekbreden` via `~/.local/share/hsm/modal-venv` + lockbox `modal-token-id`/`modal`
