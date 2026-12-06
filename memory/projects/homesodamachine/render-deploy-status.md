@@ -18,7 +18,7 @@ lockbox run -e render -- render logs -r srv-d7oqj0og4nts7384fgog --limit 40 --ou
 
 # Render REST API (individual env var upsert without touching other vars)
 # PUT https://api.render.com/v1/services/srv-d7oqj0og4nts7384fgog/env-vars/<KEY>
-# lockbox run -e render -- sh -c 'curl -H "Authorization: Bearer $RENDER_API_KEY" ...'
+# lockbox run -e render -- sh -c 'printf "header = \"Authorization: Bearer %s\"\n" "$RENDER_API_KEY" | curl --config - -X PUT ...'
 ```
 
 Backup copies of the two Topic-Specific (`com.derekbreden.SodaMachine`) APNs `.p8` keys live at `~/.config/homesodamachine/apns/` (`chmod 600`): `AuthKey_9652U7WN73_sandbox.p8` (Sandbox) and `AuthKey_B649T3UY6F_prod.p8` (Production).
