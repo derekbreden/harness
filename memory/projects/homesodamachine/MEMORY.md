@@ -79,3 +79,4 @@ Amazon Prime is the default because a Prime listing usually has both. Any other 
 - [Interactive 3D artifact recipe](interactive-3d-artifact-recipe.md) — scene-asset meshes, Blender thinning, base64 .txt for the host
 - [Checking a board's Gerbers](pcb-gerber-check.md) — tscircuit's Gerber subset; cad-venv has shapely; nets and clearances straight from the copper
 - [Apple App Store Connect API](apple-appstoreconnect-api.md) — Admin API key (`9F3Z5BJBXL`) in `~/.appstoreconnect/private_keys/` + metadata in `~/.config/homesodamachine/appstoreconnect.json` for `xcrun altool`, `xcodebuild`, and REST API
+- [Modal Blender cloud renders](modal-blender-render.md) — `hsm-marketing` defaults to Modal `L40S` (`hsm-blender` in `derekbreden`, `bpy==5.1.2`, GPU snapshots) via `~/.local/share/hsm/modal-venv` + lockbox `modal-token-id`/`modal`
