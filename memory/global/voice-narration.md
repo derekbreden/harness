@@ -18,3 +18,4 @@ Use **ElevenLabs `Eleven v4`** with **`Roger - Calm, Clear and Neutral`** (`voic
 - Align narration to picture clocks by inserting silence between clauses rather than time-stretching speech, guarding cuts with post-word RMS silence detection so trailing syllables never split.
 - Master finished narration mixes to `-16.0 LUFS` / `<= -1.8 dBTP` with subtle vocal EQ/leveling, light early-reflection room space, and gentle score ducking (`~ -2.4 dB`) under speech, then audition the rendered audio directly before shipping.
 - API `output_format` caps by ElevenLabs plan: Starter (`$6/mo`) caps at `mp3_44100_128`; Creator (`$22/mo`) unlocks `mp3_44100_192`; uncompressed `pcm_44100` starts at Pro (`$99/mo`).
+- Store and invoke the ElevenLabs API key via [[lockbox-secrets]] (`lockbox set elevenlabs` / `lockbox run -e elevenlabs -- ...`, mapping to `ELEVENLABS_API_KEY`).

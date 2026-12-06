@@ -9,16 +9,16 @@ metadata:
   modified: 2026-11-29T16:38:00Z
 ---
 
-Render CLI v2.39.0 (`/opt/homebrew/bin/render`) and a workspace-wide Render API key (`~/.config/homesodamachine/render-api-key`, `chmod 600`) are installed on this Mac (2026-11-29). Active workspace is `tea-d7oq8on7f7vs73b2kejg` ("My Workspace"); `homesodamachine` service ID is `srv-d7oqj0og4nts7384fgog`.
+Render CLI v2.39.0 (`/opt/homebrew/bin/render`) and a workspace-wide Render API key (stored in [[lockbox-secrets]] as `render` -> `RENDER_API_KEY`) are installed on this Mac. Active workspace is `tea-d7oq8on7f7vs73b2kejg` ("My Workspace"); `homesodamachine` service ID is `srv-d7oqj0og4nts7384fgog`.
 
 ```sh
 # Render CLI (deploys, logs, services, postgres/psql, restart, ssh)
-RENDER_API_KEY="$(cat ~/.config/homesodamachine/render-api-key)" render deploys list srv-d7oqj0og4nts7384fgog --output json
-RENDER_API_KEY="$(cat ~/.config/homesodamachine/render-api-key)" render logs -r srv-d7oqj0og4nts7384fgog --limit 40 --output text
+lockbox run -e render -- render deploys list srv-d7oqj0og4nts7384fgog --output json
+lockbox run -e render -- render logs -r srv-d7oqj0og4nts7384fgog --limit 40 --output text
 
 # Render REST API (individual env var upsert without touching other vars)
 # PUT https://api.render.com/v1/services/srv-d7oqj0og4nts7384fgog/env-vars/<KEY>
-# Authorization: Bearer $(cat ~/.config/homesodamachine/render-api-key)
+# lockbox run -e render -- sh -c 'curl -H "Authorization: Bearer $RENDER_API_KEY" ...'
 ```
 
 Backup copies of the two Topic-Specific (`com.derekbreden.SodaMachine`) APNs `.p8` keys live at `~/.config/homesodamachine/apns/` (`chmod 600`): `AuthKey_9652U7WN73_sandbox.p8` (Sandbox) and `AuthKey_B649T3UY6F_prod.p8` (Production).

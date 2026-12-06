@@ -40,7 +40,7 @@ Amazon Prime is the default because a Prime listing usually has both. Any other 
 - [cad-venv runs hide from pgrep](cad-venv-runs-hide-from-pgrep.md) — the venv's python re-execs as Python.app
 - [Scoring "more agents"](more-agents-goal.md) — the goal is in AGENTS.md ## Speed; how to score it from Codex rollouts
 - [The active-process line](active-process-line.md) — the product, install guides and the tools that make them stay on the build; finished trials live in Git
-- [Render deploy status & CLI](render-deploy-status.md) — `render` CLI + `~/.config/homesodamachine/render-api-key` for logs, deploys, env vars; APNs `.p8` backups in `~/.config/homesodamachine/apns/`
+- [Render deploy status & CLI](render-deploy-status.md) — `render` CLI + `lockbox run -e render` (`RENDER_API_KEY`) for logs, deploys, env vars; APNs `.p8` backups in `~/.config/homesodamachine/apns/`
 - [Kernel checks on fine models](kernel-checks-on-fine-models.md) — measure on what /3d shows; some PLANE records are off their triangles; ray-cast inside overlaps
 - [What the site draws](what-the-site-draws.md) — the site lists cad-artifacts.json's website selection
 - [Reuse recorded before-numbers](reuse-recorded-before-numbers.md) — a step's before is usually in the commit that made it; measure only the after
