@@ -16,5 +16,5 @@ Notes live in `~/Developer/harness/memory/global/`.
 - [Rust on this Mac](rust-on-this-mac.md) — Homebrew rustup at `/opt/homebrew/opt/rustup/bin` (off PATH), brew cmake, 104-byte Unix socket limit
 - [USB boards on this Mac](usb-boards-on-this-mac.md) — `system_profiler SPUSBDataType` is empty; use `SPUSBHostDataType` and `ioreg` `Port-USB-C`
 - [Video & audio venv](video-venv.md) — shared `video-python` on PATH (`harness/tools/video-venv/`, `~/.local/share/harness/video-venv`: Pillow, SciPy, NumPy, Requests; Whisper moved to Modal `modal-whisper`)
-- [Voice narration](voice-narration.md) — ElevenLabs `Eleven v4` with `Roger - Calm, Clear and Neutral` (`1L0ubPimgT4w6tFx3EmH`) is the standard voice (`Jack John` as upbeat alt); Fish Audio and Voice Changer STS ruled out
+- [Voice narration](voice-narration.md) — ElevenLabs `Eleven v4` with `Roger` (`1L0ubPimgT4w6tFx3EmH`) standard (`Jack John` upbeat alt); re-record whole script per speaker as a single take (never splice isolated pickups across calls); Fish Audio and Voice Changer STS ruled out
 - [Which Chrome is connected](chrome-check-which-browser.md) — in Claude in Chrome, closed Mac Chrome silently falls back to the Windows work laptop; check `list_connected_browsers`
