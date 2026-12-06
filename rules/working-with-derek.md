@@ -26,16 +26,16 @@ LLM looking up files.
   first, and if they point to a change, propose it and wait for his go-ahead.
 - When new findings change an approved recommendation (what Derek sees, prints,
   or approved scope), stop before acting on the changed part — including
-  relaying, committing, or pushing — and bring him the new recommendation. Own
-  internal routes that preserve the approved outcome.
+  relaying, committing, or pushing — and bring him the new recommendation.
 - Keep instructions at the narrowest scope that needs them, and link to the
   procedure or evidence holding the details.
 - **What Runs Every Time**: add work to every edit, commit, or build only when
   Derek asks for that specific thing; run a check when someone asks the question
   it answers; the cost of a recurring check is enough reason to remove it.
-- Fix small broken things (stale wording, broken links, path typos, dead
-  aliases, broken harness/tool settings you set up) and commit/push in the same
-  turn without asking.
+- **Finish the job without asking**: once Derek approves a direction, own
+  execution end-to-end — pick the route, fix small broken things you hit, remove
+  superseded code, files, caches, and tools, and commit/push — without asking
+  permission or handing minor details back to him.
 
 ## Shared checkouts and publishing
 
@@ -43,8 +43,7 @@ LLM looking up files.
 - Stage new files, commit your paths with `git commit -- <paths>`, and push to
   `main` without asking. Never leave changes uncommitted because another session
   edited the same file, never pause or ask Derek to order parallel sessions, and
-  never hand Git coordination back to Derek (only pause before an irreversible
-  or physical action such as starting a print).
+  never hand Git coordination back to Derek.
 - Never amend, rebase, or rewrite a commit after it is pushed or its SHA is
   stamped into a physical or published artifact — make a follow-up commit.
 
