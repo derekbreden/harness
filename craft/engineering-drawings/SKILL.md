@@ -6,7 +6,8 @@ description: Create or revise dimensioned mechanical part drawings from CAD and 
 # Engineering drawings
 
 Deliver a vector manufacturing drawing of the requested part state, with
-source-backed requirements and readable annotations. The reviews below belong to
+source-backed requirements and readable annotations. Use the client's PDF skill,
+where it has one, for PDF authoring and rendering. The reviews below belong to
 the requested drawing task; do not wire them into general build hooks or checks
 on unrelated edits.
 
@@ -88,17 +89,24 @@ drawing-review path/to/part-drawing.pdf \
   --region 1,register-section,750,500,1180,745
 ```
 
+Those crops illustrate the command; a complete new-sheet review also covers the
+other inventory items, including tables, notes, and section markers.
+`drawing-review` renders and records which PDF produced the images. It does not
+assess drawing quality; inspect the resulting images.
+
 - **Pass 1 — Annotation consistency**: inspect every inventory item. Check text
   attachment and alignment, arrowhead placement, symbols and linetypes, units
   and precision, feature identifiers, and every cutting-plane-to-section link.
-  Use detail crops for small geometry and the full-sheet overview for type size
-  and visual hierarchy at stated print scale.
+  Distinguish intentional drafting conventions from errors. Use detail crops for
+  small geometry and the full-sheet overview for type size and visual hierarchy
+  at stated print scale.
 - **Pass 2 — Routing and composition**: trace each leader from label to feature.
   Check directness, unnecessary reversals, tiny jogs, ambiguous targets, and
   crowding against neighboring leaders, dimension lines, extension lines,
   arrowheads, and text. Separate unavoidable crossings of part outlines from
   avoidable annotation crossings. Check witness-line origins, section hatching,
-  text clearance, and overall view spacing.
+  text clearance, and overall view spacing. A route that clears every bounding
+  box can still need simplification.
 
 Batch corrections, regenerate the PDF, re-run `drawing-review`, and inspect the
 updated clusters with their neighbors (plus the overview if sheet layout moved).
@@ -117,3 +125,5 @@ Before declaring the drawing ready, verify all of the following:
   re-inspected in its final render.
 - Report exact unresolved requirements (e.g., open tolerances or unapproved
   review status) and state specifically which features and crops were verified.
+  Do not equate two reviews with a guarantee of correctness.
+- Do not ask the user to perform routine annotation cleanup as an approval step.

@@ -4,18 +4,22 @@
 from __future__ import annotations
 
 import argparse
+import heapq
+import io
 import json
 import math
 import re
 import subprocess
 import sys
 import tempfile
+import zlib
+from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
 import numpy as np
-from PIL import Image, ImageCms, ImageDraw, ImageFilter, ImageFont
-from scipy.ndimage import uniform_filter
+from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageFilter, ImageFont, ImageOps, UnidentifiedImageError
+from scipy.ndimage import maximum_filter, uniform_filter
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".gif"}
@@ -32,6 +36,9 @@ ACCENT_AMBER = (245, 158, 11)
 ACCENT_MAGENTA = (232, 62, 140)
 ACCENT_CYAN = (34, 211, 238)
 ACCENT_GREEN = (34, 197, 94)
+MID_GRAY = (128, 128, 128)
+CHECKER_LIGHT = 204
+CHECKER_DARK = 153
 
 CROP_COLORS = [
     (34, 211, 238),
@@ -54,9 +61,31 @@ FONT_CANDIDATES = (
 SRGB_ICC = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
 EXIT_GATE_FAILED = 2
 
+# A pop is a frame (or two) whose neighbours on either side still match each other:
+# the neighbours may differ by at most this share of the intrusion.
+REVERT_RATIO = 0.5
+# A stutter is one step 1.6-3x the steady motion around it (a dropped or duplicated frame).
+STUTTER_MIN_RATIO = 1.6
+STUTTER_MAX_RATIO = 3.0
+STUTTER_STEADY_RATIO = 1.5
+STUTTER_BLOCK_RATIO = 1.5
+# A change confined to one small patch has to be this many times --min-delta to count;
+# fainter local shimmer (compression refresh, a glow twinkling) is below what a viewer sees.
+PATCH_FLOOR_FACTOR = 3.0
+SIZE_TOLERANCE_IN = 0.01
+DIFF_MAX_ROWS = 40
+
 
 class ProofError(Exception):
     """Raised on invalid CLI arguments, unreadable inputs, or external tool errors."""
+
+
+class ProofArgumentParser(argparse.ArgumentParser):
+    """Usage errors exit 1 so exit code 2 always means a --fail-* gate tripped."""
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        self.exit(1, f"visual-proof: {message}\n")
 
 
 def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -167,8 +196,61 @@ def draw_dashed_rect(
     draw_dashed_line(draw, (x0, y1), (x0, y0), color, width, dash, gap)
 
 
+# ---------------------------------------------------------------------------
+# Image loading: upright, transparency preserved until it is composited on purpose
+# ---------------------------------------------------------------------------
+def normalize_mode(im: Image.Image) -> Image.Image:
+    """Return RGB, or RGBA when the image really carries transparency."""
+    if im.mode in ("I", "F") or im.mode.startswith("I;16"):
+        arr = np.asarray(im, dtype=np.float32)
+        if arr.size and float(arr.max()) > 255.0:
+            arr = arr / 257.0
+        return Image.fromarray(np.clip(np.rint(arr), 0, 255).astype(np.uint8)).convert("RGB")
+    has_alpha = im.mode in ("RGBA", "LA", "PA", "La", "RGBa") or "transparency" in im.info
+    if not has_alpha:
+        return im if im.mode == "RGB" else im.convert("RGB")
+    rgba = im.convert("RGBA")
+    if rgba.getextrema()[3][0] == 255:
+        return rgba.convert("RGB")
+    return rgba
+
+
+def open_image(path: Path) -> Image.Image:
+    """Open an image upright (EXIF orientation applied) as RGB, or RGBA when it has transparency."""
+    try:
+        with Image.open(path) as im:
+            im.load()
+            upright = ImageOps.exif_transpose(im)
+            return normalize_mode(im.copy() if upright is im else upright)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+        raise ProofError(f"cannot read image {path}: {exc}") from exc
+
+
+def checkerboard(size: tuple[int, int], cell: int = 8) -> Image.Image:
+    w, h = size
+    cell = max(1, cell)
+    row = (np.arange(w) // cell) % 2
+    col = (np.arange(h) // cell) % 2
+    grid = np.where(row[None, :] ^ col[:, None], CHECKER_DARK, CHECKER_LIGHT).astype(np.uint8)
+    return Image.fromarray(grid).convert("RGB")
+
+
+def flatten(img: Image.Image, bg: Any = "checker", cell: int = 8) -> Image.Image:
+    """Composite transparency onto a checkerboard (or a flat RGB colour); opaque images pass through."""
+    if img.mode == "RGB":
+        return img
+    if img.mode != "RGBA":
+        img = normalize_mode(img)
+        if img.mode == "RGB":
+            return img
+    base = checkerboard(img.size, cell) if bg == "checker" else Image.new("RGB", img.size, bg)
+    base.paste(img, (0, 0), img)
+    return base
+
+
 def rec709_luma(img: Image.Image) -> np.ndarray:
-    arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+    """Rec.709 luma; transparency is composited onto mid-gray first."""
+    arr = np.asarray(flatten(img, MID_GRAY), dtype=np.float32)
     return 0.2126 * arr[:, :, 0] + 0.7152 * arr[:, :, 1] + 0.0722 * arr[:, :, 2]
 
 
@@ -182,25 +264,52 @@ def resize_contain(img: Image.Image, max_w: int, max_h: int) -> Image.Image:
     return img.resize((nw, nh), Image.Resampling.LANCZOS)
 
 
+def require_image_output(path: Path, flag: str = "-o") -> None:
+    if path.suffix.lower() not in IMAGE_EXTS:
+        raise ProofError(f"{flag} {path} needs an image extension ({', '.join(sorted(IMAGE_EXTS))})")
+
+
+def note_skipped(skipped: list[str]) -> None:
+    if skipped:
+        names = ", ".join(Path(s).name for s in skipped[:8]) + (" ..." if len(skipped) > 8 else "")
+        print(f"visual-proof: skipped {len(skipped)} unsupported file(s): {names}", file=sys.stderr)
+
+
+def list_image_dir(directory: Path, skipped: list[str] | None = None) -> list[Path]:
+    """Supported images in a directory, naturally sorted; other visible files are recorded as skipped."""
+    found: list[Path] = []
+    for f in sorted(directory.iterdir(), key=lambda x: natural_key(x.name)):
+        if not f.is_file() or f.name.startswith("."):
+            continue
+        if f.suffix.lower() in IMAGE_EXTS:
+            found.append(f)
+        elif skipped is not None:
+            skipped.append(str(f))
+    return found
+
+
 def parse_page_spec(spec: str | None, total_pages: int) -> list[int]:
     if not spec:
         return list(range(1, total_pages + 1))
     pages: set[int] = set()
-    for part in spec.split(","):
-        tok = part.strip()
-        if not tok:
-            continue
-        if "-" in tok:
-            a_str, b_str = tok.split("-", 1)
-            a, b = int(a_str), int(b_str)
-            if a <= 0 or b < a or b > total_pages:
-                raise ProofError(f"page range {tok!r} out of bounds 1..{total_pages}")
-            pages.update(range(a, b + 1))
-        else:
-            p = int(tok)
-            if p <= 0 or p > total_pages:
-                raise ProofError(f"page {p} out of bounds 1..{total_pages}")
-            pages.add(p)
+    try:
+        for part in spec.split(","):
+            tok = part.strip()
+            if not tok:
+                continue
+            if "-" in tok:
+                a_str, b_str = tok.split("-", 1)
+                a, b = int(a_str), int(b_str)
+                if a <= 0 or b < a or b > total_pages:
+                    raise ProofError(f"page range {tok!r} out of bounds 1..{total_pages}")
+                pages.update(range(a, b + 1))
+            else:
+                p = int(tok)
+                if p <= 0 or p > total_pages:
+                    raise ProofError(f"page {p} out of bounds 1..{total_pages}")
+                pages.add(p)
+    except ValueError as exc:
+        raise ProofError(f"invalid --pages value {spec!r}; use page numbers and ranges such as 1-4,8") from exc
     if not pages:
         raise ProofError("empty page selection")
     return sorted(pages)
@@ -233,8 +342,12 @@ def render_pdf_page_rgb(pdf_path: Path, page: int, dpi: int, tmp_dir: Path) -> I
         ],
         "pdftoppm",
     )
-    with Image.open(f"{prefix}.png") as im:
-        return im.convert("RGB")
+    png = Path(f"{prefix}.png")
+    try:
+        with Image.open(png) as im:
+            return normalize_mode(im.copy())
+    finally:
+        png.unlink(missing_ok=True)
 
 
 def render_pdf_page_cmyk(pdf_path: Path, page: int, dpi: int, tmp_dir: Path) -> np.ndarray:
@@ -250,24 +363,32 @@ def render_pdf_page_cmyk(pdf_path: Path, page: int, dpi: int, tmp_dir: Path) -> 
             "-r",
             str(dpi),
             "-jpegcmyk",
+            "-jpegopt",
+            "quality=100",
             "-singlefile",
             str(pdf_path),
             str(prefix),
         ],
         "pdftoppm",
     )
-    with Image.open(f"{prefix}.jpg") as im:
-        if im.mode != "CMYK":
-            im = im.convert("CMYK")
-        return np.asarray(im, dtype=np.float32)
+    jpg = Path(f"{prefix}.jpg")
+    try:
+        with Image.open(jpg) as im:
+            if im.mode != "CMYK":
+                im = im.convert("CMYK")
+            return np.asarray(im, dtype=np.float32)
+    finally:
+        jpg.unlink(missing_ok=True)
 
 
-def load_image_items(
+def iter_image_items(
     paths: list[Path],
     dpi: int = 150,
-    page: int | None = None,
-) -> list[tuple[str, str, Image.Image]]:
-    items: list[tuple[str, str, Image.Image]] = []
+    pages: list[int] | None = None,
+    skipped: list[str] | None = None,
+) -> Iterator[tuple[str, str, Image.Image]]:
+    """Yield (label, source path, image) one at a time so no caller holds every input at full size."""
+    count = 0
     with tempfile.TemporaryDirectory(prefix="visual_proof_pdf_") as td:
         tmp = Path(td)
         for raw in paths:
@@ -275,29 +396,23 @@ def load_image_items(
             if not p.exists():
                 raise ProofError(f"input does not exist: {raw}")
             if p.is_dir():
-                found = sorted(
-                    [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_EXTS],
-                    key=lambda x: natural_key(x.name),
-                )
-                for f in found:
-                    with Image.open(f) as im:
-                        items.append((f.name, str(f.resolve()), im.convert("RGB")))
+                for f in list_image_dir(p, skipped):
+                    count += 1
+                    yield f.name, str(f.resolve()), open_image(f)
             elif p.suffix.lower() == ".pdf":
-                count = pdf_page_count(p)
-                pages = [page] if page is not None else list(range(1, count + 1))
-                for pg in pages:
-                    if pg < 1 or pg > count:
-                        raise ProofError(f"page {pg} out of bounds for {p} ({count} pages)")
-                    img = render_pdf_page_rgb(p, pg, dpi, tmp)
-                    items.append((f"{p.name} p{pg}", str(p.resolve()), img))
+                total = pdf_page_count(p)
+                for pg in pages if pages is not None else range(1, total + 1):
+                    if pg < 1 or pg > total:
+                        raise ProofError(f"page {pg} out of bounds for {p} ({total} pages)")
+                    count += 1
+                    yield f"{p.name} p{pg}", str(p.resolve()), render_pdf_page_rgb(p, pg, dpi, tmp)
             elif p.suffix.lower() in IMAGE_EXTS:
-                with Image.open(p) as im:
-                    items.append((p.name, str(p.resolve()), im.convert("RGB")))
+                count += 1
+                yield p.name, str(p.resolve()), open_image(p)
             else:
                 raise ProofError(f"unsupported input file type: {p}")
-    if not items:
+    if count == 0:
         raise ProofError("no supported images or PDF pages found in inputs")
-    return items
 
 
 def compose_labeled_grid(
@@ -315,12 +430,12 @@ def compose_labeled_grid(
     rows = math.ceil(count / cols)
 
     if exact_size:
-        fitted = [t[0].convert("RGB") for t in tiles]
+        fitted = [flatten(t[0]) for t in tiles]
         box_w = max(im.width for im in fitted)
         box_h = max(im.height for im in fitted)
     else:
         max_h_cap = cell_h if cell_h is not None else int(cell_w * 1.45)
-        fitted = [resize_contain(t[0].convert("RGB"), cell_w, max_h_cap) for t in tiles]
+        fitted = [flatten(resize_contain(t[0], cell_w, max_h_cap)) for t in tiles]
         box_w = cell_w
         box_h = max(im.height for im in fitted)
 
@@ -362,7 +477,7 @@ def compose_labeled_grid(
 
 
 def overlay_yt_thumb(img: Image.Image) -> Image.Image:
-    base = img.convert("RGBA")
+    base = flatten(img).convert("RGBA")
     ov = Image.new("RGBA", base.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(ov)
     w, h = base.size
@@ -375,11 +490,11 @@ def overlay_yt_thumb(img: Image.Image) -> Image.Image:
         tx = x0 + max(2, (x1 - x0 - tw) // 2)
         ty = y0 + max(1, (y1 - y0 - th) // 2)
         draw.text((tx, ty), "00:00 PILL", fill=(255, 255, 255, 245), font=f)
-    return Image.alpha_composite(base, ov).convert("RGB")
+    return flatten(Image.alpha_composite(base, ov))
 
 
 def overlay_yt_banner(img: Image.Image) -> Image.Image:
-    base = img.convert("RGBA")
+    base = flatten(img).convert("RGBA")
     ov = Image.new("RGBA", base.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(ov)
     w, h = base.size
@@ -405,7 +520,7 @@ def overlay_yt_banner(img: Image.Image) -> Image.Image:
     draw_tag(draw, (8, 8), "TV 2560x1440", f, (14, 116, 144, 220))
     draw_tag(draw, (8, max(28, band_top + 6)), "DESKTOP 2560x423", f, (180, 83, 9, 220))
     draw_tag(draw, (safe_left + 6, band_top + 6), "SAFE 1546x423", f, (21, 128, 61, 230))
-    return Image.alpha_composite(base, ov).convert("RGB")
+    return flatten(Image.alpha_composite(base, ov))
 
 
 def center_square(img: Image.Image) -> Image.Image:
@@ -416,7 +531,8 @@ def center_square(img: Image.Image) -> Image.Image:
     return img.crop((left, top, left + side, top + side))
 
 
-def render_circle_mask_sheet(items: list[tuple[str, str, Image.Image]], diameter: int = 200) -> Image.Image:
+def render_circle_mask_sheet(items: list[tuple[str, Image.Image]], diameter: int = 200) -> Image.Image:
+    """Circular avatar preview on light and dark cards; transparent art stays transparent."""
     pad = 16
     row_h = diameter + 44
     title_h = 44
@@ -435,11 +551,12 @@ def render_circle_mask_sheet(items: list[tuple[str, str, Image.Image]], diameter
     mask = mask_hi.resize((diameter, diameter), Image.Resampling.LANCZOS)
     lbl_font = load_font(12)
 
-    for idx, (name, _, img) in enumerate(items):
+    for idx, (name, square) in enumerate(items):
         r, c = divmod(idx, cols)
         x = pad + c * (col_w + pad)
         y = title_h + pad + r * (row_h + pad)
-        sq = center_square(img).resize((diameter, diameter), Image.Resampling.LANCZOS)
+        sq = square if square.size == (diameter, diameter) else square.resize((diameter, diameter), Image.Resampling.LANCZOS)
+        paste_mask = ImageChops.multiply(mask, sq.getchannel("A")) if sq.mode == "RGBA" else mask
         # Light and dark half-cards
         half_w = col_w // 2
         draw.rectangle((x, y, x + half_w, y + diameter + 20), fill=(248, 250, 252))
@@ -448,8 +565,8 @@ def render_circle_mask_sheet(items: list[tuple[str, str, Image.Image]], diameter
         lx = x + (half_w - diameter) // 2
         dx = x + half_w + (half_w - diameter) // 2
         cy = y + 10
-        canvas.paste(sq, (lx, cy), mask)
-        canvas.paste(sq, (dx, cy), mask)
+        canvas.paste(sq, (lx, cy), paste_mask)
+        canvas.paste(sq, (dx, cy), paste_mask)
         draw.ellipse((lx, cy, lx + diameter - 1, cy + diameter - 1), outline=(203, 213, 225), width=1)
         draw.ellipse((dx, cy, dx + diameter - 1, cy + diameter - 1), outline=(71, 85, 105), width=1)
         draw.rectangle((x + 1, y + diameter + 20, x + col_w - 1, y + row_h - 1), fill=CARD_BG)
@@ -457,7 +574,8 @@ def render_circle_mask_sheet(items: list[tuple[str, str, Image.Image]], diameter
     return canvas
 
 
-def render_icon_ladder_sheet(items: list[tuple[str, str, Image.Image]]) -> Image.Image:
+def render_icon_ladder_sheet(items: list[tuple[str, Image.Image]]) -> Image.Image:
+    """Icon at 180/64/48/32/16 px on light and dark strips; transparent art is pasted through its alpha."""
     pad = 16
     gap = 20
     title_h = 44
@@ -475,8 +593,7 @@ def render_icon_ladder_sheet(items: list[tuple[str, str, Image.Image]]) -> Image
 
     lbl_font = load_font(12)
     sz_font = load_font(11)
-    for idx, (name, _, img) in enumerate(items):
-        sq = center_square(img)
+    for idx, (name, sq) in enumerate(items):
         y = title_h + pad + idx * (row_h + pad)
         draw.rectangle((pad, y, canvas_w - pad, y + row_h), fill=CARD_BG, outline=BORDER_SUBTLE, width=1)
         draw.text((pad + 10, y + 6), fit_text(draw, name, lbl_font, canvas_w - 2 * pad - 20), fill=TEXT_LIGHT, font=lbl_font)
@@ -490,7 +607,7 @@ def render_icon_ladder_sheet(items: list[tuple[str, str, Image.Image]]) -> Image
             for sz in ICON_LADDER_SIZES:
                 icon = sq.resize((sz, sz), Image.Resampling.LANCZOS)
                 iy = strip_y + (max(ICON_LADDER_SIZES) - sz) // 2 + 6
-                canvas.paste(icon, (cx, iy))
+                canvas.paste(icon, (cx, iy), icon if icon.mode == "RGBA" else None)
                 tag = f"{sz}px"
                 tw, _ = text_size(draw, tag, sz_font)
                 draw.text((cx + max(0, (sz - tw) // 2), strip_y + max(ICON_LADDER_SIZES) + 10), tag, fill=txt_col, font=sz_font)
@@ -498,41 +615,73 @@ def render_icon_ladder_sheet(items: list[tuple[str, str, Image.Image]]) -> Image
     return canvas
 
 
-def heat_diff_image(
-    before: Image.Image,
-    after: Image.Image,
-    amplify: float = 5.0,
-    threshold: int = 0,
-) -> tuple[Image.Image, dict[str, Any]]:
-    b_rgb = before.convert("RGB")
-    a_rgb = after.convert("RGB")
-    size_mismatch = b_rgb.size != a_rgb.size
-    w = max(b_rgb.width, a_rgb.width)
-    h = max(b_rgb.height, a_rgb.height)
-    if size_mismatch:
-        b_pad = Image.new("RGB", (w, h), (0, 0, 0))
-        a_pad = Image.new("RGB", (w, h), (0, 0, 0))
-        b_pad.paste(b_rgb, (0, 0))
-        a_pad.paste(a_rgb, (0, 0))
-        b_rgb, a_rgb = b_pad, a_pad
+# ---------------------------------------------------------------------------
+# Pixel diff: exact changed-pixel counts over premultiplied RGB and alpha
+# ---------------------------------------------------------------------------
+def diff_arrays(before: Image.Image, after: Image.Image, threshold: int = 0) -> tuple[np.ndarray, dict[str, Any]]:
+    """Per-pixel largest channel difference (alpha included) and exact change metrics.
 
-    b_arr = np.asarray(b_rgb, dtype=np.float32)
-    a_arr = np.asarray(a_rgb, dtype=np.float32)
-    abs_diff = np.abs(a_arr - b_arr)
-    max_ch_diff = abs_diff.max(axis=2)
+    Colour is compared premultiplied by alpha, so colour hidden under fully transparent pixels
+    never counts and an alpha-only edit always does. Images of different sizes are padded with
+    transparency, which makes the uncovered area count as changed.
+    """
+    size_mismatch = before.size != after.size
+    w = max(before.width, after.width)
+    h = max(before.height, after.height)
+    use_alpha = before.mode == "RGBA" or after.mode == "RGBA" or size_mismatch
 
-    changed_mask = max_ch_diff > float(threshold)
-    changed_pct = float(changed_mask.mean() * 100.0)
-    max_delta = float(abs_diff.max())
-    mean_abs_delta = float(abs_diff.mean())
+    def prepare(img: Image.Image) -> np.ndarray:
+        if not use_alpha:
+            return np.asarray(flatten(img, MID_GRAY))
+        rgba = img if img.mode == "RGBA" else img.convert("RGBA")
+        if rgba.size != (w, h):
+            padded = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            padded.paste(rgba, (0, 0))
+            rgba = padded
+        return np.asarray(rgba)
 
-    # Dimmed Rec.709 grayscale context for unchanged regions
-    gray = 0.2126 * a_arr[:, :, 0] + 0.7152 * a_arr[:, :, 1] + 0.0722 * a_arr[:, :, 2]
-    base = np.stack([gray * 0.22, gray * 0.23, gray * 0.26], axis=2)
+    b = prepare(before)
+    a = prepare(after)
+    max_alpha_delta = 0.0
+    if use_alpha:
+        b_alpha = b[:, :, 3].astype(np.uint16)
+        a_alpha = a[:, :, 3].astype(np.uint16)
+        b_rgb = ((b[:, :, :3].astype(np.uint16) * b_alpha[:, :, None] + 127) // 255).astype(np.int16)
+        a_rgb = ((a[:, :, :3].astype(np.uint16) * a_alpha[:, :, None] + 127) // 255).astype(np.int16)
+        d_alpha = np.abs(a_alpha.astype(np.int16) - b_alpha.astype(np.int16))
+        d_rgb = np.abs(a_rgb - b_rgb)
+        mag = np.maximum(d_rgb.max(axis=2), d_alpha)
+        max_alpha_delta = float(d_alpha.max()) if d_alpha.size else 0.0
+    else:
+        d_rgb = np.abs(a.astype(np.int16) - b.astype(np.int16))
+        mag = d_rgb.max(axis=2)
 
-    # 4-stop thermal palette on amplified diff magnitude
-    t = np.clip((max_ch_diff * amplify) / 255.0, 0.0, 1.0)
-    heat = np.zeros_like(base)
+    total = int(w * h)
+    changed_pixels = int(np.count_nonzero(mag > threshold))
+    metrics = {
+        "width": w,
+        "height": h,
+        "size_mismatch": size_mismatch,
+        "before_size": list(before.size),
+        "after_size": list(after.size),
+        "changed_pixels": changed_pixels,
+        "total_pixels": total,
+        "changed_pct": round(100.0 * changed_pixels / max(total, 1), 6),
+        "max_delta": float(mag.max()) if total else 0.0,
+        "max_alpha_delta": max_alpha_delta,
+        "mean_abs_delta": round(float(d_rgb.mean()), 4) if total else 0.0,
+        "threshold": threshold,
+    }
+    return mag, metrics
+
+
+def changed_pct_exact(metrics: dict[str, Any]) -> float:
+    return 100.0 * metrics["changed_pixels"] / max(metrics["total_pixels"], 1)
+
+
+def heat_colours(t: np.ndarray) -> np.ndarray:
+    """4-stop thermal palette for magnitudes scaled to 0..1."""
+    heat = np.zeros(t.shape + (3,), dtype=np.float32)
     seg1 = t <= 0.33
     seg2 = (t > 0.33) & (t <= 0.66)
     seg3 = t > 0.66
@@ -551,38 +700,68 @@ def heat_diff_image(
     heat[seg3, 0] = 255.0
     heat[seg3, 1] = 235 * (1 - u3) + 25 * u3
     heat[seg3, 2] = 40 * (1 - u3) + 90 * u3
+    return heat
 
-    out = np.where(changed_mask[:, :, None], heat, base)
-    diff_img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
 
-    metrics = {
-        "width": w,
-        "height": h,
-        "size_mismatch": size_mismatch,
-        "before_size": list(before.size),
-        "after_size": list(after.size),
-        "changed_pct": round(changed_pct, 4),
-        "max_delta": round(max_delta, 4),
-        "mean_abs_delta": round(mean_abs_delta, 4),
-        "threshold": threshold,
-        "amplify": amplify,
-    }
-    return diff_img, metrics
+def heat_panel(mag: np.ndarray, context: Image.Image, size: tuple[int, int], amplify: float, threshold: int) -> Image.Image:
+    """Colourise |delta| at panel size over a dimmed copy of the image.
+
+    Magnitudes are max-pooled, never averaged, so a single changed pixel in a large image
+    still lights a visible dot.
+    """
+    tw, th = size
+    h, w = mag.shape
+    if tw < w or th < h:
+        ky = (math.ceil(h / th) + 2) | 1
+        kx = (math.ceil(w / tw) + 2) | 1
+        pooled = maximum_filter(mag, size=(ky, kx), mode="nearest")
+        rows = np.minimum(((np.arange(th) + 0.5) * h / th).astype(np.intp), h - 1)
+        cols = np.minimum(((np.arange(tw) + 0.5) * w / tw).astype(np.intp), w - 1)
+        small = maximum_filter(pooled[np.ix_(rows, cols)].astype(np.float32), size=3, mode="nearest")
+    else:
+        rows = np.minimum((np.arange(th) * h / th).astype(np.intp), h - 1)
+        cols = np.minimum((np.arange(tw) * w / tw).astype(np.intp), w - 1)
+        small = mag[np.ix_(rows, cols)].astype(np.float32)
+
+    ctx = flatten(context, MID_GRAY)
+    if ctx.size != (tw, th):
+        ctx = ctx.resize((tw, th), Image.Resampling.BILINEAR)
+    c = np.asarray(ctx, dtype=np.float32)
+    gray = 0.2126 * c[:, :, 0] + 0.7152 * c[:, :, 1] + 0.0722 * c[:, :, 2]
+    base = np.stack([gray * 0.22, gray * 0.23, gray * 0.26], axis=2)
+    heat = heat_colours(np.clip(small * amplify / 255.0, 0.0, 1.0))
+    out = np.where((small > threshold)[:, :, None], heat, base)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def format_pct(pct: float) -> str:
+    if pct == 0:
+        return "0%"
+    if pct < 0.01:
+        return "<0.01%"
+    return f"{pct:.2f}%"
 
 
 def render_diff_row(
     before: Image.Image,
     after: Image.Image,
-    diff_img: Image.Image,
+    mag: np.ndarray,
     metrics: dict[str, Any],
     row_title: str,
     panel_w: int = 420,
     stripe_color: tuple[int, int, int] | None = None,
+    amplify: float = 5.0,
+    headers: tuple[str, str] = ("Before", "After"),
 ) -> Image.Image:
     pad = 12
     header_h = 34
     sub_h = 22
-    panels = [resize_contain(im, panel_w, int(panel_w * 1.4)) for im in (before, after, diff_img)]
+    max_h = int(panel_w * 1.4)
+    b_panel = flatten(resize_contain(before, panel_w, max_h))
+    a_panel = flatten(resize_contain(after, panel_w, max_h))
+    scale = min(panel_w / max(metrics["width"], 1), max_h / max(metrics["height"], 1))
+    heat_size = (max(1, int(round(metrics["width"] * scale))), max(1, int(round(metrics["height"] * scale))))
+    panels = [b_panel, a_panel, heat_panel(mag, a_panel, heat_size, amplify, metrics["threshold"])]
     pw = max(p.width for p in panels)
     ph = max(p.height for p in panels)
     row_w = pad + 3 * (pw + pad)
@@ -592,32 +771,44 @@ def render_diff_row(
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((0, 0, row_w, header_h), fill=HEADER_BG)
 
-    status_color = (
-        stripe_color
-        if stripe_color is not None
-        else (ACCENT_GREEN if metrics["changed_pct"] == 0 else ACCENT_AMBER if metrics["changed_pct"] < 5 else ACCENT_RED)
-    )
+    pct = changed_pct_exact(metrics)
+    unchanged = metrics["changed_pixels"] == 0 and not metrics["size_mismatch"]
+    status_color = stripe_color if stripe_color is not None else (ACCENT_GREEN if unchanged else ACCENT_AMBER if pct < 5 else ACCENT_RED)
     stat_line = (
-        f"{row_title}  |  changed: {metrics['changed_pct']:.2f}%  "
-        f"max_delta: {metrics['max_delta']:.1f}  mean_abs: {metrics['mean_abs_delta']:.2f}"
+        f"{row_title}  |  changed: {metrics['changed_pixels']:,} px ({format_pct(pct)})  "
+        f"max_delta: {metrics['max_delta']:.0f}  mean_abs: {metrics['mean_abs_delta']:.2f}"
     )
     if metrics["size_mismatch"]:
         stat_line += f"  [SIZE MISMATCH {metrics['before_size']} vs {metrics['after_size']}]"
     draw.rectangle((0, 0, 5, header_h), fill=status_color)
     draw.text((14, 9), fit_text(draw, stat_line, load_font(12), row_w - 24), fill=TEXT_LIGHT, font=load_font(12))
 
-    amp_lbl = f"{metrics['amplify']:g}x Amplified Heat-Diff"
-    headers = ("Before", "After", amp_lbl)
     sub_font = load_font(11)
-    for idx, (im, lbl) in enumerate(zip(panels, headers)):
+    for idx, (im, lbl) in enumerate(zip(panels, (*headers, f"{amplify:g}x Amplified Heat-Diff (max-pooled)"))):
         x = pad + idx * (pw + pad)
         y = header_h + 6
-        draw.text((x, y), lbl, fill=TEXT_MUTED, font=sub_font)
+        draw.text((x, y), fit_text(draw, lbl, sub_font, pw), fill=TEXT_MUTED, font=sub_font)
         ix = x + (pw - im.width) // 2
         iy = y + sub_h + (ph - im.height) // 2
         draw.rectangle((x - 1, y + sub_h - 1, x + pw, y + sub_h + ph), outline=BORDER_SUBTLE, width=1)
         canvas.paste(im, (ix, iy))
     return canvas
+
+
+def stack_rows(rows: list[Image.Image], header: str) -> Image.Image:
+    pad = 12
+    title_h = 44
+    sheet_w = max(r.width for r in rows) + 2 * pad
+    sheet_h = title_h + pad + sum(r.height + pad for r in rows)
+    sheet = Image.new("RGB", (sheet_w, sheet_h), BG_DARK)
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle((0, 0, sheet_w, title_h), fill=HEADER_BG)
+    draw.text((pad, 12), fit_text(draw, header, load_font(15), sheet_w - 2 * pad), fill=TEXT_LIGHT, font=load_font(15))
+    cy = title_h + pad
+    for r in rows:
+        sheet.paste(r, (pad, cy))
+        cy += r.height + pad
+    return sheet
 
 
 def write_json_if(path: Path | None, payload: dict[str, Any]) -> None:
@@ -626,50 +817,95 @@ def write_json_if(path: Path | None, payload: dict[str, Any]) -> None:
         path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
+def compact_json(payload: dict[str, Any]) -> str:
+    """JSON with one line per top-level key and per list element, so a summary stays short."""
+    lines = ["{"]
+    items = list(payload.items())
+    for i, (key, value) in enumerate(items):
+        comma = "," if i < len(items) - 1 else ""
+        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
+            lines.append(f"  {json.dumps(key)}: [")
+            lines.extend(f"    {json.dumps(v)}{',' if j < len(value) - 1 else ''}" for j, v in enumerate(value))
+            lines.append(f"  ]{comma}")
+        else:
+            lines.append(f"  {json.dumps(key)}: {json.dumps(value)}{comma}")
+    lines.append("}")
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------------------
 # Subcommand 1: sheet
 # ---------------------------------------------------------------------------
+def squint_tile(gray: Image.Image, blur_pct: float, blur_radius: float | None, work_max: int = 960) -> tuple[Image.Image, float, float, float]:
+    """Blur a grayscale image by a radius tied to its short side.
+
+    Returns (blurred image, p05, p95, radius in source pixels). The blur runs on a copy of at
+    most `work_max` px so the squint looks the same whatever the source resolution.
+    """
+    w, h = gray.size
+    scale = min(1.0, work_max / max(w, h, 1))
+    work = gray if scale >= 1.0 else gray.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.BOX)
+    source_radius = blur_radius if blur_radius is not None else max(0.5, min(w, h) * blur_pct / 100.0)
+    blurred = work.filter(ImageFilter.GaussianBlur(radius=max(0.3, source_radius * scale)))
+    arr = np.asarray(blurred, dtype=np.float32)
+    return blurred, float(np.percentile(arr, 5)), float(np.percentile(arr, 95)), float(source_radius)
+
+
+def make_thumb(img: Image.Image, width: int = 150) -> Image.Image:
+    """Exact-width thumbnail (default 150 px), transparency shown on a checkerboard."""
+    w, h = img.size
+    th = max(1, int(round(h * (width / max(w, 1)))))
+    return flatten(img.resize((width, th), Image.Resampling.LANCZOS), cell=6)
+
+
 def cmd_sheet(args: argparse.Namespace) -> int:
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    items = load_image_items([Path(p) for p in args.paths], dpi=args.dpi)
-    cols = args.cols or min(len(items), 4)
+    cell_w = args.cell_width
+    cell_h = int(cell_w * 1.45)
 
     contact_tiles: list[tuple[Image.Image, str, str]] = []
     squint_tiles: list[tuple[Image.Image, str, str]] = []
     thumb_tiles: list[tuple[Image.Image, str, str]] = []
+    circle_items: list[tuple[str, Image.Image]] = []
+    ladder_items: list[tuple[str, Image.Image]] = []
     item_metrics: list[dict[str, Any]] = []
     failed_gates: list[str] = []
+    skipped: list[str] = []
 
-    for label, src, img in items:
+    # Each input is reduced to cell-sized tiles as soon as its metrics are taken.
+    for label, src, img in iter_image_items([Path(p) for p in args.paths], dpi=args.dpi, skipped=skipped):
         w, h = img.size
+        has_alpha = img.mode == "RGBA"
         luma = rec709_luma(img)
-        luma_u8 = np.clip(np.rint(luma), 0, 255).astype(np.uint8)
-        gray_img = Image.fromarray(luma_u8, mode="L")
-        blur_r = max(1.0, args.blur_radius * min(w, h) / 480.0) if min(w, h) < 240 else args.blur_radius
-        squint_img = gray_img.filter(ImageFilter.GaussianBlur(radius=blur_r)).convert("RGB")
-        sq_arr = np.asarray(squint_img.convert("L"), dtype=np.float32)
-
         luma_mean = float(luma.mean())
         luma_std = float(luma.std())
-        p05 = float(np.percentile(sq_arr, 5))
-        p95 = float(np.percentile(sq_arr, 95))
+        gray_img = Image.fromarray(np.clip(np.rint(luma), 0, 255).astype(np.uint8))
+        del luma
+        squint_img, p05, p95, radius = squint_tile(gray_img, args.blur_pct, args.blur_radius)
+        del gray_img
         spread = p95 - p05
 
-        disp = img
+        tile = flatten(resize_contain(img, cell_w, cell_h))
         if args.yt_thumb:
-            disp = overlay_yt_thumb(disp)
+            tile = overlay_yt_thumb(tile)
         if args.yt_banner:
-            disp = overlay_yt_banner(disp)
+            tile = overlay_yt_banner(tile)
+        contact_tiles.append((tile, label, f"{w}x{h} ({w / max(h, 1):.2f}:1)" + ("  alpha" if has_alpha else "")))
+        squint_tiles.append((resize_contain(squint_img, cell_w, cell_h), label, f"Y mean={luma_mean:.1f}  spread={spread:.1f}"))
 
-        contact_tiles.append((disp, label, f"{w}x{h} ({w / max(h, 1):.2f}:1)"))
-        squint_tiles.append((squint_img, label, f"Y mean={luma_mean:.1f}  spread={spread:.1f}"))
-
-        th = max(1, int(round(h * (150.0 / max(w, 1)))))
-        thumb = img.resize((150, th), Image.Resampling.LANCZOS)
+        thumb = make_thumb(img)
         if args.yt_thumb:
             thumb = overlay_yt_thumb(thumb)
-        thumb_tiles.append((thumb, label, f"150x{th}"))
+        thumb_tiles.append((thumb, label, f"150x{thumb.height}"))
+
+        if args.circle_mask or args.icon_ladder:
+            square = center_square(img)
+            if args.circle_mask:
+                circle_items.append((label, square.resize((200, 200), Image.Resampling.LANCZOS)))
+            if args.icon_ladder:
+                side = min(square.width, 2 * max(ICON_LADDER_SIZES))
+                ladder_items.append((label, square if square.width == side else square.resize((side, side), Image.Resampling.LANCZOS)))
 
         item_metrics.append(
             {
@@ -678,8 +914,10 @@ def cmd_sheet(args: argparse.Namespace) -> int:
                 "width": w,
                 "height": h,
                 "aspect": round(w / max(h, 1), 4),
+                "has_alpha": has_alpha,
                 "luma_mean": round(luma_mean, 2),
                 "luma_std": round(luma_std, 2),
+                "squint_blur_px": round(radius, 2),
                 "squint_p05": round(p05, 2),
                 "squint_p95": round(p95, 2),
                 "value_spread": round(spread, 2),
@@ -687,30 +925,25 @@ def cmd_sheet(args: argparse.Namespace) -> int:
         )
         if args.fail_low_contrast is not None and spread < args.fail_low_contrast:
             failed_gates.append(f"low-contrast:{label} (spread {spread:.1f} < {args.fail_low_contrast})")
+        del img
+
+    count = len(item_metrics)
+    cols = args.cols or min(count, 4)
+    blur_note = f"blur r={args.blur_radius:g}px" if args.blur_radius is not None else f"blur {args.blur_pct:g}% of short side"
 
     outputs: dict[str, str] = {}
     contact_path = out_dir / "contact.png"
-    compose_labeled_grid(
-        contact_tiles,
-        cols=cols,
-        cell_w=args.cell_width,
-        title=f"Contact Sheet ({len(items)} items)",
-    ).save(contact_path)
+    compose_labeled_grid(contact_tiles, cols=cols, cell_w=cell_w, title=f"Contact Sheet ({count} items)").save(contact_path)
     outputs["contact"] = str(contact_path.resolve())
 
     squint_path = out_dir / "squint.png"
-    compose_labeled_grid(
-        squint_tiles,
-        cols=cols,
-        cell_w=args.cell_width,
-        title=f"Rec.709 Squint Value Test (blur r={args.blur_radius:g})",
-    ).save(squint_path)
+    compose_labeled_grid(squint_tiles, cols=cols, cell_w=cell_w, title=f"Rec.709 Squint Value Test ({blur_note})").save(squint_path)
     outputs["squint"] = str(squint_path.resolve())
 
     thumb_path = out_dir / "thumb150.png"
     compose_labeled_grid(
         thumb_tiles,
-        cols=min(len(items), 6),
+        cols=min(count, 6),
         cell_w=150,
         title="150px Silhouette (1:1 @ 150px)",
         exact_size=True,
@@ -719,17 +952,17 @@ def cmd_sheet(args: argparse.Namespace) -> int:
 
     if args.circle_mask:
         circle_path = out_dir / "circle_mask.png"
-        render_circle_mask_sheet(items).save(circle_path)
+        render_circle_mask_sheet(circle_items).save(circle_path)
         outputs["circle_mask"] = str(circle_path.resolve())
 
     if args.icon_ladder:
         icon_path = out_dir / "icon_ladder.png"
-        render_icon_ladder_sheet(items).save(icon_path)
+        render_icon_ladder_sheet(ladder_items).save(icon_path)
         outputs["icon_ladder"] = str(icon_path.resolve())
 
     payload = {
         "subcommand": "sheet",
-        "count": len(items),
+        "count": count,
         "overlays": {
             "yt_thumb": args.yt_thumb,
             "yt_banner": args.yt_banner,
@@ -737,12 +970,14 @@ def cmd_sheet(args: argparse.Namespace) -> int:
             "icon_ladder": args.icon_ladder,
         },
         "items": item_metrics,
+        "skipped_inputs": skipped,
         "outputs": outputs,
         "failed_gates": failed_gates,
     }
     json_path = Path(args.json) if args.json else out_dir / "sheet.json"
     write_json_if(json_path, payload)
     print(json.dumps(payload, indent=2))
+    note_skipped(skipped)
     return EXIT_GATE_FAILED if failed_gates else 0
 
 
@@ -776,17 +1011,14 @@ def parse_roi_spec(spec: str, idx: int) -> tuple[str, int, int, int, int]:
     return label.strip() or f"roi-{idx}", x, y, w, h
 
 
-def clamp_box(x: int, y: int, w: int, h: int, img_w: int, img_h: int) -> tuple[int, int, int, int]:
-    cw = min(max(1, w), img_w)
-    ch = min(max(1, h), img_h)
-    cx = max(0, min(x, img_w - cw))
-    cy = max(0, min(y, img_h - ch))
-    return cx, cy, cw, ch
-
-
 def cmd_crops(args: argparse.Namespace) -> int:
-    items = load_image_items([Path(args.image)], dpi=args.dpi, page=args.page)
-    src_label, src_path, img = items[0]
+    out_path = Path(args.output)
+    require_image_output(out_path)
+    source = iter_image_items([Path(args.image)], dpi=args.dpi, pages=[args.page])
+    try:
+        src_label, src_path, img = next(source)
+    finally:
+        source.close()
     img_w, img_h = img.size
 
     selected: list[tuple[str, int, int, int, int, bool]] = []
@@ -805,8 +1037,9 @@ def cmd_crops(args: argparse.Namespace) -> int:
     if args.roi:
         for i, raw in enumerate(args.roi, start=1):
             lbl, x, y, w, h = parse_roi_spec(raw, i)
-            cx, cy, cw, ch = clamp_box(x, y, w, h, img_w, img_h)
-            selected.append((lbl, cx, cy, cw, ch, False))
+            if x < 0 or y < 0 or x + w > img_w or y + h > img_h:
+                raise ProofError(f"--roi {raw} lies outside the {img_w}x{img_h} image")
+            selected.append((lbl, x, y, w, h, False))
 
     if args.gutter:
         gw = min(args.crop_size, img_w)
@@ -819,7 +1052,7 @@ def cmd_crops(args: argparse.Namespace) -> int:
         ]
         for lbl, gy in y_positions:
             selected.append((lbl, gx, gy, gw, gh, True))
-        # Inner left/right margin strips at mid-height
+        # Outer left/right edge strips at mid-height
         mid_y = max(0, (img_h - gh) // 2)
         selected.append(("edge-left", 0, mid_y, gw, gh, False))
         selected.append(("edge-right", max(0, img_w - gw), mid_y, gw, gh, False))
@@ -829,10 +1062,13 @@ def cmd_crops(args: argparse.Namespace) -> int:
     failed_gates: list[str] = []
 
     for idx, (lbl, x, y, w, h, is_gutter) in enumerate(selected, start=1):
-        patch = img.crop((x, y, x + w, y + h))
-        luma = rec709_luma(patch)
+        raw_patch = img.crop((x, y, x + w, y + h))
+        luma = rec709_luma(raw_patch)
         std = float(luma.std())
+        patch = flatten(raw_patch)
         if is_gutter:
+            if patch is raw_patch:
+                patch = patch.copy()
             draw_g = ImageDraw.Draw(patch)
             seam_x = img_w / 2.0 - x
             if 0 <= seam_x < w:
@@ -862,7 +1098,7 @@ def cmd_crops(args: argparse.Namespace) -> int:
 
     if not args.no_overview:
         ov_max_w = min(grid_img.width - 32, 720)
-        ov_img = resize_contain(img, ov_max_w, 260)
+        ov_img = flatten(resize_contain(img, ov_max_w, 260))
         sx = ov_img.width / max(img_w, 1)
         sy = ov_img.height / max(img_h, 1)
         od = ImageDraw.Draw(ov_img)
@@ -884,7 +1120,6 @@ def cmd_crops(args: argparse.Namespace) -> int:
     else:
         final_img = grid_img
 
-    out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     final_img.save(out_path)
 
@@ -892,6 +1127,7 @@ def cmd_crops(args: argparse.Namespace) -> int:
         "subcommand": "crops",
         "source": src_path,
         "source_size": [img_w, img_h],
+        "has_alpha": img.mode == "RGBA",
         "crop_count": len(crop_metrics),
         "crops": crop_metrics,
         "output": str(out_path.resolve()),
@@ -905,6 +1141,25 @@ def cmd_crops(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Subcommand 3: diff
 # ---------------------------------------------------------------------------
+def diff_units(path: Path, page: int | None) -> list[int | None]:
+    """What one diff input contributes: every PDF page (or the one requested), or a single image."""
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        total = pdf_page_count(path)
+        if page is None:
+            return list(range(1, total + 1))
+        if page < 1 or page > total:
+            raise ProofError(f"page {page} out of bounds for {path} ({total} pages)")
+        return [page]
+    if suffix in IMAGE_EXTS:
+        return [None]
+    raise ProofError(f"unsupported input file type: {path}")
+
+
+def load_diff_unit(path: Path, unit: int | None, dpi: int, tmp: Path) -> Image.Image:
+    return open_image(path) if unit is None else render_pdf_page_rgb(path, unit, dpi, tmp)
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     before_p = Path(args.before).expanduser()
     after_p = Path(args.after).expanduser()
@@ -913,130 +1168,442 @@ def cmd_diff(args: argparse.Namespace) -> int:
         raise ProofError(f"before path does not exist: {before_p}")
     if not after_p.exists():
         raise ProofError(f"after path does not exist: {after_p}")
+    if before_p.is_dir() != after_p.is_dir():
+        raise ProofError("before and after must both be files or both be directories")
 
     failed_gates: list[str] = []
+    skipped: list[str] = []
+    only_before: list[str] = []
+    only_after: list[str] = []
+    page_counts: list[int] | None = None
+    Loader = Callable[[Path], Image.Image]
+    units: list[tuple[str, str, str, Loader, Loader]] = []
 
-    if before_p.is_dir() and after_p.is_dir():
-        b_files = {
-            f.name: f
-            for f in before_p.iterdir()
-            if f.is_file() and f.suffix.lower() in IMAGE_EXTS
-        }
-        a_files = {
-            f.name: f
-            for f in after_p.iterdir()
-            if f.is_file() and f.suffix.lower() in IMAGE_EXTS
-        }
+    if before_p.is_dir():
+        mode = "directory"
+        b_files = {f.name: f for f in list_image_dir(before_p, skipped)}
+        a_files = {f.name: f for f in list_image_dir(after_p, skipped)}
         common = sorted(set(b_files) & set(a_files), key=natural_key)
         only_before = sorted(set(b_files) - set(a_files), key=natural_key)
         only_after = sorted(set(a_files) - set(b_files), key=natural_key)
         if not common:
             raise ProofError(f"no matching image filenames between {before_p} and {after_p}")
-
-        rows: list[Image.Image] = []
-        pairs: list[dict[str, Any]] = []
-        dir_output = out_p.suffix.lower() not in IMAGE_EXTS
-        if dir_output:
-            out_p.mkdir(parents=True, exist_ok=True)
-        else:
-            out_p.parent.mkdir(parents=True, exist_ok=True)
-
         for name in common:
-            with Image.open(b_files[name]) as bi, Image.open(a_files[name]) as ai:
-                b_im, a_im = bi.convert("RGB"), ai.convert("RGB")
-            diff_im, metrics = heat_diff_image(b_im, a_im, amplify=args.amplify, threshold=args.threshold)
-            row = render_diff_row(b_im, a_im, diff_im, metrics, name)
-            rows.append(row)
-            pair_entry = {"name": name, "before": str(b_files[name].resolve()), "after": str(a_files[name].resolve()), **metrics}
-            if dir_output:
-                per_pair = out_p / f"diff_{Path(name).stem}.png"
-                row.save(per_pair)
-                pair_entry["output"] = str(per_pair.resolve())
-            pairs.append(pair_entry)
+            units.append(
+                (
+                    name,
+                    str(b_files[name].resolve()),
+                    str(a_files[name].resolve()),
+                    lambda tmp, p=b_files[name]: open_image(p),
+                    lambda tmp, p=a_files[name]: open_image(p),
+                )
+            )
+    else:
+        b_units = diff_units(before_p, args.page)
+        a_units = diff_units(after_p, args.page)
+        mode = "pair" if len(b_units) == 1 and len(a_units) == 1 else "pages"
+        if mode == "pages":
+            page_counts = [len(b_units), len(a_units)]
+        for bu, au in zip(b_units, a_units):
+            if mode == "pair":
+                b_label = before_p.name if bu is None else f"{before_p.name} p{bu}"
+                a_label = after_p.name if au is None else f"{after_p.name} p{au}"
+                name = f"{b_label} -> {a_label}"
+            else:
+                name = f"page {bu}" if bu == au else f"page {bu} -> {au}"
+            units.append(
+                (
+                    name,
+                    str(before_p.resolve()),
+                    str(after_p.resolve()),
+                    lambda tmp, u=bu: load_diff_unit(before_p, u, args.dpi, tmp),
+                    lambda tmp, u=au: load_diff_unit(after_p, u, args.dpi, tmp),
+                )
+            )
 
-        pad = 12
-        title_h = 44
-        sheet_w = max(r.width for r in rows) + 2 * pad
-        sheet_h = title_h + pad + sum(r.height + pad for r in rows)
-        sheet = Image.new("RGB", (sheet_w, sheet_h), BG_DARK)
-        draw = ImageDraw.Draw(sheet)
-        draw.rectangle((0, 0, sheet_w, title_h), fill=HEADER_BG)
-        avg_changed = float(np.mean([p["changed_pct"] for p in pairs]))
-        max_delta = float(max(p["max_delta"] for p in pairs))
-        mean_abs = float(np.mean([p["mean_abs_delta"] for p in pairs]))
-        hdr = f"Directory Diff ({len(pairs)} matched)  |  avg changed: {avg_changed:.2f}%  max_delta: {max_delta:.1f}"
-        if only_before or only_after:
-            hdr += f"  |  unmatched: -{len(only_before)}/+{len(only_after)}"
-        draw.text((pad, 12), fit_text(draw, hdr, load_font(15), sheet_w - 2 * pad), fill=TEXT_LIGHT, font=load_font(15))
-        cy = title_h + pad
-        for r in rows:
-            sheet.paste(r, (pad, cy))
-            cy += r.height + pad
+    dir_output = mode != "pair" and out_p.suffix == ""
+    if not dir_output:
+        require_image_output(out_p)
+    if dir_output:
+        out_p.mkdir(parents=True, exist_ok=True)
+    else:
+        out_p.parent.mkdir(parents=True, exist_ok=True)
 
-        summary_png = (out_p / "diff_summary.png") if dir_output else out_p
-        sheet.save(summary_png)
+    pairs: list[dict[str, Any]] = []
+    changed_rows: list[tuple[float, int, Image.Image]] = []
+    sample_rows: list[Image.Image] = []
+    with tempfile.TemporaryDirectory(prefix="visual_proof_diff_") as td:
+        tmp = Path(td)
+        for idx, (name, b_src, a_src, load_b, load_a) in enumerate(units):
+            b_im = load_b(tmp)
+            a_im = load_a(tmp)
+            mag, metrics = diff_arrays(b_im, a_im, threshold=args.threshold)
+            metrics["amplify"] = args.amplify
+            differs = metrics["changed_pixels"] > 0 or metrics["size_mismatch"]
+            entry = {"name": name, "before": b_src, "after": a_src, **metrics}
+            keep_row = mode == "pair" or dir_output or differs or len(sample_rows) < 3
+            if keep_row:
+                row = render_diff_row(b_im, a_im, mag, metrics, name, amplify=args.amplify)
+                if mode == "pair":
+                    row.save(out_p)
+                    entry["output"] = str(out_p.resolve())
+                else:
+                    if dir_output:
+                        per_pair = out_p / f"diff_{re.sub(r'[^A-Za-z0-9._-]+', '_', Path(name).stem)}.png"
+                        row.save(per_pair)
+                        entry["output"] = str(per_pair.resolve())
+                    if differs:
+                        heapq.heappush(changed_rows, (changed_pct_exact(metrics), -idx, row))
+                        if len(changed_rows) > DIFF_MAX_ROWS:
+                            heapq.heappop(changed_rows)
+                    elif len(sample_rows) < 3:
+                        sample_rows.append(row)
+            pairs.append(entry)
+            del b_im, a_im, mag
 
-        if args.fail_max_changed_pct is not None and any(p["changed_pct"] > args.fail_max_changed_pct for p in pairs):
-            failed_gates.append(f"max-changed-pct>{args.fail_max_changed_pct}")
-        if args.fail_max_delta is not None and max_delta > args.fail_max_delta:
-            failed_gates.append(f"max-delta:{max_delta}>{args.fail_max_delta}")
-        if args.fail_if_identical and all(p["changed_pct"] == 0.0 for p in pairs):
-            failed_gates.append("identical-inputs")
+    def gate_checks(entries: list[dict[str, Any]]) -> None:
+        worst_pct = max(changed_pct_exact(p) for p in entries)
+        worst_delta = max(p["max_delta"] for p in entries)
+        if args.fail_max_changed_pct is not None and worst_pct > args.fail_max_changed_pct:
+            failed_gates.append(f"max-changed-pct:{worst_pct:.6g}>{args.fail_max_changed_pct:g}")
+        if args.fail_max_delta is not None and worst_delta > args.fail_max_delta:
+            failed_gates.append(f"max-delta:{worst_delta:g}>{args.fail_max_delta:g}")
 
+    gate_checks(pairs)
+    unmatched = bool(only_before or only_after) or (page_counts is not None and page_counts[0] != page_counts[1])
+    if unmatched and not args.allow_unmatched:
+        if page_counts is not None:
+            failed_gates.append(f"page-count-mismatch:{page_counts[0]}!={page_counts[1]}")
+        else:
+            failed_gates.append(f"unmatched-files:-{len(only_before)}/+{len(only_after)}")
+    identical = not unmatched and all(p["changed_pixels"] == 0 and not p["size_mismatch"] for p in pairs)
+    if args.fail_if_identical and identical:
+        failed_gates.append("identical-inputs")
+
+    if mode == "pair":
         payload = {
             "subcommand": "diff",
-            "mode": "directory",
-            "before": str(before_p.resolve()),
-            "after": str(after_p.resolve()),
-            "matched_count": len(pairs),
-            "only_in_before": only_before,
-            "only_in_after": only_after,
-            "changed_pct": round(avg_changed, 4),
-            "max_delta": round(max_delta, 4),
-            "mean_abs_delta": round(mean_abs, 4),
-            "pairs": pairs,
-            "output": str(summary_png.resolve()),
+            "mode": "pair",
+            **pairs[0],
             "failed_gates": failed_gates,
         }
-        json_path = Path(args.json) if args.json else (out_p / "diff.json" if dir_output else None)
-        write_json_if(json_path, payload)
+        payload.pop("name", None)
+        write_json_if(Path(args.json) if args.json else None, payload)
         print(json.dumps(payload, indent=2))
         return EXIT_GATE_FAILED if failed_gates else 0
 
-    if before_p.is_dir() != after_p.is_dir():
-        raise ProofError("before and after must both be files or both be directories")
-
-    b_item = load_image_items([before_p], dpi=args.dpi, page=args.page)[0]
-    a_item = load_image_items([after_p], dpi=args.dpi, page=args.page)[0]
-    diff_im, metrics = heat_diff_image(b_item[2], a_item[2], amplify=args.amplify, threshold=args.threshold)
-    row = render_diff_row(b_item[2], a_item[2], diff_im, metrics, f"{b_item[0]} -> {a_item[0]}")
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    row.save(out_p)
-
-    if args.fail_max_changed_pct is not None and metrics["changed_pct"] > args.fail_max_changed_pct:
-        failed_gates.append(f"max-changed-pct:{metrics['changed_pct']}>{args.fail_max_changed_pct}")
-    if args.fail_max_delta is not None and metrics["max_delta"] > args.fail_max_delta:
-        failed_gates.append(f"max-delta:{metrics['max_delta']}>{args.fail_max_delta}")
-    if args.fail_if_identical and metrics["changed_pct"] == 0.0:
-        failed_gates.append("identical-inputs")
+    differing = [p for p in pairs if p["changed_pixels"] > 0 or p["size_mismatch"]]
+    changed_pixels = int(sum(p["changed_pixels"] for p in pairs))
+    avg_changed = float(np.mean([changed_pct_exact(p) for p in pairs]))
+    max_delta = float(max(p["max_delta"] for p in pairs))
+    mean_abs = float(np.mean([p["mean_abs_delta"] for p in pairs]))
+    shown = [row for _, _, row in sorted(changed_rows, key=lambda r: (-r[0], -r[1]))] or sample_rows
+    kind = "Directory" if mode == "directory" else "Page"
+    hdr = f"{kind} Diff ({len(pairs)} matched, {len(differing)} differ)  |  changed: {changed_pixels:,} px  max_delta: {max_delta:.0f}"
+    if page_counts is not None and page_counts[0] != page_counts[1]:
+        hdr += f"  |  PAGE COUNT {page_counts[0]} vs {page_counts[1]}"
+    if only_before or only_after:
+        hdr += f"  |  unmatched: -{len(only_before)}/+{len(only_after)}"
+    if len(differing) > len(changed_rows):
+        hdr += f"  |  showing the {len(changed_rows)} most changed"
+    elif not differing:
+        hdr += "  |  no differences; first pairs shown as a sample"
+    summary_png = (out_p / "diff_summary.png") if dir_output else out_p
+    stack_rows(shown, hdr).save(summary_png)
 
     payload = {
         "subcommand": "diff",
-        "mode": "pair",
-        "before": b_item[1],
-        "after": a_item[1],
-        **metrics,
-        "output": str(out_p.resolve()),
+        "mode": mode,
+        "before": str(before_p.resolve()),
+        "after": str(after_p.resolve()),
+        "matched_count": len(pairs),
+        "differing_count": len(differing),
+        "only_in_before": only_before,
+        "only_in_after": only_after,
+        "page_counts": page_counts,
+        "changed_pixels": changed_pixels,
+        "changed_pct": round(avg_changed, 6),
+        "max_delta": round(max_delta, 4),
+        "mean_abs_delta": round(mean_abs, 4),
+        "pairs": pairs,
+        "skipped_inputs": skipped,
+        "output": str(summary_png.resolve()),
         "failed_gates": failed_gates,
     }
-    write_json_if(Path(args.json) if args.json else None, payload)
+    json_path = Path(args.json) if args.json else (out_p / "diff.json" if dir_output else None)
+    write_json_if(json_path, payload)
     print(json.dumps(payload, indent=2))
+    note_skipped(skipped)
     return EXIT_GATE_FAILED if failed_gates else 0
 
 
 # ---------------------------------------------------------------------------
 # Subcommand 4: sequence
 # ---------------------------------------------------------------------------
+def block_sums(values: np.ndarray, rows: int = 6, cols: int = 8) -> np.ndarray:
+    """Sum a map over a coarse rows x cols grid."""
+    h, w = values.shape
+    bh, bw = max(1, h // rows), max(1, w // cols)
+    rows, cols = min(rows, h // bh), min(cols, w // bw)
+    return values[: bh * rows, : bw * cols].reshape(rows, bh, cols, bw).sum(axis=(1, 3))
+
+
+def luma_of(rgb: np.ndarray) -> np.ndarray:
+    f = rgb.astype(np.float32)
+    return 0.2126 * f[:, :, 0] + 0.7152 * f[:, :, 1] + 0.0722 * f[:, :, 2]
+
+
+def video_filter_chain(fps: float | None, analysis_size: int) -> str | None:
+    parts: list[str] = []
+    if fps is not None:
+        parts.append(f"fps={fps:g}")
+    if analysis_size > 0:
+        s = analysis_size
+        parts.append(f"scale=w='if(gte(iw,ih),min(iw,{s}),-2)':h='if(gte(iw,ih),-2,min(ih,{s}))':flags=area")
+    return ",".join(parts) or None
+
+
+def parse_frame_rate(text: str) -> float | None:
+    """Frames per second from ffprobe's rational ("30/1", "30000/1001,"); None when it gives none."""
+    match = re.search(r"(\d+)(?:/(\d+))?", text)
+    if not match:
+        return None
+    den = int(match.group(2) or 1)
+    fps = int(match.group(1)) / den if den else 0.0
+    return fps if fps > 0 else None
+
+
+def probe_video(src: Path, vf: str | None) -> tuple[tuple[int, int], float | None]:
+    """Size of the frames ffmpeg will emit through the filter chain, and the stream frame rate."""
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(src)]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += ["-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, check=False)
+    except FileNotFoundError as exc:
+        raise ProofError("required command not found: ffmpeg") from exc
+    if proc.returncode != 0 or not proc.stdout:
+        raise ProofError(f"ffmpeg failed: {proc.stderr.decode(errors='replace').strip() or 'no video frames'}")
+    with Image.open(io.BytesIO(proc.stdout)) as im:
+        size = im.size
+    try:
+        rate = run_cmd(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", str(src)],
+            "ffprobe",
+        )
+    except ProofError:
+        rate = ""
+    return size, parse_frame_rate(rate)
+
+
+def iter_video_frames(src: Path, vf: str | None, size: tuple[int, int]) -> Iterator[np.ndarray]:
+    """Decoded frames streamed straight from ffmpeg at analysis size: no frame files on disk."""
+    w, h = size
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(src)]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += ["-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    nbytes = w * h * 3
+    with tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err)
+        assert proc.stdout is not None
+        try:
+            while True:
+                buf = proc.stdout.read(nbytes)
+                if len(buf) < nbytes:
+                    break
+                yield np.frombuffer(buf, dtype=np.uint8).reshape(h, w, 3)
+        finally:
+            proc.stdout.close()
+            rc = proc.wait()
+        if rc != 0:
+            err.seek(0)
+            raise ProofError(f"ffmpeg failed: {err.read().decode(errors='replace').strip()}")
+
+
+def iter_dir_frames(frame_paths: list[Path], analysis_size: int) -> Iterator[np.ndarray]:
+    target: tuple[int, int] | None = None
+    for p in frame_paths:
+        img = flatten(open_image(p), MID_GRAY)
+        if target is None:
+            w, h = img.size
+            scale = min(1.0, analysis_size / max(w, h, 1)) if analysis_size > 0 else 1.0
+            target = (max(1, round(w * scale)), max(1, round(h * scale)))
+        if img.size != target:
+            img = img.resize(target, Image.Resampling.BOX if img.width >= target[0] else Image.Resampling.BILINEAR)
+        yield np.asarray(img)
+
+
+def analyze_sequence(frames: Iterator[np.ndarray], args: argparse.Namespace) -> dict[str, Any]:
+    """Single streaming pass: per-transition deltas, reverting pops, dropped-frame stutters.
+
+    A pop is one or two frames that differ from the frames on both sides while those two
+    neighbours still match each other: over the whole frame (mean), or in a patch while
+    nothing anywhere else has moved on. A stutter is a single step 1.6-3x larger than the
+    steady motion on both sides of it (optionally right after a repeated frame) that only
+    enlarges that motion. Cuts, wipes, fades, and animation starting or settling are neither.
+    """
+    floor_m = args.min_delta
+    floor_p = args.min_delta * PATCH_FLOOR_FACTOR
+    win: deque = deque(maxlen=4)
+    maps: deque = deque(maxlen=5)
+    trans: list[dict[str, Any]] = []
+    pops: list[dict[str, Any]] = []
+    stutters: list[dict[str, Any]] = []
+    pop_frames: set[int] = set()
+    pop_pairs: set[int] = set()
+    stash: dict[tuple[str, int], tuple[np.ndarray, np.ndarray]] = {}
+    keep = max(args.top, 1) + 8
+    stash_limit = 4 * max(args.top, 1)
+    heap: list[tuple[float, int, np.ndarray, np.ndarray]] = []
+    size: tuple[int, int] | None = None
+    psz = 1
+
+    def steady(indices: list[int]) -> float | None:
+        ms = [trans[i]["mean_gray_delta"] for i in indices]
+        if min(trans[i]["max_patch_delta"] for i in indices) <= floor_p:
+            return None
+        lo, hi = min(ms), max(ms)
+        if lo <= 0 or hi / lo > STUTTER_STEADY_RATIO:
+            return None
+        return float(np.median(ms))
+
+    def check_stutter(j: int) -> None:
+        if j < 2 or j + 2 >= len(trans) or any(i in pop_pairs for i in range(j - 2, j + 3)):
+            return
+        base = steady([j - 2, j - 1, j + 1, j + 2])
+        after_hold = False
+        if base is None and j >= 3 and j - 3 not in pop_pairs:
+            alt = steady([j - 3, j - 2, j + 1, j + 2])
+            hold = trans[j - 1]
+            if alt is not None and hold["mean_gray_delta"] <= 0.1 * alt and hold["max_patch_delta"] <= floor_p:
+                base, after_hold = alt, True
+        if base is None:
+            return
+        ratio = trans[j]["mean_gray_delta"] / base
+        if not STUTTER_MIN_RATIO <= ratio <= STUTTER_MAX_RATIO:
+            return
+        # The moving content itself has to jump visibly further; a faint frame-wide lift does not count.
+        context_patch = float(np.median([trans[i]["max_patch_delta"] for i in (j - 2, j + 1, j + 2)]))
+        if trans[j]["max_patch_delta"] - context_patch < floor_p:
+            return
+        # maps holds transitions j-2 .. j+2 here. A dropped frame enlarges the motion already under
+        # way wherever that motion is; a step that only adds something new in one place (text
+        # appearing, a blink) leaves the rest of the frame moving exactly as before.
+        if len(maps) < (5 if after_hold else 4):
+            return
+        steady_blocks = block_sums(0.5 * ((maps[-5] if after_hold else maps[-4]) + maps[-2]))
+        spike_blocks = block_sums(maps[-3])
+        moving = steady_blocks > 0.02 * float(steady_blocks.sum())
+        if not moving.any():
+            return
+        ratios = spike_blocks[moving] / steady_blocks[moving]
+        order = np.argsort(ratios)
+        cumulative = np.cumsum(steady_blocks[moving][order])
+        typical = float(ratios[order][np.searchsorted(cumulative, 0.5 * cumulative[-1])])
+        if typical >= STUTTER_BLOCK_RATIO:
+            stutters.append(
+                {
+                    "kind": "stutter",
+                    "pair_index": j,
+                    "frame_a_index": j,
+                    "frame_b_index": j + 1,
+                    "step_ratio": round(ratio, 3),
+                    "after_repeated_frame": after_hold,
+                }
+            )
+            # win holds frames k-4..k-1 when transition k-1 was just added and j == k-3.
+            if len(stash) < stash_limit:
+                stash[("stutter", j)] = (win[-3][2], win[-2][2])
+
+    for k, rgb in enumerate(frames):
+        luma = luma_of(rgb)
+        if size is None:
+            size = (rgb.shape[1], rgb.shape[0])
+            psz = max(1, min(args.patch_size, rgb.shape[0], rgb.shape[1]))
+        if win:
+            prev = win[-1]
+            d = np.abs(luma - prev[1])
+            pmap = uniform_filter(d, size=psz, mode="nearest")
+            t = {
+                "pair_index": k - 1,
+                "frame_a_index": k - 1,
+                "frame_b_index": k,
+                "mean_gray_delta": float(d.mean()),
+                "max_patch_delta": float(pmap.max()),
+            }
+            trans.append(t)
+            maps.append(pmap)
+
+            severity = max(t["mean_gray_delta"] / floor_m, t["max_patch_delta"] / floor_p)
+            if len(heap) < keep:
+                heapq.heappush(heap, (severity, k - 1, prev[2], rgb))
+            elif severity > heap[0][0]:
+                heapq.heapreplace(heap, (severity, k - 1, prev[2], rgb))
+
+            for length in (1, 2):
+                s = k - length
+                if s - 1 < 0 or len(win) < length + 1 or len(maps) < length + 1:
+                    continue
+                if any(f in pop_frames for f in range(s, k)):
+                    continue
+                e_t, x_t = trans[s - 1], trans[k - 1]
+                lo_m = min(e_t["mean_gray_delta"], x_t["mean_gray_delta"])
+                lo_p = min(e_t["max_patch_delta"], x_t["max_patch_delta"])
+                if lo_m <= floor_m and lo_p <= floor_p:
+                    continue
+                before = win[-(length + 1)]
+                bridge = np.abs(luma - before[1])
+                reasons: list[str] = []
+                strength = 0.0
+                if lo_m > floor_m and float(bridge.mean()) <= REVERT_RATIO * lo_m:
+                    reasons.append("mean_gray")
+                    strength = max(strength, lo_m / floor_m)
+                if lo_p > floor_p:
+                    # Patches that changed on the way in and again on the way out, weighed against
+                    # everything that is different once the intruder is gone. An object or a wipe
+                    # passing through also changes a patch twice, but then it shows up elsewhere.
+                    both = np.minimum(maps[-(length + 1)], maps[-1])
+                    popped = float(both[both > floor_p].sum())
+                    if popped > 0:
+                        after = uniform_filter(bridge, size=psz, mode="nearest")
+                        elsewhere = float(after[after > floor_p].sum())
+                        if elsewhere <= REVERT_RATIO * popped:
+                            reasons.append("max_patch")
+                            strength = max(strength, float(both.max()) / floor_p)
+                if reasons:
+                    pops.append(
+                        {
+                            "kind": "pop",
+                            "frame_index": s,
+                            "length": length,
+                            "entry_pair": s - 1,
+                            "exit_pair": k - 1,
+                            "reasons": reasons,
+                            "strength": round(strength, 3),
+                        }
+                    )
+                    pop_frames.update(range(s, k))
+                    pop_pairs.update(range(s - 1, k))
+                    if len(stash) < stash_limit:
+                        stash[("pop", s)] = (before[2], win[-length][2])
+
+            check_stutter(len(trans) - 3)
+        win.append((k, luma, rgb))
+
+    return {
+        "size": size,
+        "trans": trans,
+        "pops": pops,
+        "stutters": [s for s in stutters if s["pair_index"] not in pop_pairs],
+        "pop_pairs": pop_pairs,
+        "stash": stash,
+        "heap": heap,
+        "floors": (floor_m, floor_p),
+    }
+
+
 def draw_sequence_sparkline(
     transitions: list[dict[str, Any]],
     thresh_mean: float,
@@ -1051,7 +1618,7 @@ def draw_sequence_sparkline(
     ph = max(10, height - pad_t - pad_b)
     f = load_font(11)
 
-    draw.text((pad_l, 6), "Temporal Delta Profile  (cyan = mean_gray, amber = max_patch, red = outlier)", fill=TEXT_LIGHT, font=f)
+    draw.text((pad_l, 6), "Temporal Delta Profile  (cyan = mean_gray, amber = max_patch, red = pop, magenta = stutter, gray = other change)", fill=TEXT_LIGHT, font=f)
     draw.rectangle((pad_l, pad_t, pad_l + pw, pad_t + ph), fill=(18, 21, 27), outline=BORDER_SUBTLE, width=1)
 
     means = [t["mean_gray_delta"] for t in transitions]
@@ -1082,10 +1649,13 @@ def draw_sequence_sparkline(
         x, y = map_pt(0, patches[0])
         draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill=ACCENT_AMBER)
 
-    for i, t in enumerate(transitions):
-        if t["is_outlier"]:
-            ox, oy = map_pt(i, max(t["max_patch_delta"], t["mean_gray_delta"]))
-            draw.ellipse((ox - 4, oy - 4, ox + 4, oy + 4), fill=ACCENT_RED, outline=(255, 255, 255), width=1)
+    marks = {"change": (TEXT_MUTED, 2), "stutter": (ACCENT_MAGENTA, 4), "pop": (ACCENT_RED, 4)}
+    for wanted in ("change", "stutter", "pop"):
+        col, r = marks[wanted]
+        for i, t in enumerate(transitions):
+            if t.get("event") == wanted:
+                ox, oy = map_pt(i, max(t["max_patch_delta"], t["mean_gray_delta"]))
+                draw.ellipse((ox - r, oy - r, ox + r, oy + r), fill=col, outline=(255, 255, 255) if r > 2 else None, width=1)
 
     draw.text((pad_l, pad_t + ph + 4), "pair 0", fill=TEXT_MUTED, font=f)
     end_lbl = f"pair {len(transitions) - 1}"
@@ -1097,179 +1667,212 @@ def draw_sequence_sparkline(
 def cmd_sequence(args: argparse.Namespace) -> int:
     src = Path(args.source).expanduser()
     out_dir = Path(args.output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     if not src.exists():
         raise ProofError(f"sequence source does not exist: {src}")
+    if args.analysis_size < 0:
+        raise ProofError("--analysis-size must be 0 (native) or a positive pixel count")
 
-    with tempfile.TemporaryDirectory(prefix="visual_proof_seq_") as td:
-        tmp = Path(td)
-        if src.is_dir():
-            frame_paths = sorted(
-                [f for f in src.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_EXTS],
-                key=lambda p: natural_key(p.name),
-            )
-            source_kind = "directory"
-        elif src.suffix.lower() in VIDEO_EXTS:
-            ff_cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(src)]
-            if args.fps is not None:
-                ff_cmd.extend(["-vf", f"fps={args.fps}"])
-            ff_cmd.append(str(tmp / "frame_%06d.png"))
-            run_cmd(ff_cmd, "ffmpeg")
-            frame_paths = sorted(tmp.glob("frame_*.png"), key=lambda p: natural_key(p.name))
-            source_kind = "video"
-        else:
-            raise ProofError(f"sequence expects a video file or frame directory, got: {src}")
-
+    skipped: list[str] = []
+    fps: float | None = None
+    if src.is_dir():
+        frame_paths = list_image_dir(src, skipped)
         if len(frame_paths) < 2:
             raise ProofError(f"sequence requires at least 2 frames (found {len(frame_paths)})")
+        source_kind = "directory"
+        frames = iter_dir_frames(frame_paths, args.analysis_size)
+        fps = args.fps
 
-        transitions: list[dict[str, Any]] = []
-        with Image.open(frame_paths[0]) as first_im:
-            prev_gray = rec709_luma(first_im)
-            ref_size = first_im.size
+        def frame_name(i: int) -> str:
+            return frame_paths[i].name
+    elif src.suffix.lower() in VIDEO_EXTS:
+        source_kind = "video"
+        vf = video_filter_chain(args.fps, args.analysis_size)
+        size, native_fps = probe_video(src, vf)
+        fps = args.fps if args.fps is not None else native_fps
+        frames = iter_video_frames(src, vf, size)
 
-        for i in range(len(frame_paths) - 1):
-            with Image.open(frame_paths[i + 1]) as next_im:
-                if next_im.size != ref_size:
-                    next_im = next_im.resize(ref_size, Image.Resampling.LANCZOS)
-                curr_gray = rec709_luma(next_im)
-            abs_diff = np.abs(curr_gray - prev_gray)
-            mean_delta = float(abs_diff.mean())
-            psz = max(1, min(args.patch_size, abs_diff.shape[0], abs_diff.shape[1]))
-            max_patch = float(uniform_filter(abs_diff, size=psz, mode="nearest").max())
-            transitions.append(
-                {
-                    "pair_index": i,
-                    "frame_a_index": i,
-                    "frame_b_index": i + 1,
-                    "frame_a": frame_paths[i].name,
-                    "frame_b": frame_paths[i + 1].name,
-                    "mean_gray_delta": round(mean_delta, 4),
-                    "max_patch_delta": round(max_patch, 4),
-                }
-            )
-            prev_gray = curr_gray
+        def frame_name(i: int) -> str:
+            return f"frame {i}"
+    else:
+        raise ProofError(f"sequence expects a video file or frame directory, got: {src}")
 
-        mean_vals = np.array([t["mean_gray_delta"] for t in transitions], dtype=np.float64)
-        patch_vals = np.array([t["max_patch_delta"] for t in transitions], dtype=np.float64)
+    result = analyze_sequence(frames, args)
+    transitions: list[dict[str, Any]] = result["trans"]
+    if len(transitions) < 1:
+        raise ProofError(f"sequence requires at least 2 frames (found {len(transitions) + (1 if result['size'] else 0)})")
+    frame_count = len(transitions) + 1
+    floor_m, floor_p = result["floors"]
+    pops: list[dict[str, Any]] = result["pops"]
+    stutters: list[dict[str, Any]] = result["stutters"]
+    pop_pairs: set[int] = result["pop_pairs"]
+    stutter_pairs = {s["pair_index"] for s in stutters}
 
-        med_mean = float(np.median(mean_vals))
-        mad_mean = float(np.median(np.abs(mean_vals - med_mean)))
-        raw_thresh_mean = med_mean + args.mad_sigma * mad_mean
-        eff_thresh_mean = max(raw_thresh_mean, args.min_delta)
+    def stamp(frame_index: int) -> float | None:
+        return round(frame_index / fps, 3) if fps else None
 
-        med_patch = float(np.median(patch_vals))
-        mad_patch = float(np.median(np.abs(patch_vals - med_patch)))
-        raw_thresh_patch = med_patch + args.mad_sigma * mad_patch
-        eff_thresh_patch = max(raw_thresh_patch, args.min_delta * 2.0)
+    mean_vals = np.array([t["mean_gray_delta"] for t in transitions], dtype=np.float64)
+    patch_vals = np.array([t["max_patch_delta"] for t in transitions], dtype=np.float64)
+    # "Other changes" (cuts, onsets, fades) stand clear of the clip's own motion: above
+    # median + sigma*MAD and at least half again the median, so steady motion lists nothing.
+    med_mean = float(np.median(mean_vals))
+    mad_mean = float(np.median(np.abs(mean_vals - med_mean)))
+    thr_mean = max(med_mean + args.mad_sigma * mad_mean, 1.5 * med_mean, floor_m)
+    med_patch = float(np.median(patch_vals))
+    mad_patch = float(np.median(np.abs(patch_vals - med_patch)))
+    thr_patch = max(med_patch + args.mad_sigma * mad_patch, 1.5 * med_patch, floor_p)
 
-        for t in transitions:
-            mean_hit = t["mean_gray_delta"] > eff_thresh_mean
-            patch_hit = t["max_patch_delta"] > eff_thresh_patch
-            t["is_outlier"] = bool(mean_hit or patch_hit)
-            t["outlier_reasons"] = (
-                (["mean_gray"] if mean_hit else []) + (["max_patch"] if patch_hit else [])
-            )
-            t["severity"] = round(
-                max(
-                    t["mean_gray_delta"] / max(eff_thresh_mean, 1e-6),
-                    t["max_patch_delta"] / max(eff_thresh_patch, 1e-6),
-                ),
-                4,
-            )
+    changes: list[dict[str, Any]] = []
+    for t in transitions:
+        i = t["pair_index"]
+        t["severity"] = round(max(t["mean_gray_delta"] / floor_m, t["max_patch_delta"] / floor_p), 4)
+        t["frame_a"] = frame_name(t["frame_a_index"])
+        t["frame_b"] = frame_name(t["frame_b_index"])
+        t["time_s"] = stamp(t["frame_b_index"])
+        t["mean_gray_delta"] = round(t["mean_gray_delta"], 4)
+        t["max_patch_delta"] = round(t["max_patch_delta"], 4)
+        if i in pop_pairs:
+            t["event"] = "pop"
+        elif i in stutter_pairs:
+            t["event"] = "stutter"
+        elif t["mean_gray_delta"] > thr_mean or t["max_patch_delta"] > thr_patch:
+            t["event"] = "change"
+            changes.append(t)
+        else:
+            t["event"] = None
+    for p in pops:
+        p["frame"] = frame_name(p["frame_index"])
+        p["time_s"] = stamp(p["frame_index"])
+    for s in stutters:
+        s["frame_a"] = frame_name(s["frame_a_index"])
+        s["frame_b"] = frame_name(s["frame_b_index"])
+        s["time_s"] = stamp(s["frame_b_index"])
 
-        ranked = sorted(
-            transitions,
-            key=lambda t: (t["is_outlier"], t["severity"], t["max_patch_delta"], t["mean_gray_delta"]),
-            reverse=True,
+    # Proof rows: every pop and stutter first, then the largest other changes, up to --top.
+    rows: list[Image.Image] = []
+    limit = max(1, args.top)
+
+    def add_row(a: np.ndarray, b: np.ndarray, title: str, stripe: tuple[int, int, int], headers: tuple[str, str]) -> None:
+        a_im, b_im = Image.fromarray(a), Image.fromarray(b)
+        mag, metrics = diff_arrays(a_im, b_im)
+        rows.append(render_diff_row(a_im, b_im, mag, metrics, title, panel_w=360, stripe_color=stripe, headers=headers))
+
+    for p in sorted(pops, key=lambda e: -e["strength"]):
+        if len(rows) >= limit:
+            break
+        if ("pop", p["frame_index"]) not in result["stash"]:
+            continue
+        a, b = result["stash"][("pop", p["frame_index"])]
+        when = f" t={p['time_s']}s" if p["time_s"] is not None else ""
+        add_row(
+            a,
+            b,
+            f"#{len(rows) + 1} [POP] {p['frame']}{when}: differs from both neighbours, reverts after {p['length']} frame(s)",
+            ACCENT_RED,
+            (f"Before ({frame_name(p['frame_index'] - 1)})", f"Pop ({p['frame']})"),
         )
-        top_n = ranked[: max(1, min(args.top, len(ranked)))]
-        outliers = [t for t in transitions if t["is_outlier"]]
-
-        # Render pops.png with sparkline + top-N adjacent pairs
-        pair_rows: list[Image.Image] = []
-        for rank_idx, t in enumerate(top_n, start=1):
-            with Image.open(frame_paths[t["frame_a_index"]]) as fa, Image.open(frame_paths[t["frame_b_index"]]) as fb:
-                a_im, b_im = fa.convert("RGB"), fb.convert("RGB")
-            diff_im, diff_m = heat_diff_image(a_im, b_im, amplify=5.0, threshold=0)
-            badge = " [OUTLIER]" if t["is_outlier"] else ""
-            row_title = (
-                f"#{rank_idx}{badge}  {t['frame_a']} -> {t['frame_b']}  "
-                f"(mean_gray={t['mean_gray_delta']:.2f}, max_patch={t['max_patch_delta']:.2f})"
-            )
-            pair_rows.append(
-                render_diff_row(
-                    a_im,
-                    b_im,
-                    diff_im,
-                    diff_m,
-                    row_title,
-                    panel_w=360,
-                    stripe_color=ACCENT_RED if t["is_outlier"] else ACCENT_GREEN,
-                )
-            )
-
-        pad = 12
-        title_h = 44
-        sheet_w = max(r.width for r in pair_rows) + 2 * pad
-        spark = draw_sequence_sparkline(transitions, eff_thresh_mean, eff_thresh_patch, sheet_w - 2 * pad)
-        sheet_h = title_h + pad + spark.height + pad + sum(r.height + pad for r in pair_rows)
-        sheet = Image.new("RGB", (sheet_w, sheet_h), BG_DARK)
-        draw = ImageDraw.Draw(sheet)
-        draw.rectangle((0, 0, sheet_w, title_h), fill=HEADER_BG)
-        hdr = (
-            f"Sequence Pop/Flicker Check — {src.name} ({len(frame_paths)} frames, "
-            f"{len(outliers)} outliers @ median+{args.mad_sigma:g}*MAD)"
+    for s in stutters:
+        if len(rows) >= limit:
+            break
+        if ("stutter", s["pair_index"]) not in result["stash"]:
+            continue
+        a, b = result["stash"][("stutter", s["pair_index"])]
+        when = f" t={s['time_s']}s" if s["time_s"] is not None else ""
+        add_row(
+            a,
+            b,
+            f"#{len(rows) + 1} [STUTTER] {s['frame_a']} -> {s['frame_b']}{when}: step {s['step_ratio']:g}x the steady motion around it",
+            ACCENT_MAGENTA,
+            (s["frame_a"], s["frame_b"]),
         )
-        draw.text((pad, 12), fit_text(draw, hdr, load_font(15), sheet_w - 2 * pad), fill=TEXT_LIGHT, font=load_font(15))
-        sheet.paste(spark, (pad, title_h + pad))
-        cy = title_h + pad + spark.height + pad
-        for r in pair_rows:
-            sheet.paste(r, (pad, cy))
-            cy += r.height + pad
+    # Ordinary motion gets no row; with nothing flagged at all, the largest step is shown once as a sample.
+    ranked = sorted(result["heap"], key=lambda e: -e[0])
+    candidates = [e for e in ranked if transitions[e[1]]["event"] == "change"]
+    if not rows and not candidates:
+        candidates = ranked[:1]
+    for _, pair_index, a, b in candidates:
+        if len(rows) >= limit:
+            break
+        t = transitions[pair_index]
+        when = f" t={t['time_s']}s" if t["time_s"] is not None else ""
+        tag = "change" if t["event"] == "change" else "largest step, nothing flagged"
+        add_row(
+            a,
+            b,
+            f"#{len(rows) + 1} [{tag}] {t['frame_a']} -> {t['frame_b']}{when} (mean_gray={t['mean_gray_delta']:.2f}, max_patch={t['max_patch_delta']:.2f})",
+            TEXT_MUTED,
+            (t["frame_a"], t["frame_b"]),
+        )
 
-        pops_path = out_dir / "pops.png"
-        sheet.save(pops_path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pad = 12
+    title_h = 44
+    sheet_w = max(r.width for r in rows) + 2 * pad
+    spark = draw_sequence_sparkline(transitions, thr_mean, thr_patch, sheet_w - 2 * pad)
+    sheet_h = title_h + pad + spark.height + pad + sum(r.height + pad for r in rows)
+    sheet = Image.new("RGB", (sheet_w, sheet_h), BG_DARK)
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle((0, 0, sheet_w, title_h), fill=HEADER_BG)
+    hdr = f"Sequence Pop Check — {src.name} ({frame_count} frames: {len(pops)} pops, {len(stutters)} stutters, {len(changes)} other changes)"
+    draw.text((pad, 12), fit_text(draw, hdr, load_font(15), sheet_w - 2 * pad), fill=TEXT_LIGHT, font=load_font(15))
+    sheet.paste(spark, (pad, title_h + pad))
+    cy = title_h + pad + spark.height + pad
+    for r in rows:
+        sheet.paste(r, (pad, cy))
+        cy += r.height + pad
+    pops_path = out_dir / "pops.png"
+    sheet.save(pops_path)
 
     failed_gates: list[str] = []
-    if args.fail_pops and len(outliers) > 0:
-        failed_gates.append(f"pops-detected:{len(outliers)}")
-    if args.fail_max_pops is not None and len(outliers) > args.fail_max_pops:
-        failed_gates.append(f"pops-exceed-max:{len(outliers)}>{args.fail_max_pops}")
+    defects = len(pops) + len(stutters)
+    if args.fail_pops and pops:
+        failed_gates.append(f"pops-detected:{len(pops)}")
+    if args.fail_pops and stutters:
+        failed_gates.append(f"stutters-detected:{len(stutters)}")
+    if args.fail_max_pops is not None and defects > args.fail_max_pops:
+        failed_gates.append(f"pops-exceed-max:{defects}>{args.fail_max_pops}")
 
-    payload = {
+    json_path = Path(args.json) if args.json else out_dir / "sequence.json"
+    top_changes = [
+        {k: t[k] for k in ("pair_index", "frame_a", "frame_b", "time_s", "mean_gray_delta", "max_patch_delta")}
+        for t in sorted(changes, key=lambda c: -c["severity"])[:5]
+    ]
+    summary = {
         "subcommand": "sequence",
         "source": str(src.resolve()),
         "source_kind": source_kind,
-        "frame_count": len(frame_paths),
+        "frame_count": frame_count,
         "pair_count": len(transitions),
+        "fps": round(fps, 4) if fps else None,
+        "analysis_size": list(result["size"]),
+        "pop_count": len(pops),
+        "stutter_count": len(stutters),
+        "change_count": len(changes),
+        "pops": pops[:10],
+        "stutters": stutters[:10],
+        "top_changes": top_changes,
+        "listing_truncated": len(pops) > 10 or len(stutters) > 10,
+        "outputs": {"pops": str(pops_path.resolve()), "json": str(json_path.resolve())},
+        "failed_gates": failed_gates,
+    }
+    payload = {
+        **summary,
+        "pops": pops,
+        "stutters": stutters,
         "patch_size": args.patch_size,
         "mad_sigma": args.mad_sigma,
         "min_delta": args.min_delta,
+        "revert_ratio": REVERT_RATIO,
         "stats": {
-            "mean_gray_delta": {
-                "median": round(med_mean, 4),
-                "mad": round(mad_mean, 4),
-                "raw_threshold": round(raw_thresh_mean, 4),
-                "effective_threshold": round(eff_thresh_mean, 4),
-            },
-            "max_patch_delta": {
-                "median": round(med_patch, 4),
-                "mad": round(mad_patch, 4),
-                "raw_threshold": round(raw_thresh_patch, 4),
-                "effective_threshold": round(eff_thresh_patch, 4),
-            },
+            "mean_gray_delta": {"median": round(med_mean, 4), "mad": round(mad_mean, 4), "change_threshold": round(thr_mean, 4)},
+            "max_patch_delta": {"median": round(med_patch, 4), "mad": round(mad_patch, 4), "change_threshold": round(thr_patch, 4)},
         },
-        "outlier_count": len(outliers),
-        "outliers": outliers,
-        "top_jumps": top_n,
+        "skipped_inputs": skipped,
         "transitions": transitions,
-        "outputs": {"pops": str(pops_path.resolve())},
-        "failed_gates": failed_gates,
     }
-    json_path = Path(args.json) if args.json else out_dir / "sequence.json"
     write_json_if(json_path, payload)
-    print(json.dumps(payload, indent=2))
+    # Stdout carries the verdict only; the per-transition list stays in sequence.json.
+    print(compact_json(summary))
+    note_skipped(skipped)
     return EXIT_GATE_FAILED if failed_gates else 0
 
 
@@ -1333,10 +1936,87 @@ def parse_pdffonts(pdf_path: Path) -> list[dict[str, Any]]:
     return fonts
 
 
+CMYK_OPERATOR_RE = re.compile(rb"(?:^|[\s\[\]])(?:[-+]?(?:\d+\.?\d*|\.\d+)\s+){4}[kK](?=[\s\[\]]|$)")
+IMAGE_STREAM_RE = re.compile(rb"/Subtype\s*/Image|/DCTDecode|/JPXDecode|/CCITTFaxDecode|/JBIG2Decode")
+
+
+def looks_like_text(blob: bytes) -> bool:
+    sample = blob[:4096]
+    if not sample:
+        return False
+    printable = sum(1 for b in sample if 32 <= b < 127 or b in (9, 10, 13))
+    return printable / len(sample) >= 0.9
+
+
+def pdf_cmyk_evidence(pdf_path: Path) -> list[str]:
+    """Signs that a PDF specifies colour as CMYK or spot ink rather than RGB.
+
+    Looks at image colour spaces (pdfimages), colour-space names and CMYK ICC profiles in the
+    file, and k/K fill and stroke operators in page content. An RGB-only PDF returns nothing.
+    """
+    evidence: set[str] = set()
+    try:
+        listing = run_cmd(["pdfimages", "-list", str(pdf_path)], "pdfimages")
+    except ProofError:
+        listing = ""
+    for row in listing.splitlines()[2:]:
+        cols = row.split()
+        if len(cols) >= 7 and (cols[5] == "cmyk" or (cols[5] in ("icc", "devn", "sep", "index") and cols[6] == "4")):
+            evidence.add("CMYK image")
+    try:
+        data = pdf_path.read_bytes()
+    except OSError as exc:
+        raise ProofError(f"cannot read PDF {pdf_path}: {exc}") from exc
+
+    def scan_names(blob: bytes) -> None:
+        if b"/DeviceCMYK" in blob:
+            evidence.add("/DeviceCMYK colour space")
+        if b"/Separation" in blob or b"/DeviceN" in blob:
+            evidence.add("spot-ink colour space")
+
+    scan_names(data)
+    for m in re.finditer(rb"stream\r?\n", data):
+        if data[max(0, m.start() - 3) : m.start()] == b"end":
+            continue
+        end = data.find(b"endstream", m.end())
+        if end < 0:
+            break
+        head = data[max(0, m.start() - 2048) : m.start()]
+        cut = head.rfind(b" obj")
+        if IMAGE_STREAM_RE.search(head[cut:] if cut >= 0 else head):
+            continue
+        raw = data[m.end() : end]
+        blobs = [raw]
+        try:
+            blobs.append(zlib.decompressobj().decompress(raw))
+        except zlib.error:
+            pass
+        for blob in blobs:
+            if blob is not raw:
+                scan_names(blob)
+            if len(blob) >= 40 and blob[36:40] == b"acsp" and blob[16:20] == b"CMYK":
+                evidence.add("CMYK ICC profile")
+            if looks_like_text(blob) and CMYK_OPERATOR_RE.search(blob):
+                evidence.add("k/K fill or stroke operator")
+    return sorted(evidence)
+
+
+def parse_trim(spec: str | None) -> tuple[float, float] | None:
+    if not spec:
+        return None
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*", spec)
+    if not m:
+        raise ProofError(f"invalid --trim {spec!r}; use WxH in inches, e.g. 8.5x8.5")
+    w, h = float(m.group(1)), float(m.group(2))
+    if w <= 0 or h <= 0:
+        raise ProofError("--trim dimensions must be positive")
+    return w, h
+
+
 def detect_bleed_slivers(img: Image.Image, bleed_px: int) -> dict[str, Any]:
     if bleed_px < 2:
         return {"checked": False, "has_sliver": False, "edges": {}}
-    arr = np.asarray(img.convert("RGB"), dtype=np.uint8)
+    arr = np.asarray(flatten(img, (255, 255, 255)), dtype=np.uint8)
     h, w, _ = arr.shape
     if bleed_px * 3 >= min(h, w):
         return {"checked": False, "has_sliver": False, "edges": {}}
@@ -1373,6 +2053,52 @@ def detect_bleed_slivers(img: Image.Image, bleed_px: int) -> dict[str, Any]:
     }
 
 
+def bleed_verdict(
+    size_in: tuple[float, float],
+    trim: tuple[float, float] | None,
+    bleed_in: float,
+    sliver_info: dict[str, Any],
+) -> dict[str, Any]:
+    """PASS only when the page is exactly trim + bleed (single page or facing spread) and no sliver shows.
+
+    Without a trim size the page geometry cannot be checked, so the verdict is NOT_VERIFIED
+    (or FAIL when a white sliver is visible in the bleed strip).
+    """
+    w_in, h_in = size_in
+    reasons: list[str] = []
+    if sliver_info.get("has_sliver"):
+        reasons.append("white sliver in bleed: " + ",".join(sliver_info.get("flagged_edges", [])))
+    if trim is None:
+        if reasons:
+            return {"verdict": "FAIL", "layout": None, "reasons": reasons}
+        return {
+            "verdict": "NOT_VERIFIED",
+            "layout": None,
+            "reasons": ["no --trim given, so the page size was not checked against trim + bleed"],
+        }
+    tw, th = trim
+    single = (tw + 2 * bleed_in, th + 2 * bleed_in)
+    spread = (2 * tw + 2 * bleed_in, th + 2 * bleed_in)
+
+    def matches(target: tuple[float, float]) -> bool:
+        return abs(w_in - target[0]) <= SIZE_TOLERANCE_IN and abs(h_in - target[1]) <= SIZE_TOLERANCE_IN
+
+    layout = "single" if matches(single) else "spread" if matches(spread) else None
+    if layout is None:
+        reasons.insert(
+            0,
+            f"page is {w_in:.3f}x{h_in:.3f}in; trim {tw:g}x{th:g}in with {bleed_in:g}in bleed needs "
+            f"{single[0]:.3f}x{single[1]:.3f}in (or a {spread[0]:.3f}x{spread[1]:.3f}in spread)",
+        )
+    return {
+        "verdict": "FAIL" if reasons else "PASS",
+        "layout": layout,
+        "reasons": reasons,
+        "expected_single_in": [round(single[0], 4), round(single[1], 4)],
+        "expected_spread_in": [round(spread[0], 4), round(spread[1], 4)],
+    }
+
+
 def render_pdf_geometry_overlay(
     img: Image.Image,
     page: int,
@@ -1382,10 +2108,10 @@ def render_pdf_geometry_overlay(
     safe_in: float,
     gutter_in: float,
     binding_side: str,
-    barcode_back: bool,
     sliver_info: dict[str, Any],
+    layout: str | None = None,
 ) -> Image.Image:
-    base = img.convert("RGBA")
+    base = flatten(img).convert("RGBA")
     ov = Image.new("RGBA", base.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(ov)
     w, h = base.size
@@ -1395,28 +2121,17 @@ def render_pdf_geometry_overlay(
     lw = max(2, dpi // 75)
     f = load_font(max(11, dpi // 12))
 
-    # 1. Bleed strip + red trim line
-    if bleed_px > 0 and bleed_px * 2 < min(w, h):
+    # 1. Bleed strip (the trim line itself is drawn after the gutter band so it stays visible)
+    has_bleed = bleed_px > 0 and bleed_px * 2 < min(w, h)
+    if has_bleed:
         draw.rectangle((0, 0, w, bleed_px), fill=(239, 68, 68, 45))
         draw.rectangle((0, h - bleed_px, w, h), fill=(239, 68, 68, 45))
         draw.rectangle((0, bleed_px, bleed_px, h - bleed_px), fill=(239, 68, 68, 45))
         draw.rectangle((w - bleed_px, bleed_px, w, h - bleed_px), fill=(239, 68, 68, 45))
-        draw.rectangle((bleed_px, bleed_px, w - bleed_px - 1, h - bleed_px - 1), outline=(239, 68, 68, 240), width=lw)
 
-    # 2. Amber outer safe margin (inside trim)
-    s_inset = bleed_px + safe_px
-    if safe_px > 0 and s_inset * 2 < min(w, h):
-        draw_dashed_rect(
-            draw,
-            (s_inset, s_inset, w - s_inset - 1, h - s_inset - 1),
-            (245, 158, 11, 240),
-            width=lw,
-            dash=10,
-            gap=6,
-        )
-
-    # 3. Magenta gutter danger band (inside trim along binding edge)
-    is_spread = w > int(h * 1.4)
+    # 2. Magenta gutter danger band: the full gutter inside trim on a single page,
+    #    and the full gutter on each side of the fold on a spread.
+    is_spread = layout == "spread" if layout is not None else w > int(h * 1.4)
     resolved_side = binding_side
     if resolved_side == "auto":
         if is_spread:
@@ -1434,25 +2149,22 @@ def render_pdf_geometry_overlay(
             draw.line([(gx0, bleed_px), (gx0, h - bleed_px)], fill=(232, 62, 140, 240), width=lw)
         if resolved_side == "center":
             cx = w // 2
-            half = gutter_px // 2
-            draw.rectangle((cx - half, bleed_px, cx + half, h - bleed_px), fill=(232, 62, 140, 58))
+            draw.rectangle((cx - gutter_px, bleed_px, cx + gutter_px, h - bleed_px), fill=(232, 62, 140, 58))
             draw_dashed_line(draw, (cx, 0), (cx, h), (232, 62, 140, 245), width=lw)
 
-    # 4. Back-cover ISBN barcode exclusion zone (2.0" x 1.2")
-    #    On a full-wrap spread (back = left half, front = right half), anchor bottom-right of the left half.
-    if barcode_back and page == total_pages:
-        bw = int(round(2.0 * dpi))
-        bh = int(round(1.2 * dpi))
-        inset = int(round(0.5 * dpi))
-        if is_spread:
-            bx1 = max(bleed_px + bw, (w // 2) - (gutter_px // 2) - inset)
-        else:
-            bx1 = max(bleed_px + bw, w - bleed_px - inset)
-        by1 = max(bleed_px + bh, h - bleed_px - inset)
-        bx0 = max(bleed_px, bx1 - bw)
-        by0 = max(bleed_px, by1 - bh)
-        draw.rectangle((bx0, by0, bx1, by1), fill=(34, 211, 238, 65), outline=(34, 211, 238, 245), width=lw)
-        draw_tag(draw, (bx0 + 4, by0 + 4), "BARCODE 2.0x1.2in", f, (14, 116, 144, 230))
+    # 3. Red trim line and amber outer safe margin (inside trim), on top of the gutter band
+    if has_bleed:
+        draw.rectangle((bleed_px, bleed_px, w - bleed_px - 1, h - bleed_px - 1), outline=(239, 68, 68, 240), width=lw)
+    s_inset = bleed_px + safe_px
+    if safe_px > 0 and s_inset * 2 < min(w, h):
+        draw_dashed_rect(
+            draw,
+            (s_inset, s_inset, w - s_inset - 1, h - s_inset - 1),
+            (245, 158, 11, 240),
+            width=lw,
+            dash=10,
+            gap=6,
+        )
 
     # Highlight detected bleed slivers prominently
     if sliver_info.get("has_sliver"):
@@ -1467,16 +2179,16 @@ def render_pdf_geometry_overlay(
                 draw.rectangle((w - max(6, bleed_px), 0, w, h), outline=(255, 255, 0, 255), width=lw + 1)
         draw_tag(draw, (bleed_px + 6, bleed_px + 6), f"BLEED SLIVER: {','.join(sliver_info['flagged_edges'])}", f, (220, 38, 38, 240))
 
-    composited = Image.alpha_composite(base, ov).convert("RGB")
+    composited = flatten(Image.alpha_composite(base, ov))
     # Add crisp legend header bar above page without covering artwork
     bar_h = 30
     out = Image.new("RGB", (w, h + bar_h), HEADER_BG)
     out.paste(composited, (0, bar_h))
     od = ImageDraw.Draw(out)
     lf = load_font(11)
-    legend = f"p{page}/{total_pages}  RED=trim({bleed_in:g}in)  AMBER=safe({safe_in:g}in)  MAGENTA=gutter({gutter_in:g}in {resolved_side})"
-    if barcode_back and page == total_pages:
-        legend += "  CYAN=barcode"
+    trim_note = f"RED=trim({bleed_in:g}in bleed)" if bleed_px > 0 else "no bleed (page edge = trim)"
+    side_note = f"{resolved_side}, each side of fold" if resolved_side == "center" else resolved_side
+    legend = f"p{page}/{total_pages}  {trim_note}  AMBER=safe({safe_in:g}in)  MAGENTA=gutter({gutter_in:g}in {side_note})"
     od.text((8, 8), fit_text(od, legend, lf, w - 16), fill=TEXT_LIGHT, font=lf)
     return out
 
@@ -1515,8 +2227,9 @@ def compute_tac_heatmap(
         out[over_mask, 1] = 25.0 * (1 - u)
         out[over_mask, 2] = 85.0 * (1 - u) + 235.0 * u
 
-    heat_img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
+    heat_img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
     metrics = {
+        "measured": True,
         "max_tac_pct": round(float(tac.max()), 2),
         "p99_tac_pct": round(float(np.percentile(tac, 99)), 2),
         "mean_tac_pct": round(float(tac.mean()), 2),
@@ -1528,12 +2241,19 @@ def compute_tac_heatmap(
     return heat_img, metrics
 
 
+TAC_NOT_MEASURED = (
+    "this PDF has no CMYK content, so its ink coverage is set by the press's own RGB conversion; "
+    "pass --cmyk-profile <icc> to estimate it against a named profile"
+)
+
+
 def cmd_pdf(args: argparse.Namespace) -> int:
     pdf_path = Path(args.pdf).expanduser()
     if not pdf_path.is_file():
         raise ProofError(f"PDF does not exist: {pdf_path}")
-    out_dir = Path(args.output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    trim = parse_trim(args.trim)
+    if args.fail_bleed and trim is None:
+        raise ProofError("--fail-bleed needs --trim WxH so the page size can be checked against trim + bleed")
 
     meta, sizes = parse_pdfinfo(pdf_path)
     total_pages = int(meta["pages"])
@@ -1547,6 +2267,23 @@ def cmd_pdf(args: argparse.Namespace) -> int:
         if not cmyk_profile_path.is_file():
             raise ProofError(f"CMYK ICC profile does not exist: {cmyk_profile_path}")
 
+    # Ink coverage is only a measurement when the PDF carries CMYK values or a profile is named.
+    cmyk_evidence = pdf_cmyk_evidence(pdf_path)
+    if cmyk_profile_path is not None:
+        tac_method: str | None = "icc-profile"
+        tac_note = f"estimated by separating the rendered page through {cmyk_profile_path.name}"
+    elif cmyk_evidence:
+        tac_method = "pdf-cmyk"
+        tac_note = "read from the PDF's own CMYK values (" + "; ".join(cmyk_evidence) + "); any RGB elements under-read"
+    else:
+        tac_method = None
+        tac_note = "not measured: " + TAC_NOT_MEASURED
+    if args.fail_tac is not None and tac_method is None:
+        raise ProofError(f"--fail-tac cannot be evaluated: {TAC_NOT_MEASURED}")
+
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cell_h = int(args.cell_width * 1.45)
     geom_tiles: list[tuple[Image.Image, str, str]] = []
     tac_tiles: list[tuple[Image.Image, str, str]] = []
     page_reports: list[dict[str, Any]] = []
@@ -1555,9 +2292,11 @@ def cmd_pdf(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(prefix="visual_proof_pdf_sub_") as td:
         tmp = Path(td)
         for pg in selected_pages:
-            rgb_img = render_pdf_page_rgb(pdf_path, pg, args.dpi, tmp)
+            rgb_img = flatten(render_pdf_page_rgb(pdf_path, pg, args.dpi, tmp), (255, 255, 255))
             bleed_px = int(round(args.bleed * args.dpi))
             sliver_info = detect_bleed_slivers(rgb_img, bleed_px)
+            w_pt, h_pt = sizes.get(pg, [rgb_img.width * 72.0 / args.dpi, rgb_img.height * 72.0 / args.dpi])
+            verdict = bleed_verdict((w_pt / 72.0, h_pt / 72.0), trim, args.bleed, sliver_info)
 
             geom_img = render_pdf_geometry_overlay(
                 rgb_img,
@@ -1568,56 +2307,60 @@ def cmd_pdf(args: argparse.Namespace) -> int:
                 safe_in=args.safe,
                 gutter_in=args.gutter,
                 binding_side=args.binding_side,
-                barcode_back=args.barcode_back,
                 sliver_info=sliver_info,
+                layout=verdict["layout"],
             )
             geom_file = out_dir / f"page-{pg:03d}-geometry.png"
             geom_img.save(geom_file)
 
-            if cmyk_profile_path is not None:
-                cmyk_im = ImageCms.profileToProfile(
-                    rgb_img,
-                    SRGB_ICC if Path(SRGB_ICC).is_file() else ImageCms.createProfile("sRGB"),
-                    str(cmyk_profile_path),
-                    outputMode="CMYK",
-                )
-                cmyk_arr = np.asarray(cmyk_im, dtype=np.float32)
+            if verdict["verdict"] == "PASS":
+                bleed_tag = "bleed PASS" if args.bleed > 0 else "trim size PASS"
+            elif verdict["verdict"] == "FAIL":
+                bleed_tag = "bleed FAIL"
             else:
-                cmyk_arr = render_pdf_page_cmyk(pdf_path, pg, args.dpi, tmp)
+                bleed_tag = "bleed not verified (no --trim)"
+            geom_tiles.append((resize_contain(geom_img, args.cell_width, cell_h), f"Page {pg}", f"{w_pt / 72:.2f}x{h_pt / 72:.2f}in  {bleed_tag}"))
 
-            tac_img, tac_metrics = compute_tac_heatmap(
-                rgb_img,
-                cmyk_arr,
-                warn_pct=args.tac_warn,
-                max_pct=args.tac_max,
-            )
             tac_file = out_dir / f"page-{pg:03d}-tac.png"
-            tac_img.save(tac_file)
-
-            w_pt, h_pt = sizes.get(pg, [rgb_img.width * 72.0 / args.dpi, rgb_img.height * 72.0 / args.dpi])
-            sliver_tag = "SLIVER!" if sliver_info["has_sliver"] else "bleed ok"
-            geom_tiles.append((geom_img, f"Page {pg}", f"{w_pt / 72:.2f}x{h_pt / 72:.2f}in  {sliver_tag}"))
-            tac_tiles.append(
-                (
-                    tac_img,
-                    f"Page {pg} TAC",
-                    f"max={tac_metrics['max_tac_pct']:.0f}%  >{args.tac_warn:g}%:{tac_metrics['pct_over_240']:.2f}%  >{args.tac_max:g}%:{tac_metrics['pct_over_280']:.2f}%",
+            if tac_method is None:
+                tac_metrics: dict[str, Any] = {"measured": False}
+                tac_file.unlink(missing_ok=True)
+            else:
+                if cmyk_profile_path is not None:
+                    cmyk_im = ImageCms.profileToProfile(
+                        rgb_img,
+                        SRGB_ICC if Path(SRGB_ICC).is_file() else ImageCms.createProfile("sRGB"),
+                        str(cmyk_profile_path),
+                        outputMode="CMYK",
+                    )
+                    cmyk_arr = np.asarray(cmyk_im, dtype=np.float32)
+                else:
+                    cmyk_arr = render_pdf_page_cmyk(pdf_path, pg, args.dpi, tmp)
+                tac_img, tac_metrics = compute_tac_heatmap(rgb_img, cmyk_arr, warn_pct=args.tac_warn, max_pct=args.tac_max)
+                tac_img.save(tac_file)
+                tac_tiles.append(
+                    (
+                        resize_contain(tac_img, args.cell_width, cell_h),
+                        f"Page {pg} TAC",
+                        f"max={tac_metrics['max_tac_pct']:.0f}%  >{args.tac_warn:g}%:{tac_metrics['pct_over_240']:.2f}%  >{args.tac_max:g}%:{tac_metrics['pct_over_280']:.2f}%",
+                    )
                 )
-            )
 
-            page_reports.append(
-                {
-                    "page": pg,
-                    "size_pt": [round(w_pt, 2), round(h_pt, 2)],
-                    "size_in": [round(w_pt / 72.0, 4), round(h_pt / 72.0, 4)],
-                    "bleed_slivers": sliver_info,
-                    "tac": tac_metrics,
-                    "geometry_image": str(geom_file.resolve()),
-                    "tac_image": str(tac_file.resolve()),
-                }
-            )
+            report = {
+                "page": pg,
+                "size_pt": [round(w_pt, 2), round(h_pt, 2)],
+                "size_in": [round(w_pt / 72.0, 4), round(h_pt / 72.0, 4)],
+                "bleed": verdict,
+                "bleed_slivers": sliver_info,
+                "tac": tac_metrics,
+                "geometry_image": str(geom_file.resolve()),
+            }
+            if tac_method is not None:
+                report["tac_image"] = str(tac_file.resolve())
+            page_reports.append(report)
 
     cols = min(len(selected_pages), 4)
+    outputs: dict[str, str] = {}
     geom_sheet = out_dir / "geometry.png"
     compose_labeled_grid(
         geom_tiles,
@@ -1625,25 +2368,36 @@ def cmd_pdf(args: argparse.Namespace) -> int:
         cell_w=args.cell_width,
         title=f"PDF Print Geometry Proof — {pdf_path.name} (fonts: {len(fonts)}, unembedded: {len(unembedded)})",
     ).save(geom_sheet)
+    outputs["geometry"] = str(geom_sheet.resolve())
 
     tac_sheet = out_dir / "tac.png"
-    compose_labeled_grid(
-        tac_tiles,
-        cols=cols,
-        cell_w=args.cell_width,
-        title=f"CMYK TAC Ink Coverage Heatmap — {pdf_path.name} (AMBER >{args.tac_warn:g}%, CRIMSON >{args.tac_max:g}%)",
-    ).save(tac_sheet)
+    if tac_method is None:
+        tac_sheet.unlink(missing_ok=True)
+    else:
+        compose_labeled_grid(
+            tac_tiles,
+            cols=cols,
+            cell_w=args.cell_width,
+            title=f"CMYK TAC Ink Coverage ({tac_method}) — {pdf_path.name} (AMBER >{args.tac_warn:g}%, CRIMSON >{args.tac_max:g}%)",
+        ).save(tac_sheet)
+        outputs["tac"] = str(tac_sheet.resolve())
 
     sliver_pages = [p["page"] for p in page_reports if p["bleed_slivers"]["has_sliver"]]
-    max_tac_overall = max((p["tac"]["max_tac_pct"] for p in page_reports), default=0.0)
-    pages_over_240 = [p["page"] for p in page_reports if p["tac"]["pct_over_240"] > 0.0]
-    pages_over_280 = [p["page"] for p in page_reports if p["tac"]["pct_over_280"] > 0.0]
+    bleed_fail_pages = [p["page"] for p in page_reports if p["bleed"]["verdict"] == "FAIL"]
+    measured = [p for p in page_reports if p["tac"]["measured"]]
+    max_tac_overall = max((p["tac"]["max_tac_pct"] for p in measured), default=None)
+    pages_over_240 = [p["page"] for p in measured if p["tac"]["pct_over_240"] > 0.0]
+    pages_over_280 = [p["page"] for p in measured if p["tac"]["pct_over_280"] > 0.0]
+    if trim is None:
+        bleed_summary = "FAIL" if bleed_fail_pages else "NOT_VERIFIED"
+    else:
+        bleed_summary = "FAIL" if bleed_fail_pages else "PASS"
 
     if args.fail_unembedded_fonts and unembedded:
         failed_gates.append(f"unembedded-fonts:{len(unembedded)}")
-    if args.fail_bleed_sliver and sliver_pages:
-        failed_gates.append(f"bleed-sliver-pages:{sliver_pages}")
-    if args.fail_tac is not None and max_tac_overall > args.fail_tac:
+    if args.fail_bleed and bleed_fail_pages:
+        failed_gates.append(f"bleed-fail-pages:{bleed_fail_pages}")
+    if args.fail_tac is not None and max_tac_overall is not None and max_tac_overall > args.fail_tac:
         failed_gates.append(f"tac-exceeded:{max_tac_overall:.1f}%>{args.fail_tac:g}%")
 
     payload = {
@@ -1651,11 +2405,11 @@ def cmd_pdf(args: argparse.Namespace) -> int:
         "source_pdf": str(pdf_path.resolve()),
         "pdfinfo": meta,
         "geometry_params": {
+            "trim_in": list(trim) if trim else None,
             "bleed_in": args.bleed,
             "safe_in": args.safe,
             "gutter_in": args.gutter,
             "binding_side": args.binding_side,
-            "barcode_back": args.barcode_back,
             "dpi": args.dpi,
         },
         "fonts": fonts,
@@ -1666,15 +2420,18 @@ def cmd_pdf(args: argparse.Namespace) -> int:
             "checked_pages": len(page_reports),
             "font_count": len(fonts),
             "unembedded_font_count": len(unembedded),
+            "bleed_verdict": bleed_summary,
+            "bleed_fail_pages": bleed_fail_pages,
             "sliver_pages": sliver_pages,
-            "max_tac_pct": round(max_tac_overall, 2),
+            "tac_measured": tac_method is not None,
+            "tac_method": tac_method,
+            "tac_note": tac_note,
+            "cmyk_evidence": cmyk_evidence,
+            "max_tac_pct": max_tac_overall,
             "pages_over_240": pages_over_240,
             "pages_over_280": pages_over_280,
         },
-        "outputs": {
-            "geometry": str(geom_sheet.resolve()),
-            "tac": str(tac_sheet.resolve()),
-        },
+        "outputs": outputs,
         "failed_gates": failed_gates,
     }
     json_path = Path(args.json) if args.json else out_dir / "pdf_proof.json"
@@ -1687,7 +2444,7 @@ def cmd_pdf(args: argparse.Namespace) -> int:
 # CLI parser & entrypoint
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = ProofArgumentParser(
         prog="visual-proof",
         description="Universal visual verification bench emitting labeled PNG proof sheets and JSON metrics.",
     )
@@ -1699,12 +2456,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_sheet.add_argument("--cols", type=int, default=None, help="Grid columns (auto by default).")
     p_sheet.add_argument("--cell-width", type=int, default=480, help="Cell width in pixels for contact/squint sheets.")
     p_sheet.add_argument("--dpi", type=int, default=150, help="Rasterization DPI for PDF inputs.")
-    p_sheet.add_argument("--blur-radius", type=float, default=8.0, help="Gaussian blur radius for squint test.")
+    p_sheet.add_argument("--blur-pct", type=float, default=0.7, help="Squint blur radius as a percent of each image's short side (default 0.7).")
+    p_sheet.add_argument("--blur-radius", type=float, default=None, help="Fixed squint blur radius in source pixels (overrides --blur-pct).")
     p_sheet.add_argument("--yt-thumb", action="store_true", help="Overlay YouTube bottom-right duration pill danger zone.")
     p_sheet.add_argument("--yt-banner", action="store_true", help="Overlay YouTube TV/desktop/1546x423 safe bands.")
     p_sheet.add_argument("--circle-mask", action="store_true", help="Emit circular avatar crop preview (circle_mask.png).")
     p_sheet.add_argument("--icon-ladder", action="store_true", help="Emit 180/64/48/32/16px icon legibility strip (icon_ladder.png).")
-    p_sheet.add_argument("--fail-low-contrast", type=float, default=None, help="Fail if any item squint p95-p05 spread is below threshold.")
+    p_sheet.add_argument(
+        "--fail-low-contrast",
+        type=float,
+        default=None,
+        help="Fail if any item's global tonal range (squint p95-p05, 0-255) is below this; 40 is a reasonable start.",
+    )
     p_sheet.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/sheet.json).")
     p_sheet.set_defaults(func=cmd_sheet)
 
@@ -1712,8 +2475,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_crops.add_argument("image", help="Source image or PDF file.")
     p_crops.add_argument("-o", "--output", required=True, help="Output PNG path.")
     p_crops.add_argument("--grid", default=None, help="Sample CxR 1:1 native-pixel windows (e.g. 3x3).")
-    p_crops.add_argument("--roi", action="append", default=None, help="Repeatable 1:1 crop: x,y,w,h or label:x,y,w,h.")
-    p_crops.add_argument("--gutter", action="store_true", help="Extract 1:1 center-gutter seam and inner-edge strips.")
+    p_crops.add_argument("--roi", action="append", default=None, help="Repeatable 1:1 crop inside the image: x,y,w,h or label:x,y,w,h.")
+    p_crops.add_argument("--gutter", action="store_true", help="Extract 1:1 center-gutter seam and outer-edge strips.")
     p_crops.add_argument("--crop-size", type=int, default=300, help="Default window size in pixels for --grid/--gutter.")
     p_crops.add_argument("--cols", type=int, default=None, help="Grid columns for output loupe sheet.")
     p_crops.add_argument("--page", type=int, default=1, help="PDF page number (when input is a PDF).")
@@ -1724,54 +2487,62 @@ def build_parser() -> argparse.ArgumentParser:
     p_crops.set_defaults(func=cmd_crops)
 
     p_diff = sub.add_parser("diff", help="Build Before | After | 5x Amplified Heat-Diff comparison.")
-    p_diff.add_argument("before", help="Before image/PDF or directory.")
-    p_diff.add_argument("after", help="After image/PDF or directory.")
-    p_diff.add_argument("-o", "--output", required=True, help="Output PNG path (or directory for directory mode).")
+    p_diff.add_argument("before", help="Before image, PDF, or directory of images.")
+    p_diff.add_argument("after", help="After image, PDF, or directory of images.")
+    p_diff.add_argument("-o", "--output", required=True, help="Output image path, or a directory for per-pair PNGs (PDF and directory inputs).")
     p_diff.add_argument("--amplify", type=float, default=5.0, help="Heat-diff amplification multiplier (default 5.0).")
     p_diff.add_argument("--threshold", type=int, default=0, help="Per-pixel max-channel delta threshold (default 0).")
-    p_diff.add_argument("--page", type=int, default=1, help="PDF page number when diffing PDF files.")
+    p_diff.add_argument("--page", type=int, default=None, help="Compare only this PDF page (default: every page).")
     p_diff.add_argument("--dpi", type=int, default=150, help="PDF rasterization DPI.")
-    p_diff.add_argument("--fail-max-changed-pct", type=float, default=None, help="Fail if changed_pct exceeds threshold.")
+    p_diff.add_argument("--fail-max-changed-pct", type=float, default=None, help="Fail if any pair's changed-pixel percentage exceeds this (0 = any changed pixel).")
     p_diff.add_argument("--fail-max-delta", type=float, default=None, help="Fail if max_delta exceeds threshold.")
-    p_diff.add_argument("--fail-if-identical", action="store_true", help="Fail if inputs are pixel-identical.")
+    p_diff.add_argument("--fail-if-identical", action="store_true", help="Fail if not a single pixel differs.")
+    p_diff.add_argument("--allow-unmatched", action="store_true", help="Do not fail on a page-count mismatch or on files present on one side only.")
     p_diff.add_argument("--json", default=None, help="Optional path to write JSON metrics.")
     p_diff.set_defaults(func=cmd_diff)
 
-    p_seq = sub.add_parser("sequence", help="Detect adjacent-frame temporal pops/flicker in video or frame directories.")
+    p_seq = sub.add_parser("sequence", help="Detect reverting single-frame pops and dropped-frame stutters in video or frame directories.")
     p_seq.add_argument("source", help="Video file (.mp4/.mov/...) or directory of sequential image frames.")
     p_seq.add_argument("-o", "--output-dir", required=True, help="Output directory for pops.png and sequence.json.")
-    p_seq.add_argument("--top", type=int, default=6, help="Number of highest-jump adjacent frame pairs to render.")
-    p_seq.add_argument("--fps", type=float, default=None, help="Optional extraction frame rate for video inputs.")
-    p_seq.add_argument("--patch-size", type=int, default=16, help="Local patch window size in pixels for max_patch_delta.")
-    p_seq.add_argument("--mad-sigma", type=float, default=6.0, help="Outlier threshold multiplier (median + sigma*MAD).")
-    p_seq.add_argument("--min-delta", type=float, default=2.0, help="Minimum delta floor preventing zero-MAD false triggers.")
-    p_seq.add_argument("--fail-pops", action="store_true", help="Fail if any outlier pop/flicker transition is detected.")
-    p_seq.add_argument("--fail-max-pops", type=int, default=None, help="Fail if outlier count exceeds limit.")
+    p_seq.add_argument("--top", type=int, default=6, help="Number of proof rows to render (pops and stutters first).")
+    p_seq.add_argument("--fps", type=float, default=None, help="Sample video at this rate instead of every frame (hides single-frame pops; for surveying long video).")
+    p_seq.add_argument("--analysis-size", type=int, default=640, help="Analyse frames scaled so the long side is at most this many px (0 = native).")
+    p_seq.add_argument("--patch-size", type=int, default=8, help="Local patch window in analysis pixels for max_patch_delta.")
+    p_seq.add_argument("--mad-sigma", type=float, default=6.0, help="Threshold multiplier (median + sigma*MAD) for listing other changes such as cuts.")
+    p_seq.add_argument("--min-delta", type=float, default=2.0, help="Smallest mean gray change that can count (a single patch needs three times this).")
+    p_seq.add_argument("--fail-pops", action="store_true", help="Fail if any reverting pop or dropped-frame stutter is detected.")
+    p_seq.add_argument("--fail-max-pops", type=int, default=None, help="Fail if pops plus stutters exceed this count.")
     p_seq.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/sequence.json).")
     p_seq.set_defaults(func=cmd_sequence)
 
-    p_pdf = sub.add_parser("pdf", help="Inspect print PDF geometry, embedded fonts, bleed slivers, and CMYK TAC.")
+    p_pdf = sub.add_parser("pdf", help="Inspect print PDF geometry, embedded fonts, bleed, and CMYK TAC.")
     p_pdf.add_argument("pdf", help="Input PDF file.")
     p_pdf.add_argument("-o", "--output-dir", required=True, help="Output directory for geometry/TAC PNGs and pdf_proof.json.")
-    p_pdf.add_argument("--bleed", type=float, default=0.125, help="Bleed allowance in inches (default 0.125).")
+    p_pdf.add_argument("--trim", default=None, help="Trim size WxH in inches (e.g. 8.5x8.5); every page must be trim + 2x bleed, single or facing spread.")
+    p_pdf.add_argument("--bleed", type=float, default=0.125, help="Bleed on each edge in inches (default 0.125; 0 for trimmed PDFs).")
     p_pdf.add_argument("--safe", type=float, default=0.50, help="Outer safe margin inside trim in inches (default 0.50).")
-    p_pdf.add_argument("--gutter", type=float, default=0.625, help="Gutter danger band inside trim in inches (default 0.625).")
+    p_pdf.add_argument("--gutter", type=float, default=0.625, help="Gutter danger band inside trim in inches, on each side of a spread's fold (default 0.625).")
     p_pdf.add_argument(
         "--binding-side",
         choices=("auto", "left", "right", "both", "center"),
         default="auto",
-        help="Gutter placement (default auto: odd=left, even=right).",
+        help="Gutter placement (default auto: odd=left, even=right, spread=center).",
     )
-    p_pdf.add_argument("--barcode-back", action="store_true", help="Draw back-cover ISBN barcode zone (2.0x1.2in) on final page.")
     p_pdf.add_argument("--pages", default=None, help="Optional page subset spec (e.g. 1-4,8).")
     p_pdf.add_argument("--dpi", type=int, default=150, help="Rasterization DPI (default 150).")
     p_pdf.add_argument("--cell-width", type=int, default=520, help="Cell width for combined geometry.png and tac.png sheets.")
     p_pdf.add_argument("--tac-warn", type=float, default=240.0, help="TAC warning threshold percent (default 240).")
     p_pdf.add_argument("--tac-max", type=float, default=280.0, help="TAC over-limit threshold percent (default 280).")
-    p_pdf.add_argument("--cmyk-profile", default=None, help="Optional ICC CMYK profile to separate RGB content for TAC.")
+    p_pdf.add_argument("--cmyk-profile", default=None, help="ICC CMYK profile used to estimate TAC for RGB PDFs (without it, RGB-only PDFs report TAC as not measured).")
     p_pdf.add_argument("--fail-unembedded-fonts", action="store_true", help="Fail if any PDF font is not embedded.")
-    p_pdf.add_argument("--fail-bleed-sliver", action="store_true", help="Fail if any page shows a bleed white-sliver.")
-    p_pdf.add_argument("--fail-tac", type=float, default=None, help="Fail if max page TAC exceeds percentage threshold.")
+    p_pdf.add_argument(
+        "--fail-bleed",
+        "--fail-bleed-sliver",
+        dest="fail_bleed",
+        action="store_true",
+        help="Fail if any page is not trim + bleed or shows a white sliver in the bleed (needs --trim).",
+    )
+    p_pdf.add_argument("--fail-tac", type=float, default=None, help="Fail if max page TAC exceeds this percent (needs CMYK content or --cmyk-profile).")
     p_pdf.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/pdf_proof.json).")
     p_pdf.set_defaults(func=cmd_pdf)
 
@@ -1785,6 +2556,11 @@ def main(argv: list[str] | None = None) -> int:
         return int(args.func(args))
     except ProofError as exc:
         print(f"visual-proof: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        # An output path that cannot be created or written is an input error, not a crash.
+        where = f" ({exc.filename})" if exc.filename else ""
+        print(f"visual-proof: {exc.strerror or exc}{where}", file=sys.stderr)
         return 1
 
 

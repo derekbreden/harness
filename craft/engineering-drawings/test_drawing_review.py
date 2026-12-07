@@ -195,6 +195,35 @@ class DrawingReviewIntegrationTests(unittest.TestCase):
                 self.assertNotEqual(res.returncode, 0)
                 self.assertIn("drawing-review:", res.stderr)
 
+    def test_unusable_output_dir_is_a_one_line_error(self):
+        occupied = self.root / "occupied"
+        occupied.write_text("a file, not a directory")
+        locked = self.root / "locked"
+        locked.mkdir()
+        locked.chmod(0o555)
+        cases = {
+            "cannot create output directory": occupied,
+            "cannot create output directory ": locked / "sub",
+            "output directory is not writable": locked,
+        }
+        try:
+            for message, out_dir in cases.items():
+                with self.subTest(out_dir=out_dir.name):
+                    res = subprocess.run(
+                        [str(SCRIPT_PATH), str(FIXTURE_PDF), "--output-dir", str(out_dir), "--page", "1"],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(res.returncode, 1, res.stderr)
+                    self.assertNotIn("Traceback", res.stderr)
+                    self.assertTrue(res.stderr.startswith(f"drawing-review: {message.strip()}"), res.stderr)
+                    self.assertEqual(len(res.stderr.strip().splitlines()), 1, res.stderr)
+        finally:
+            locked.chmod(0o755)
+        self.assertEqual(occupied.read_text(), "a file, not a directory")
+        self.assertEqual(list(locked.iterdir()), [])
+
     def test_help_flag(self):
         res = subprocess.run([str(SCRIPT_PATH), "--help"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0)

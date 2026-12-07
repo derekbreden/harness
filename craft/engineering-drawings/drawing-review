@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -195,8 +196,13 @@ def review(
                 f"region {region.name} exceeds page {region.page} ({width} x {height} pt)"
             )
 
-    output.mkdir(parents=True, exist_ok=True)
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReviewError(f"cannot create output directory {output}: {exc.strerror or exc}") from exc
     output_dir = output.resolve()
+    if not os.access(output_dir, os.W_OK | os.X_OK):
+        raise ReviewError(f"output directory is not writable: {output_dir}")
 
     result = {
         "source_pdf": str(pdf_path),
@@ -239,7 +245,10 @@ def review(
         )
 
     manifest_path = output_dir / "review-images.json"
-    manifest_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    try:
+        manifest_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        raise ReviewError(f"cannot write {manifest_path}: {exc.strerror or exc}") from exc
     return result
 
 
