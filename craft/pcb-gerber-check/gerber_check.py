@@ -1,805 +1,180 @@
 #!/usr/bin/env python3
-"""EDA-agnostic independent RS-274X Gerber and Excellon drill geometric verifier."""
+"""Independent RS-274X Gerber + Excellon fab-bundle verifier that fails on anything it cannot read or check."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import re
 import sys
 import zipfile
-from dataclasses import dataclass
 from typing import Any
 
 from shapely import STRtree
-from shapely.affinity import rotate, translate
-from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import nearest_points, polygonize, unary_union
+from shapely.ops import nearest_points, polygonize_full, unary_union
+
+from excellon_parse import DrillHit, parse_drill_format, parse_excellon
+from gerber_parse import CHORD_TOL_MM, MAX_REPORTED_ISSUES, parse_gerber
+from netlist_check import compare_netlist, load_netlist
 
 MIL_PER_MM = 1000.0 / 25.4
 MIN_ISLAND_AREA_MM2 = 1e-5
-
-
-@dataclass
-class Aperture:
-    kind: str  # "C", "R", "O", "P", "M"
-    geom: BaseGeometry
-    diameter_mm: float | None = None
-
-
-@dataclass
-class DrillHit:
-    x: float
-    y: float
-    diameter_mm: float
-    plated: bool
-    tool: int
-    is_slot: bool = False
-    x2: float | None = None
-    y2: float | None = None
-    source_file: str = ""
-
-    def geometry(self) -> BaseGeometry:
-        r = max(1e-4, self.diameter_mm / 2.0)
-        if self.is_slot and self.x2 is not None and self.y2 is not None:
-            return LineString([(self.x, self.y), (self.x2, self.y2)]).buffer(r, cap_style=1, quad_segs=16)
-        return Point(self.x, self.y).buffer(r, quad_segs=24)
-
-
-class _MacroExprParser:
-    """Safe recursive-descent arithmetic evaluator for RS-274X aperture macro expressions."""
-
-    def __init__(self, expr: str, params: dict[int, float]) -> None:
-        self.params = params
-        self.tokens = self._tokenize(expr)
-        self.pos = 0
-
-    @staticmethod
-    def _tokenize(expr: str) -> list[str]:
-        s = expr.strip()
-        toks: list[str] = []
-        i = 0
-        n = len(s)
-        while i < n:
-            c = s[i]
-            if c.isspace():
-                i += 1
-                continue
-            if c == "$":
-                j = i + 1
-                while j < n and s[j].isdigit():
-                    j += 1
-                toks.append(s[i:j])
-                i = j
-                continue
-            if c.isdigit() or c == ".":
-                j = i
-                while j < n and (s[j].isdigit() or s[j] == "."):
-                    j += 1
-                toks.append(s[i:j])
-                i = j
-                continue
-            if c in "+-*/()":
-                toks.append(c)
-                i += 1
-                continue
-            if c in "xX":
-                toks.append("*")
-                i += 1
-                continue
-            raise ValueError(f"Unexpected character {c!r} in macro expression {expr!r}")
-        return toks
-
-    def parse(self) -> float:
-        val = self._parse_add()
-        if self.pos != len(self.tokens):
-            raise ValueError(f"Trailing macro tokens: {self.tokens[self.pos:]}")
-        return val
-
-    def _parse_add(self) -> float:
-        val = self._parse_mul()
-        while self.pos < len(self.tokens) and self.tokens[self.pos] in ("+", "-"):
-            op = self.tokens[self.pos]
-            self.pos += 1
-            rhs = self._parse_mul()
-            val = val + rhs if op == "+" else val - rhs
-        return val
-
-    def _parse_mul(self) -> float:
-        val = self._parse_unary()
-        while self.pos < len(self.tokens) and self.tokens[self.pos] in ("*", "/"):
-            op = self.tokens[self.pos]
-            self.pos += 1
-            rhs = self._parse_unary()
-            val = val * rhs if op == "*" else (val / rhs if abs(rhs) > 1e-15 else 0.0)
-        return val
-
-    def _parse_unary(self) -> float:
-        if self.pos < len(self.tokens) and self.tokens[self.pos] in ("+", "-"):
-            op = self.tokens[self.pos]
-            self.pos += 1
-            v = self._parse_unary()
-            return -v if op == "-" else v
-        return self._parse_atom()
-
-    def _parse_atom(self) -> float:
-        tok = self.tokens[self.pos]
-        if tok == "(":
-            self.pos += 1
-            val = self._parse_add()
-            if self.pos >= len(self.tokens) or self.tokens[self.pos] != ")":
-                raise ValueError("Unclosed parenthesis in macro expression")
-            self.pos += 1
-            return val
-        self.pos += 1
-        if tok.startswith("$"):
-            return self.params.get(int(tok[1:]), 0.0)
-        return float(tok)
-
-
-def _eval_macro_expr(expr: str, params: dict[int, float]) -> float:
-    return _MacroExprParser(expr, params).parse()
-
-
-def _build_macro_aperture(body_blocks: list[str], arg_vals: list[float], unit_scale: float) -> BaseGeometry:
-    params = {i + 1: v for i, v in enumerate(arg_vals)}
-    geom: BaseGeometry | None = None
-
-    for raw in body_blocks:
-        # Handle occasional missing '*' after a '0 comment' line by taking the last non-comment subline.
-        sublines = [s.strip() for s in raw.splitlines() if s.strip() and not (s.strip() == "0" or s.strip().startswith("0 "))]
-        if not sublines:
-            continue
-        line = " ".join(sublines)
-        if line.startswith("$") and "=" in line:
-            lhs, rhs = line.split("=", 1)
-            params[int(lhs.strip()[1:])] = _eval_macro_expr(rhs, params)
-            continue
-        parts = [p.strip() for p in line.split(",")]
-        prim = int(float(parts[0]))
-        if prim == 0:
-            continue
-
-        vals = [_eval_macro_expr(p, params) for p in parts[1:]]
-        exposure = int(round(vals[0])) if vals else 1
-        shape: BaseGeometry | None = None
-
-        if prim == 1:
-            # Circle: exp, dia, cx, cy [, rot]
-            dia = vals[1] * unit_scale
-            cx = vals[2] * unit_scale
-            cy = vals[3] * unit_scale
-            rot = vals[4] if len(vals) >= 5 else 0.0
-            shape = Point(cx, cy).buffer(max(1e-5, dia / 2.0), quad_segs=16)
-            if abs(rot) > 1e-9:
-                shape = rotate(shape, rot, origin=(0.0, 0.0))
-        elif prim == 4:
-            # Outline: exp, n_verts, x0, y0, ..., xn, yn, rot
-            n_verts = int(round(vals[1]))
-            pts = [(vals[2 + 2 * k] * unit_scale, vals[3 + 2 * k] * unit_scale) for k in range(n_verts + 1)]
-            rot = vals[2 + 2 * (n_verts + 1)] if len(vals) > 2 + 2 * (n_verts + 1) else 0.0
-            if len(pts) >= 3:
-                shape = Polygon(pts).buffer(0)
-                if abs(rot) > 1e-9:
-                    shape = rotate(shape, rot, origin=(0.0, 0.0))
-        elif prim == 5:
-            # Regular polygon: exp, n_verts, cx, cy, dia, rot
-            n_verts = max(3, int(round(vals[1])))
-            cx = vals[2] * unit_scale
-            cy = vals[3] * unit_scale
-            r = vals[4] * unit_scale / 2.0
-            rot = vals[5] if len(vals) >= 6 else 0.0
-            pts = [
-                (cx + r * math.cos(2.0 * math.pi * k / n_verts), cy + r * math.sin(2.0 * math.pi * k / n_verts))
-                for k in range(n_verts)
-            ]
-            shape = Polygon(pts)
-            if abs(rot) > 1e-9:
-                shape = rotate(shape, rot, origin=(0.0, 0.0))
-        elif prim == 20:
-            # Vector line: exp, width, x1, y1, x2, y2, rot (flat butt caps)
-            w = vals[1] * unit_scale
-            x1, y1 = vals[2] * unit_scale, vals[3] * unit_scale
-            x2, y2 = vals[4] * unit_scale, vals[5] * unit_scale
-            rot = vals[6] if len(vals) >= 7 else 0.0
-            dx, dy = x2 - x1, y2 - y1
-            length = math.hypot(dx, dy)
-            if length > 1e-9 and w > 1e-9:
-                ux, uy = -dy / length * (w / 2.0), dx / length * (w / 2.0)
-                shape = Polygon(
-                    [(x1 + ux, y1 + uy), (x2 + ux, y2 + uy), (x2 - ux, y2 - uy), (x1 - ux, y1 - uy)]
-                )
-                if abs(rot) > 1e-9:
-                    shape = rotate(shape, rot, origin=(0.0, 0.0))
-        elif prim == 21:
-            # Center line: exp, width, height, cx, cy, rot
-            w = vals[1] * unit_scale
-            h = vals[2] * unit_scale
-            cx = vals[3] * unit_scale
-            cy = vals[4] * unit_scale
-            rot = vals[5] if len(vals) >= 6 else 0.0
-            if w > 1e-9 and h > 1e-9:
-                shape = box(cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0)
-                if abs(rot) > 1e-9:
-                    shape = rotate(shape, rot, origin=(0.0, 0.0))
-        elif prim == 22:
-            # Lower-left line: exp, width, height, llx, lly, rot
-            w = vals[1] * unit_scale
-            h = vals[2] * unit_scale
-            llx = vals[3] * unit_scale
-            lly = vals[4] * unit_scale
-            rot = vals[5] if len(vals) >= 6 else 0.0
-            if w > 1e-9 and h > 1e-9:
-                shape = box(llx, lly, llx + w, lly + h)
-                if abs(rot) > 1e-9:
-                    shape = rotate(shape, rot, origin=(0.0, 0.0))
-
-        if shape is None or shape.is_empty:
-            continue
-        if exposure == 1:
-            geom = shape if geom is None else unary_union([geom, shape])
-        elif geom is not None:
-            geom = geom.difference(shape)
-
-    return geom if geom is not None else Polygon()
-
-
-def _build_standard_aperture(shape_type: str, params: list[float], unit_scale: float) -> Aperture:
-    s = [p * unit_scale for p in params]
-    hole_d = 0.0
-    if shape_type == "C":
-        dia = s[0] if s else 0.0
-        hole_d = s[1] if len(s) >= 2 else 0.0
-        g: BaseGeometry = Point(0.0, 0.0).buffer(max(1e-5, dia / 2.0), quad_segs=24)
-        if hole_d > 1e-5:
-            g = g.difference(Point(0.0, 0.0).buffer(hole_d / 2.0, quad_segs=24))
-        return Aperture("C", g, diameter_mm=dia)
-    if shape_type == "R":
-        w = s[0]
-        h = s[1] if len(s) >= 2 else w
-        hole_d = s[2] if len(s) >= 3 else 0.0
-        g = box(-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)
-        if hole_d > 1e-5:
-            g = g.difference(Point(0.0, 0.0).buffer(hole_d / 2.0, quad_segs=16))
-        return Aperture("R", g)
-    if shape_type == "O":
-        w = s[0]
-        h = s[1] if len(s) >= 2 else w
-        hole_d = s[2] if len(s) >= 3 else 0.0
-        if abs(w - h) < 1e-6:
-            g = Point(0.0, 0.0).buffer(max(1e-5, w / 2.0), quad_segs=16)
-        elif w > h:
-            half = (w - h) / 2.0
-            g = LineString([(-half, 0.0), (half, 0.0)]).buffer(h / 2.0, cap_style=1, quad_segs=16)
-        else:
-            half = (h - w) / 2.0
-            g = LineString([(0.0, -half), (0.0, half)]).buffer(w / 2.0, cap_style=1, quad_segs=16)
-        if hole_d > 1e-5:
-            g = g.difference(Point(0.0, 0.0).buffer(hole_d / 2.0, quad_segs=16))
-        return Aperture("O", g)
-    if shape_type == "P":
-        outer_d = s[0]
-        n_verts = max(3, int(round(params[1]))) if len(params) >= 2 else 6
-        rot = params[2] if len(params) >= 3 else 0.0
-        hole_d = s[3] if len(s) >= 4 else 0.0
-        r = outer_d / 2.0
-        pts = [(r * math.cos(2.0 * math.pi * k / n_verts), r * math.sin(2.0 * math.pi * k / n_verts)) for k in range(n_verts)]
-        g = Polygon(pts)
-        if abs(rot) > 1e-9:
-            g = rotate(g, rot, origin=(0.0, 0.0))
-        if hole_d > 1e-5:
-            g = g.difference(Point(0.0, 0.0).buffer(hole_d / 2.0, quad_segs=16))
-        return Aperture("P", g)
-    raise ValueError(f"Unsupported standard aperture type {shape_type!r}")
-
-
-def _decode_gerber_coord(raw: str, int_digits: int, dec_digits: int, zero_omission: str, unit_scale: float) -> float:
-    if "." in raw:
-        return float(raw) * unit_scale
-    sign = -1.0 if raw.startswith("-") else 1.0
-    digits = raw.lstrip("+-")
-    if zero_omission == "T":
-        total = int_digits + dec_digits
-        digits = digits.ljust(total, "0")
-    val = int(digits) / (10.0**dec_digits)
-    return sign * val * unit_scale
-
-
-def _interpolate_arc(
-    x0: float,
-    y0: float,
-    x1: float,
-    y1: float,
-    iv: float,
-    jv: float,
-    cw: bool,
-    multi_quadrant: bool,
-) -> list[tuple[float, float]]:
-    if multi_quadrant:
-        cx, cy = x0 + iv, y0 + jv
-    else:
-        # Single-quadrant G74: I, J are unsigned magnitudes; select valid center sweeping <= 90 deg.
-        best_c: tuple[float, float] | None = None
-        best_err = 1e9
-        for sx in (1.0, -1.0):
-            for sy in (1.0, -1.0):
-                tx, ty = x0 + sx * abs(iv), y0 + sy * abs(jv)
-                r0 = math.hypot(x0 - tx, y0 - ty)
-                r1 = math.hypot(x1 - tx, y1 - ty)
-                err = abs(r0 - r1)
-                if r0 < 1e-9:
-                    continue
-                a0 = math.atan2(y0 - ty, x0 - tx)
-                a1 = math.atan2(y1 - ty, x1 - tx)
-                da = (a0 - a1) if cw else (a1 - a0)
-                while da < -1e-6:
-                    da += 2.0 * math.pi
-                while da > 2.0 * math.pi:
-                    da -= 2.0 * math.pi
-                if da <= math.pi / 2.0 + 1e-3 and err < best_err:
-                    best_err = err
-                    best_c = (tx, ty)
-        cx, cy = best_c if best_c is not None else (x0 + iv, y0 + jv)
-
-    r = math.hypot(x0 - cx, y0 - cy)
-    if r < 1e-9:
-        return [(x1, y1)]
-    a0 = math.atan2(y0 - cy, x0 - cx)
-    a1 = math.atan2(y1 - cy, x1 - cx)
-    same_pt = math.hypot(x1 - x0, y1 - y0) < 1e-6
-
-    if cw:
-        if same_pt:
-            sweep = -2.0 * math.pi if multi_quadrant else 0.0
-        else:
-            sweep = a1 - a0
-            while sweep >= 0.0:
-                sweep -= 2.0 * math.pi
-    else:
-        if same_pt:
-            sweep = 2.0 * math.pi if multi_quadrant else 0.0
-        else:
-            sweep = a1 - a0
-            while sweep <= 0.0:
-                sweep += 2.0 * math.pi
-
-    steps = max(4, int(math.ceil(abs(sweep) / (math.pi / 18.0))))
-    pts: list[tuple[float, float]] = []
-    for k in range(1, steps):
-        ang = a0 + sweep * (k / float(steps))
-        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
-    pts.append((x1, y1))
-    return pts
-
-
-def parse_gerber(text: str, *, collect_centerlines: bool = False) -> dict[str, Any]:
-    """Parse an RS-274X Gerber file into exact dark-minus-clear Shapely geometry (in mm)."""
-    unit_scale = 1.0  # mm default
-    int_x, dec_x = 4, 6
-    int_y, dec_y = 4, 6
-    zero_omission = "L"
-    incremental = False
-
-    macros: dict[str, list[str]] = {}
-    apertures: dict[int, Aperture] = {}
-    cur_ap: int | None = None
-    polarity = "D"
-    interp = "G01"
-    multi_quad = True
-    in_region = False
-    region_contour: list[tuple[float, float]] = []
-    region_contours: list[list[tuple[float, float]]] = []
-
-    cx, cy = 0.0, 0.0
-    last_op = "D02"
-
-    layer_geom: BaseGeometry | None = None
-    batch_polys: list[BaseGeometry] = []
-    batch_circle_lines: dict[float, list[list[tuple[float, float]]]] = {}
-    raw_centerlines: list[LineString] = []
-    file_function = ""
-
-    def _flush_batch(pol: str) -> None:
-        nonlocal layer_geom
-        geoms: list[BaseGeometry] = list(batch_polys)
-        for dia, polylines in batch_circle_lines.items():
-            if not polylines:
-                continue
-            r = max(1e-5, dia / 2.0)
-            mls = MultiLineString(polylines)
-            geoms.append(mls.buffer(r, cap_style=1, join_style=1, quad_segs=8))
-        batch_polys.clear()
-        batch_circle_lines.clear()
-        if not geoms:
-            return
-        u = unary_union(geoms)
-        if u.is_empty:
-            return
-        if pol == "D":
-            layer_geom = u if layer_geom is None else unary_union([layer_geom, u])
-        elif layer_geom is not None:
-            layer_geom = layer_geom.difference(u)
-
-    def _emit_stroke(pts: list[tuple[float, float]]) -> None:
-        if len(pts) < 2:
-            return
-        if collect_centerlines:
-            raw_centerlines.append(LineString(pts))
-        ap = apertures.get(cur_ap) if cur_ap is not None else None
-        if ap is None:
-            return
-        if ap.kind == "C" and ap.diameter_mm is not None:
-            key = round(ap.diameter_mm, 6)
-            batch_circle_lines.setdefault(key, []).append(pts)
-        else:
-            for p0, p1 in zip(pts[:-1], pts[1:]):
-                s0 = translate(ap.geom, xoff=p0[0], yoff=p0[1])
-                s1 = translate(ap.geom, xoff=p1[0], yoff=p1[1])
-                batch_polys.append(unary_union([s0, s1]).convex_hull)
-
-    def _close_region_contour() -> None:
-        nonlocal region_contour
-        if len(region_contour) >= 3:
-            region_contours.append(region_contour)
-        region_contour = []
-
-    def _flush_region() -> None:
-        _close_region_contour()
-        for pts in region_contours:
-            if len(pts) >= 3:
-                poly = Polygon(pts)
-                if not poly.is_valid:
-                    poly = poly.buffer(0)
-                if not poly.is_empty and poly.area > 0:
-                    batch_polys.append(poly)
-        region_contours.clear()
-
-    # Tokenize extended blocks (%...%) and normal commands (...*)
-    token_re = re.compile(r"%([^%]*)%|([^%*]+)\*")
-    coord_re = re.compile(r"([XYIJ])([+-]?[\d.]+)")
-
-    for m in token_re.finditer(text):
-        ext_blk, std_cmd = m.group(1), m.group(2)
-        if ext_blk is not None:
-            ext = ext_blk.strip()
-            if ext.startswith("AM"):
-                parts = [p.strip() for p in ext.split("*") if p.strip()]
-                mname = parts[0][2:].strip()
-                macros[mname] = parts[1:]
-                continue
-            for sub in [p.strip() for p in ext.split("*") if p.strip()]:
-                if sub.startswith("TF.FileFunction,"):
-                    file_function = sub[len("TF.FileFunction,") :]
-                elif sub.startswith("MOIN"):
-                    unit_scale = 25.4
-                elif sub.startswith("MOMM"):
-                    unit_scale = 1.0
-                elif sub.startswith("FS"):
-                    mf = re.match(r"FS([LT])([AI])X(\d)(\d)Y(\d)(\d)", sub)
-                    if mf:
-                        zero_omission = mf.group(1)
-                        incremental = mf.group(2) == "I"
-                        int_x, dec_x = int(mf.group(3)), int(mf.group(4))
-                        int_y, dec_y = int(mf.group(5)), int(mf.group(6))
-                elif sub == "LPD":
-                    if polarity != "D":
-                        _flush_batch(polarity)
-                        polarity = "D"
-                elif sub == "LPC":
-                    if polarity != "C":
-                        _flush_batch(polarity)
-                        polarity = "C"
-                elif sub.startswith("ADD"):
-                    ma = re.match(r"ADD(\d+)([^,]+)(?:,(.*))?$", sub)
-                    if ma:
-                        dcode = int(ma.group(1))
-                        tname = ma.group(2).strip()
-                        raw_p = ma.group(3)
-                        pvals = [float(x) for x in raw_p.split("X") if x] if raw_p else []
-                        if tname in ("C", "R", "O", "P") and tname not in macros:
-                            apertures[dcode] = _build_standard_aperture(tname, pvals, unit_scale)
-                        elif tname in macros:
-                            mg = _build_macro_aperture(macros[tname], pvals, unit_scale)
-                            apertures[dcode] = Aperture("M", mg)
-            continue
-
-        cmd = std_cmd.strip().replace("\n", "").replace("\r", "")
-        if not cmd or cmd.startswith("G04") or cmd in ("M02", "M00", "M01"):
-            continue
-
-        # Strip optional G54 aperture prefix
-        if cmd.startswith("G54"):
-            cmd = cmd[3:]
-
-        # Extract leading G-codes that can appear standalone or prefixed to coordinates
-        while True:
-            gm = re.match(r"^(G\d{2})", cmd)
-            if not gm:
-                break
-            g = gm.group(1)
-            cmd = cmd[3:]
-            if g in ("G01", "G02", "G03"):
-                interp = g
-            elif g == "G36":
-                in_region = True
-                region_contour = []
-                region_contours = []
-            elif g == "G37":
-                if in_region:
-                    _flush_region()
-                    in_region = False
-            elif g == "G74":
-                multi_quad = False
-            elif g == "G75":
-                multi_quad = True
-            elif g == "G70":
-                unit_scale = 25.4
-            elif g == "G71":
-                unit_scale = 1.0
-            elif g == "G90":
-                incremental = False
-            elif g == "G91":
-                incremental = True
-
-        if not cmd:
-            continue
-
-        # Pure aperture selection D10..D9999
-        dm_only = re.fullmatch(r"D(\d+)", cmd)
-        if dm_only:
-            code = int(dm_only.group(1))
-            if code >= 10:
-                cur_ap = code
-            elif code == 1:
-                last_op = "D01"
-            elif code == 2:
-                last_op = "D02"
-            elif code == 3:
-                last_op = "D03"
-            continue
-
-        # Coordinate command with optional trailing D01/D02/D03
-        op = last_op
-        dm_tail = re.search(r"D0?([123])$", cmd)
-        if dm_tail:
-            op = f"D0{dm_tail.group(1)}"
-            last_op = op
-            cmd = cmd[: dm_tail.start()]
-
-        coords = dict(coord_re.findall(cmd))
-        if not coords:
-            continue
-
-        nx, ny = cx, cy
-        if "X" in coords:
-            vx = _decode_gerber_coord(coords["X"], int_x, dec_x, zero_omission, unit_scale)
-            nx = (cx + vx) if incremental else vx
-        if "Y" in coords:
-            vy = _decode_gerber_coord(coords["Y"], int_y, dec_y, zero_omission, unit_scale)
-            ny = (cy + vy) if incremental else vy
-        iv = _decode_gerber_coord(coords["I"], int_x, dec_x, zero_omission, unit_scale) if "I" in coords else 0.0
-        jv = _decode_gerber_coord(coords["J"], int_y, dec_y, zero_omission, unit_scale) if "J" in coords else 0.0
-
-        if in_region:
-            if op == "D02":
-                _close_region_contour()
-                region_contour = [(nx, ny)]
-            elif op == "D01":
-                if not region_contour:
-                    region_contour = [(cx, cy)]
-                if interp == "G01":
-                    region_contour.append((nx, ny))
-                else:
-                    region_contour.extend(_interpolate_arc(cx, cy, nx, ny, iv, jv, cw=(interp == "G02"), multi_quadrant=multi_quad))
-        else:
-            if op == "D01":
-                if interp == "G01":
-                    _emit_stroke([(cx, cy), (nx, ny)])
-                else:
-                    arc_pts = [(cx, cy)] + _interpolate_arc(cx, cy, nx, ny, iv, jv, cw=(interp == "G02"), multi_quadrant=multi_quad)
-                    _emit_stroke(arc_pts)
-            elif op == "D03":
-                ap = apertures.get(cur_ap) if cur_ap is not None else None
-                if ap is not None and not ap.geom.is_empty:
-                    batch_polys.append(translate(ap.geom, xoff=nx, yoff=ny))
-
-        cx, cy = nx, ny
-
-    _flush_batch(polarity)
-    final_geom = layer_geom if layer_geom is not None else Polygon()
-    if not final_geom.is_empty and not final_geom.is_valid:
-        final_geom = final_geom.buffer(0)
-    return {
-        "geom": final_geom,
-        "centerlines": raw_centerlines,
-        "file_function": file_function,
-        "aperture_count": len(apertures),
-    }
-
-
-def _decode_excellon_coord(raw: str, int_d: int, dec_d: int, zero_mode: str, unit_scale: float) -> float:
-    if "." in raw:
-        return float(raw) * unit_scale
-    sign = -1.0 if raw.startswith("-") else 1.0
-    digits = raw.lstrip("+-")
-    if zero_mode == "LZ":
-        digits = digits.ljust(int_d + dec_d, "0")
-    return sign * (int(digits) / (10.0**dec_d)) * unit_scale
-
-
-def parse_excellon(text: str, *, plated: bool = True, source_file: str = "") -> list[DrillHit]:
-    """Parse an Excellon NC drill file supporting METRIC/INCH, TZ/LZ, decimal coords, and G85 slots."""
-    unit_scale = 1.0
-    int_d, dec_d = 3, 3
-    zero_mode = "TZ"
-    tools: dict[int, float] = {}
-    cur_tool: int | None = None
-    cx, cy = 0.0, 0.0
-    hits: list[DrillHit] = []
-
-    coord_pair_re = re.compile(r"^(?:X([+-]?[\d.]+))?(?:Y([+-]?[\d.]+))?$")
-
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        if line.startswith(";"):
-            low = line.lower()
-            if "nonplated" in low or "npth" in low:
-                plated = False
-            elif "plated" in low and "nonplated" not in low:
-                plated = True
-            continue
-
-        upper = line.upper()
-        if upper.startswith("METRIC"):
-            unit_scale = 1.0
-            if "LZ" in upper:
-                zero_mode = "LZ"
-            elif "TZ" in upper:
-                zero_mode = "TZ"
-            mf = re.search(r"(0+)\.(0+)", upper)
-            if mf:
-                int_d, dec_d = len(mf.group(1)), len(mf.group(2))
-            else:
-                int_d, dec_d = 3, 3
-            continue
-        if upper.startswith("INCH"):
-            unit_scale = 25.4
-            if "LZ" in upper:
-                zero_mode = "LZ"
-            elif "TZ" in upper:
-                zero_mode = "TZ"
-            mf = re.search(r"(0+)\.(0+)", upper)
-            if mf:
-                int_d, dec_d = len(mf.group(1)), len(mf.group(2))
-            else:
-                int_d, dec_d = 2, 4
-            continue
-        if upper in ("M48", "%", "G90", "G05", "M30", "M00", "G91") or upper.startswith("FMAT"):
-            continue
-
-        # Tool definition T10C0.300000 (with optional F/S parameters)
-        tm_def = re.match(r"^T0*(\d+)(?:[FS][\d.]+)*C([\d.]+)", upper)
-        if tm_def:
-            tools[int(tm_def.group(1))] = float(tm_def.group(2)) * unit_scale
-            continue
-
-        # Tool selection T10
-        tm_sel = re.fullmatch(r"T0*(\d+)", upper)
-        if tm_sel:
-            t_id = int(tm_sel.group(1))
-            cur_tool = None if t_id == 0 else t_id
-            continue
-
-        if cur_tool is None or cur_tool not in tools:
-            continue
-        dia = tools[cur_tool]
-
-        # Slot route: either X1Y1G85X2Y2 on one line, or continuation G85X2Y2 after previous hit
-        if "G85" in upper:
-            left, right = upper.split("G85", 1)
-            if left:
-                ml = coord_pair_re.match(left)
-                if ml and (ml.group(1) or ml.group(2)):
-                    x1 = _decode_excellon_coord(ml.group(1), int_d, dec_d, zero_mode, unit_scale) if ml.group(1) else cx
-                    y1 = _decode_excellon_coord(ml.group(2), int_d, dec_d, zero_mode, unit_scale) if ml.group(2) else cy
-                else:
-                    x1, y1 = cx, cy
-            else:
-                # Continuation from previous hit: promote prior point hit to slot start!
-                if hits and not hits[-1].is_slot and hits[-1].tool == cur_tool:
-                    prev = hits.pop()
-                    x1, y1 = prev.x, prev.y
-                else:
-                    x1, y1 = cx, cy
-            mr = coord_pair_re.match(right)
-            if mr and (mr.group(1) or mr.group(2)):
-                x2 = _decode_excellon_coord(mr.group(1), int_d, dec_d, zero_mode, unit_scale) if mr.group(1) else x1
-                y2 = _decode_excellon_coord(mr.group(2), int_d, dec_d, zero_mode, unit_scale) if mr.group(2) else y1
-                hits.append(DrillHit(x=x1, y=y1, x2=x2, y2=y2, diameter_mm=dia, plated=plated, tool=cur_tool, is_slot=True, source_file=source_file))
-                cx, cy = x2, y2
-            continue
-
-        mc = coord_pair_re.match(upper)
-        if mc and (mc.group(1) or mc.group(2)):
-            nx = _decode_excellon_coord(mc.group(1), int_d, dec_d, zero_mode, unit_scale) if mc.group(1) else cx
-            ny = _decode_excellon_coord(mc.group(2), int_d, dec_d, zero_mode, unit_scale) if mc.group(2) else cy
-            hits.append(DrillHit(x=nx, y=ny, diameter_mm=dia, plated=plated, tool=cur_tool, is_slot=False, source_file=source_file))
-            cx, cy = nx, ny
-
-    return hits
-
-
-def _classify_layer(filename: str, content: str) -> tuple[str, str] | None:
-    """Return (category, canonical_layer_name) for a Gerber or Excellon file, or None to skip."""
+# Slack allowed when a measured value is compared with a threshold (polygon chords plus exporter rounding).
+COMPARE_TOL_MM = 0.001
+MAX_LISTED = 10
+EXIT_NOT_FULLY_CHECKED = 3
+
+NOT_CHECKED = [
+    "solder mask and silkscreen layers (inventoried only)",
+    "minimum trace width",
+    "blind or buried vias (every plated hit is treated as a through hole)",
+]
+
+_GERBER_SNIFF = re.compile(r"%FS[A-Z]|%MO(?:IN|MM)\*|%ADD\d+|%AM[A-Za-z_.$]|%LP[DC]\*|^G0?4[ \t]|D0?[123]\*", re.M)
+_EXCELLON_SNIFF = re.compile(r"^\s*M48\s*$|^\s*T\d+[A-Z0-9.+-]*C[\d.]+", re.M)
+_DRILL_EXT = (".drl", ".xln", ".exc", ".drd", ".nc", ".ncd", ".tap")
+_EXT_LAYERS = {
+    ".gtl": ("copper", "F_Cu"),
+    ".gbl": ("copper", "B_Cu"),
+    ".gts": ("mask", "F_Mask"),
+    ".gbs": ("mask", "B_Mask"),
+    ".gtp": ("paste", "F_Paste"),
+    ".gbp": ("paste", "B_Paste"),
+    ".gto": ("silk", "F_Silk"),
+    ".gbo": ("silk", "B_Silk"),
+    ".gko": ("outline", "Edge_Cuts"),
+    ".gm1": ("outline", "Edge_Cuts"),
+    ".cmp": ("copper", "F_Cu"),
+    ".sol": ("copper", "B_Cu"),
+    ".stc": ("mask", "F_Mask"),
+    ".sts": ("mask", "B_Mask"),
+    ".crc": ("paste", "F_Paste"),
+    ".crs": ("paste", "B_Paste"),
+    ".plc": ("silk", "F_Silk"),
+    ".pls": ("silk", "B_Silk"),
+}
+# X2 file functions that describe documentation or process layers this tool does not check.
+_X2_UNCHECKED = {
+    "assemblydrawing", "arraydrawing", "fabricationdrawing", "otherdrawing", "drillmap", "vcutmap", "other", "glue",
+    "carbonmask", "goldmask", "heatsinkmask", "peelablemask", "silvermask", "tinmask", "component", "pads",
+    "viatenting", "viafill", "depthrout", "vcut",
+}  # fmt: skip
+_SIDE_WORDS = r"(?:solder|paste|mask|silk(?:screen)?|legend|overlay|cream|stop)"
+
+
+def _side(stem: str) -> str | None:
+    if re.search(r"(?:^|[^a-z])b[_.](?:mask|paste|silk)", stem):
+        return "B"
+    if re.search(r"(?:^|[^a-z])f[_.](?:mask|paste|silk)", stem):
+        return "F"
+    if re.search(rf"(?:bottom|bot|back)[_.-]?{_SIDE_WORDS}|{_SIDE_WORDS}[_.-]?(?:layer)?[_.-]?(?:bottom|bot|back)|bstop|bcream", stem):
+        return "B"
+    if re.search(rf"(?:top|front)[_.-]?{_SIDE_WORDS}|{_SIDE_WORDS}[_.-]?(?:layer)?[_.-]?(?:top|front)|tstop|tcream", stem):
+        return "F"
+    return None
+
+
+def classify_file(filename: str, content: str) -> dict[str, Any]:
+    """Decide what a bundle file is.
+
+    Returns `category` (copper, mask, paste, silk, outline, drill, ignored, or None when the file holds Gerber or
+    Excellon data this tool cannot place), `layer`, `reason`, and `problem` (set when the file is placed but
+    something about it contradicts itself).
+    """
     base = os.path.basename(filename)
     low = base.lower()
-    if low.endswith((".csv", ".json", ".md", ".png", ".svg", ".pdf", ".ds_store")) or base.startswith("."):
-        return None
+    ext = os.path.splitext(low)[1]
+    head = content[:8000]
 
-    # Check Excellon drill files
-    head = content[:2000]
-    is_drill_ext = low.endswith((".drl", ".xln", ".exc"))
-    is_drill_txt = low.endswith(".txt") and ("M48" in head or bool(re.search(r"^T\d+C[\d.]+", head, re.M)))
-    if is_drill_ext or is_drill_txt:
-        is_npth = "npth" in low or "nonplated" in head.lower() or "non_plated" in low
-        return ("drill", "NPTH" if is_npth else "PTH")
+    def out(category: str | None, layer: str | None = None, reason: str = "", problem: str | None = None) -> dict[str, Any]:
+        return {"category": category, "layer": layer, "reason": reason, "problem": problem}
 
-    # Check Gerber X2 %TF.FileFunction attribute first
-    m_ff = re.search(r"%TF\.FileFunction,([^%*]+)\*%", head)
-    if m_ff:
-        ff = m_ff.group(1).strip()
-        parts = [p.strip() for p in ff.split(",")]
+    if base.startswith("."):
+        return out("ignored", reason="hidden file")
+    is_gerber = bool(_GERBER_SNIFF.search(head))
+    if not is_gerber and (_EXCELLON_SNIFF.search(head) or ext in _DRILL_EXT):
+        name_npth = bool(re.search(r"npth|non[-_ ]?plated|unplated", low))
+        name_pth = not name_npth and bool(re.search(r"(?<![a-z])pth(?![a-z])|plated", low))
+        m_ff = re.search(r"TF\.FileFunction,(NonPlated|Plated)", head, re.I)
+        m_type = re.search(r"TYPE\s*=\s*(NON[_\- ]?PLATED|PLATED)", head, re.I)
+        head_says = [m.group(1).upper().startswith("NON") for m in (m_ff, m_type) if m]
+        head_npth = bool(head_says) and all(head_says)
+        head_pth = bool(head_says) and not any(head_says)
+        problem = None
+        if head_says and not (head_npth or head_pth):
+            problem = "header comments disagree about plating"
+        elif (name_npth and head_pth) or (name_pth and head_npth):
+            problem = "file name and header disagree about plating"
+        npth = head_npth or (name_npth and not head_pth)
+        source = "header" if head_says else ("file name" if (name_npth or name_pth) else "default")
+        return out("drill", "NPTH" if npth else "PTH", reason=f"Excellon drill file, plating from {source}", problem=problem)
+    if not is_gerber:
+        return out("ignored", reason="not Gerber or Excellon data")
+
+    m_x2 = re.search(r"(?:%|G0?4\s*#@!\s*)TF\.FileFunction,([^%*\r\n]+)\*", head)
+    if m_x2:
+        parts = [p.strip() for p in m_x2.group(1).split(",")]
         kind = parts[0].lower()
+        why = f"X2 file function {m_x2.group(1).strip()}"
         if kind == "copper":
             pos = parts[2].lower() if len(parts) >= 3 else ""
-            lnum = parts[1].upper() if len(parts) >= 2 else ""
-            if pos == "top" or lnum == "L1":
-                return ("copper", "F_Cu")
+            m_l = re.fullmatch(r"L(\d+)", parts[1].upper()) if len(parts) >= 2 else None
+            if pos == "top":
+                return out("copper", "F_Cu", why)
             if pos == "bot":
-                return ("copper", "B_Cu")
-            m_l = re.match(r"L(\d+)", lnum)
-            idx = (int(m_l.group(1)) - 1) if m_l else 1
-            return ("copper", f"In{idx}_Cu")
+                return out("copper", "B_Cu", why)
+            if pos == "inr" and m_l and int(m_l.group(1)) >= 2:
+                return out("copper", f"In{int(m_l.group(1)) - 1}_Cu", why)
+            return out(None, reason=f"{why}: copper layer without a usable position")
         if kind == "profile":
-            return ("outline", "Edge_Cuts")
-        if kind == "soldermask":
-            side = parts[1].lower() if len(parts) >= 2 else "top"
-            return ("mask", "F_Mask" if side == "top" else "B_Mask")
-        if kind == "paste":
-            side = parts[1].lower() if len(parts) >= 2 else "top"
-            return ("paste", "F_Paste" if side == "top" else "B_Paste")
-        if kind == "legend":
-            side = parts[1].lower() if len(parts) >= 2 else "top"
-            return ("silk", "F_Silk" if side == "top" else "B_Silk")
+            return out("outline", "Edge_Cuts", why)
+        if kind in ("soldermask", "paste", "legend"):
+            side = {"top": "F", "bot": "B"}.get(parts[1].lower() if len(parts) >= 2 else "")
+            if side is None:
+                return out(None, reason=f"{why}: no top/bot side")
+            cat, suffix = {"soldermask": ("mask", "Mask"), "paste": ("paste", "Paste"), "legend": ("silk", "Silk")}[kind]
+            return out(cat, f"{side}_{suffix}", why)
+        if kind in ("plated", "nonplated"):
+            return out(None, reason=f"{why}: Gerber-format drill layers are not read — export Excellon drill files")
+        if kind in _X2_UNCHECKED:
+            return out("ignored", reason=f"{why} (not a checked layer)")
+        return out(None, reason=f"{why}: unknown file function")
 
-    # Filename convention fallback (KiCad, Altium, Eagle, Protel, tscircuit)
-    if any(k in low for k in ("edge_cuts", "edge.cuts", "outline", "profile")) or low.endswith((".gko", ".gm1")):
-        return ("outline", "Edge_Cuts")
-    if any(k in low for k in ("f_cu", "f.cu", "top_cu", "top.gbr")) or low.endswith(".gtl"):
-        return ("copper", "F_Cu")
-    if any(k in low for k in ("b_cu", "b.cu", "bot_cu", "bottom.gbr")) or low.endswith(".gbl"):
-        return ("copper", "B_Cu")
-    for k in range(1, 7):
-        if any(p in low for p in (f"in{k}_cu", f"in{k}.cu", f"inner{k}")) or low.endswith((f".g{k}", f".gl{k + 1}")):
-            return ("copper", f"In{k}_Cu")
-    if any(k in low for k in ("f_mask", "f.mask", "top_mask")) or low.endswith(".gts"):
-        return ("mask", "F_Mask")
-    if any(k in low for k in ("b_mask", "b.mask", "bot_mask")) or low.endswith(".gbs"):
-        return ("mask", "B_Mask")
-    if any(k in low for k in ("f_paste", "f.paste", "top_paste")) or low.endswith(".gtp"):
-        return ("paste", "F_Paste")
-    if any(k in low for k in ("b_paste", "b.paste", "bot_paste")) or low.endswith(".gbp"):
-        return ("paste", "B_Paste")
-    if any(k in low for k in ("f_silk", "f.silk", "top_silk")) or low.endswith(".gto"):
-        return ("silk", "F_Silk")
-    if any(k in low for k in ("b_silk", "b.silk", "bot_silk")) or low.endswith(".gbo"):
-        return ("silk", "B_Silk")
-    return None
+    if ext in _EXT_LAYERS:
+        return out(*_EXT_LAYERS[ext], reason=f"extension {ext}")
+    m_in = re.search(r"(?:^|[^a-z])in(\d+)[_.]cu", low) or re.search(r"inner(?:layer)?[_.-]?(\d+)", low)
+    if m_in and int(m_in.group(1)) >= 1:
+        return out("copper", f"In{int(m_in.group(1))}_Cu", "file name")
+    m_ext = re.fullmatch(r"\.g(\d+)", ext)
+    if m_ext and int(m_ext.group(1)) >= 1:
+        return out("copper", f"In{int(m_ext.group(1))}_Cu", f"extension {ext}")
+    m_ext = re.fullmatch(r"\.gl(\d+)", ext)
+    if m_ext and int(m_ext.group(1)) >= 2:
+        return out("copper", f"In{int(m_ext.group(1)) - 1}_Cu", f"extension {ext}")
+    if re.fullmatch(r"\.gp\d+", ext):
+        return out(None, reason=f"extension {ext}: internal plane layers are negative images, which are not read")
+    if re.fullmatch(r"\.gm\d+|\.gd\d+|\.gg\d+|\.gpt|\.gpb", ext):
+        return out("ignored", reason=f"extension {ext} (mechanical or drawing layer, not checked)")
+
+    if re.search(r"edge[_.]?cuts|outline|profile", low):
+        return out("outline", "Edge_Cuts", "file name")
+    for words, cat, suffix in ((r"paste|cream", "paste", "Paste"), (r"mask|[tb]stop", "mask", "Mask"), (r"silk|legend|overlay", "silk", "Silk")):
+        if re.search(words, low):
+            side = _side(low)
+            if side is None:
+                return out(None, reason=f"{cat} layer but the file name does not say top or bottom")
+            return out(cat, f"{side}_{suffix}", "file name")
+    if re.search(r"(?:^|[^a-z])f[_.]cu|top[_.]cu|copper[_.-]?top|top[_.-]?copper|toplayer|(?:^|[-_. ])top\.[a-z0-9]+$", low):
+        return out("copper", "F_Cu", "file name")
+    if re.search(
+        r"(?:^|[^a-z])b[_.]cu|bot(?:tom)?[_.]cu|copper[_.-]?bot(?:tom)?|bot(?:tom)?[_.-]?copper|bottomlayer|(?:^|[-_. ])(?:bottom|bot)\.[a-z0-9]+$",
+        low,
+    ):
+        return out("copper", "B_Cu", "file name")
+    return out(None, reason="Gerber data, but neither an X2 file function nor the file name says which layer it is")
 
 
 def _extract_polygons(geom: BaseGeometry, min_area: float = MIN_ISLAND_AREA_MM2) -> list[Polygon]:
@@ -819,29 +194,42 @@ def _extract_polygons(geom: BaseGeometry, min_area: float = MIN_ISLAND_AREA_MM2)
     return polys
 
 
-def _reconstruct_outline(parsed: dict[str, Any]) -> Polygon | None:
-    lines = parsed.get("centerlines", [])
-    polys = list(polygonize(lines)) if lines else []
-    if not polys and lines:
-        # Fallback: close a single loop if endpoints nearly meet
-        merged = unary_union(lines)
-        polys = list(polygonize(merged))
-    if not polys:
-        polys = _extract_polygons(parsed.get("geom", Polygon()), min_area=0.1)
-    if not polys:
-        if lines:
-            minx, miny, maxx, maxy = MultiLineString(lines).bounds
-            if maxx > minx and maxy > miny:
-                return box(minx, miny, maxx, maxy)
-        return None
-    polys.sort(key=lambda p: p.area, reverse=True)
-    outer = polys[0]
-    for inner in polys[1:]:
-        if outer.contains(inner):
-            outer = outer.difference(inner)
-    if isinstance(outer, MultiPolygon):
-        outer = max(outer.geoms, key=lambda p: p.area)
-    return outer
+def reconstruct_outline(parsed: dict[str, Any]) -> tuple[BaseGeometry | None, str | None]:
+    """Return (board area, problem). The board is every closed loop at even nesting depth, so cut-outs are holes.
+
+    A problem can come with a board: strokes that close no loop (a slot drawn as a single line, a gap) leave part
+    of the outline unread even when the rest forms a board.
+    """
+    lines = []
+    for ln in parsed.get("centerlines", []):
+        pts = [(round(x, 4), round(y, 4)) for x, y in ln.coords]
+        if len(set(pts)) >= 2:
+            lines.append(LineString(pts))
+    faces: list[Polygon] = []
+    loose_mm = 0.0
+    if lines:
+        polys, dangles, cuts, invalid = polygonize_full(unary_union(lines))
+        faces = [p for p in polys.geoms if p.area > 1e-6]
+        loose_mm = dangles.length + cuts.length + invalid.length
+    if not faces:
+        regions = [g for g in parsed.get("regions", []) if g.area > 1e-6]
+        if regions:
+            board = unary_union(regions)
+            return (board, None) if not board.is_empty else (None, "outline regions are empty")
+        return None, ("outline strokes do not form a closed loop" if lines else "outline file draws nothing")
+    shells = [Polygon(f.exterior) for f in faces]
+    kept = []
+    for i, face in enumerate(faces):
+        pt = face.representative_point()
+        depth = sum(1 for j, shell in enumerate(shells) if j != i and shell.contains(pt))
+        if depth % 2 == 0:
+            kept.append(face)
+    board = unary_union(kept)
+    if board.is_empty:
+        return None, "outline loops enclose no area"
+    if loose_mm > 1e-3:
+        return board, f"{loose_mm:.3f} mm of outline strokes are not part of any closed loop"
+    return board, None
 
 
 class _DSU:
@@ -880,45 +268,45 @@ def _load_bundle(path: str) -> list[tuple[str, str]]:
                     continue
                 files.append((info.filename, zf.read(info).decode("utf-8", errors="replace")))
     elif os.path.isdir(path):
-        for fn in sorted(os.listdir(path)):
-            fp = os.path.join(path, fn)
-            if os.path.isfile(fp):
+        for root, dirs, names in os.walk(path):
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__MACOSX")
+            for fn in sorted(names):
+                fp = os.path.join(root, fn)
                 with open(fp, encoding="utf-8", errors="replace") as f:
-                    files.append((fn, f.read()))
+                    files.append((os.path.relpath(fp, path), f.read()))
     else:
-        raise FileNotFoundError(f"Expected a .zip archive or directory of Gerber/Excellon files: {path}")
+        raise FileNotFoundError(f"expected a .zip archive or a directory of Gerber/Excellon files: {path}")
     return files
+
+
+def _polygons(geom: BaseGeometry | None) -> list[Polygon]:
+    return _extract_polygons(geom, min_area=0.0) if geom is not None else []
 
 
 def _render_overview(
     out_path: str,
-    outline: Polygon | None,
+    outline: BaseGeometry | None,
     copper_islands: dict[str, list[Polygon]],
     drills: list[DrillHit],
     hotspots: list[dict[str, Any]],
 ) -> None:
-    """Render an overview PNG or SVG of board outline, copper stackup, drills, and tightest clearance hotspots."""
-    all_geoms: list[BaseGeometry] = []
-    if outline is not None:
-        all_geoms.append(outline)
+    """Render an overview PNG or SVG of board outline, copper stackup, drills, and flagged locations."""
+    outline_polys = _polygons(outline)
+    all_geoms: list[BaseGeometry] = list(outline_polys)
     for polys in copper_islands.values():
         all_geoms.extend(polys)
     if not all_geoms:
         return
 
-    bounds = unary_union([box(*g.bounds) for g in all_geoms]).bounds
-    minx, miny, maxx, maxy = bounds
+    minx = min(g.bounds[0] for g in all_geoms)
+    miny = min(g.bounds[1] for g in all_geoms)
+    maxx = max(g.bounds[2] for g in all_geoms)
+    maxy = max(g.bounds[3] for g in all_geoms)
     bw = max(1e-3, maxx - minx)
     bh = max(1e-3, maxy - miny)
 
-    layer_hex = {
-        "F_Cu": "#d94e4e",
-        "B_Cu": "#3a78c9",
-        "In1_Cu": "#3ca374",
-        "In2_Cu": "#d99a38",
-        "In3_Cu": "#9b59b6",
-        "In4_Cu": "#1abc9c",
-    }
+    layer_hex = {"F_Cu": "#d94e4e", "B_Cu": "#3a78c9", "In1_Cu": "#3ca374", "In2_Cu": "#d99a38", "In3_Cu": "#9b59b6", "In4_Cu": "#1abc9c"}
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
 
     if out_path.lower().endswith(".svg"):
         pad = max(bw, bh) * 0.06
@@ -927,8 +315,8 @@ def _render_overview(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="1200" height="{int(1200 * (bh + 2 * pad) / (bw + 2 * pad))}">',
             '<rect x="-10000" y="-10000" width="20000" height="20000" fill="#121824"/>',
         ]
-        if outline is not None:
-            pts = " ".join(f"{x:.3f},{-y:.3f}" for x, y in outline.exterior.coords)
+        for poly in outline_polys:
+            pts = " ".join(f"{x:.3f},{-y:.3f}" for x, y in poly.exterior.coords)
             parts.append(f'<polygon points="{pts}" fill="#1b2638" stroke="#f0c24b" stroke-width="{max(bw, bh) * 0.004:.3f}"/>')
         for lname in sorted(copper_islands.keys(), key=_layer_sort_key, reverse=True):
             col = layer_hex.get(lname, "#aaaaaa")
@@ -940,37 +328,38 @@ def _render_overview(
             parts.append(f'<circle cx="{d.x:.3f}" cy="{-d.y:.3f}" r="{d.diameter_mm / 2.0:.3f}" fill="{col}" fill-opacity="0.85"/>')
         r_mark = max(bw, bh) * 0.025
         for hs in hotspots:
-            hx, hy = hs["x_mm"], hs["y_mm"]
             col = "#ff3b5c" if hs.get("fail") else "#ffe066"
             parts.append(
-                f'<circle cx="{hx:.3f}" cy="{-hy:.3f}" r="{r_mark:.3f}" fill="none" stroke="{col}" stroke-width="{r_mark * 0.25:.3f}"/>'
+                f'<circle cx="{hs["x_mm"]:.3f}" cy="{-hs["y_mm"]:.3f}" r="{r_mark:.3f}" fill="none" stroke="{col}" stroke-width="{r_mark * 0.25:.3f}"/>'
             )
         parts.append("</svg>")
-        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         with open(out_path, "w", encoding="utf-8") as f:
             f.write("\n".join(parts))
         return
 
     from PIL import Image, ImageDraw
 
-    W = 1400
+    width = 1400
     pad_px = 60
-    scale = (W - 2 * pad_px) / bw
-    H = max(500, int(round(bh * scale)) + 2 * pad_px + 60)
-    if H > 1800:
+    scale = (width - 2 * pad_px) / bw
+    height = max(500, int(round(bh * scale)) + 2 * pad_px + 60)
+    if height > 1800:
         scale = (1800 - 2 * pad_px - 60) / bh
-        W = max(600, int(round(bw * scale)) + 2 * pad_px)
-        H = 1800
+        width = max(600, int(round(bw * scale)) + 2 * pad_px)
+        height = 1800
 
-    base = Image.new("RGBA", (W, H), (18, 24, 36, 255))
+    base = Image.new("RGBA", (width, height), (18, 24, 36, 255))
 
     def _to_px(x: float, y: float) -> tuple[float, float]:
         return (pad_px + (x - minx) * scale, pad_px + 40 + (maxy - y) * scale)
 
-    if outline is not None:
-        ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if outline_polys:
+        ov = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         d_ov = ImageDraw.Draw(ov)
-        d_ov.polygon([_to_px(x, y) for x, y in outline.exterior.coords], fill=(28, 38, 56, 255), outline=(240, 194, 75, 255))
+        for poly in outline_polys:
+            d_ov.polygon([_to_px(x, y) for x, y in poly.exterior.coords], fill=(28, 38, 56, 255), outline=(240, 194, 75, 255))
+            for hole in poly.interiors:
+                d_ov.polygon([_to_px(x, y) for x, y in hole.coords], fill=(18, 24, 36, 255), outline=(240, 194, 75, 255))
         base = Image.alpha_composite(base, ov)
 
     layer_rgba = {
@@ -981,9 +370,8 @@ def _render_overview(
         "In3_Cu": (155, 89, 182, 105),
         "In4_Cu": (26, 188, 156, 105),
     }
-
     for lname in sorted(copper_islands.keys(), key=_layer_sort_key, reverse=True):
-        ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ov = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         d_ov = ImageDraw.Draw(ov)
         fill = layer_rgba.get(lname, (180, 180, 180, 110))
         for poly in copper_islands[lname]:
@@ -1013,8 +401,11 @@ def _render_overview(
         draw.text((px + rr + 6, py - 8), hs.get("label", ""), fill=col)
 
     draw.text((20, 14), f"PCB GERBER CHECK - {bw:.2f} x {bh:.2f} mm | Copper: {', '.join(sorted(copper_islands, key=_layer_sort_key))}", fill=(242, 193, 78, 255))
-    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     base.convert("RGB").save(out_path)
+
+
+def _below(value: float, threshold: float) -> bool:
+    return value < threshold - COMPARE_TOL_MM
 
 
 def check_gerbers(
@@ -1022,117 +413,152 @@ def check_gerbers(
     *,
     min_clearance_mm: float = 0.127,
     min_edge_clearance_mm: float = 0.25,
-    min_annular_ring_mm: float = 0.10,
+    min_via_annular_mm: float = 0.10,
+    min_pth_annular_mm: float = 0.13,
+    via_max_drill_mm: float = 0.45,
     min_npth_clearance_mm: float = 0.20,
     min_drill_mm: float = 0.15,
+    netlist_path: str | None = None,
+    drill_format: tuple[int, int, str | None] | None = None,
+    check_paste_coverage: bool = True,
     render_path: str | None = None,
 ) -> dict[str, Any]:
-    """Run independent RS-274X + Excellon geometric verification on a Gerber zip or directory."""
+    """Verify a Gerber zip or directory. Every file, command, and check that could not be completed is a FAIL gate."""
     raw_files = _load_bundle(path)
 
-    inventory: dict[str, list[str]] = {"copper": [], "mask": [], "paste": [], "silk": [], "outline": [], "drill": []}
+    inventory: dict[str, list[str]] = {"copper": [], "mask": [], "paste": [], "silk": [], "outline": [], "drill": [], "ignored": []}
+    unclassified: list[dict[str, str]] = []
+    duplicates: list[dict[str, Any]] = []
+    file_problems: list[dict[str, str]] = []
+    unsupported: list[dict[str, Any]] = []
+    unsupported_total = 0
     copper_geoms: dict[str, BaseGeometry] = {}
     paste_geoms: dict[str, BaseGeometry] = {}
-    outline_poly: Polygon | None = None
+    outline_geom: BaseGeometry | None = None
+    outline_problem: str | None = None
     drills: list[DrillHit] = []
+    layer_files: dict[str, str] = {}
 
     for fname, content in raw_files:
-        cls = _classify_layer(fname, content)
-        if cls is None:
+        base = os.path.basename(fname)
+        info = classify_file(fname, content)
+        cat, layer = info["category"], info["layer"]
+        if cat == "ignored":
+            inventory["ignored"].append(base)
             continue
-        cat, lname = cls
-        inventory[cat].append(os.path.basename(fname))
+        if cat is None:
+            unclassified.append({"file": base, "reason": info["reason"]})
+            continue
+        if info["problem"]:
+            file_problems.append({"file": base, "reason": info["problem"]})
+        if cat != "drill":
+            if layer in layer_files:
+                duplicates.append({"layer": layer, "files": [layer_files[layer], base]})
+                continue
+            layer_files[layer] = base
+        inventory[cat].append(base)
 
+        parsed: dict[str, Any] | None = None
         if cat == "drill":
-            drills.extend(parse_excellon(content, plated=(lname == "PTH"), source_file=os.path.basename(fname)))
+            parsed = parse_excellon(content, plated=(layer == "PTH"), source_file=base, drill_format=drill_format)
+            drills.extend(parsed["hits"])
         elif cat == "copper":
             parsed = parse_gerber(content)
-            copper_geoms[lname] = parsed["geom"]
+            copper_geoms[layer] = parsed["geom"]
         elif cat == "paste":
             parsed = parse_gerber(content)
-            paste_geoms[lname] = parsed["geom"]
+            paste_geoms[layer] = parsed["geom"]
         elif cat == "outline":
             parsed = parse_gerber(content, collect_centerlines=True)
-            outline_poly = _reconstruct_outline(parsed)
+            outline_geom, outline_problem = reconstruct_outline(parsed)
+        if parsed is not None:
+            unsupported_total += parsed["unsupported_count"]
+            for u in parsed["unsupported"]:
+                if len(unsupported) < MAX_REPORTED_ISSUES:
+                    unsupported.append({"file": base, **u})
 
     copper_layers = sorted(copper_geoms.keys(), key=_layer_sort_key)
     copper_islands: dict[str, list[Polygon]] = {ln: _extract_polygons(copper_geoms[ln]) for ln in copper_layers}
 
-    # Assign DSU node ids for every copper island across all layers
     node_id: dict[tuple[str, int], int] = {}
-    total_nodes = 0
+    node_at: list[tuple[str, int]] = []
     for ln in copper_layers:
         for idx in range(len(copper_islands[ln])):
-            node_id[(ln, idx)] = total_nodes
-            total_nodes += 1
+            node_id[(ln, idx)] = len(node_at)
+            node_at.append((ln, idx))
+    total_nodes = len(node_at)
     dsu = _DSU(total_nodes)
-
     trees: dict[str, STRtree] = {ln: STRtree(copper_islands[ln]) for ln in copper_layers if copper_islands[ln]}
 
-    # Connect copper islands across layers via plated drills & measure annular rings
+    # Plated hits join the copper they touch on every layer; measure the ring left around each one.
     pth_drills = [d for d in drills if d.plated]
     npth_drills = [d for d in drills if not d.plated]
+    is_via = [d.function == "ViaDrill" or (not d.is_slot and d.diameter_mm <= via_max_drill_mm + 1e-9) for d in pth_drills]
+    ring_min: dict[str, dict[str, Any] | None] = {"via": None, "pth": None}
+    breakouts: list[dict[str, Any]] = []
+    unpadded: list[dict[str, Any]] = []
+    hit_nodes: list[list[int]] = []
 
-    min_annular_mm: float | None = None
-    min_annular_loc: dict[str, Any] | None = None
-    annular_breakouts: list[dict[str, Any]] = []
-    unpadded_pth_count = 0
-
-    for d in pth_drills:
+    for d, via in zip(pth_drills, is_via):
         hgeom = d.geometry()
         hquery = hgeom.buffer(1e-4)
-        touched_nodes: list[int] = []
+        touched: list[int] = []
         for ln in copper_layers:
-            if ln not in trees:
+            tree = trees.get(ln)
+            if tree is None:
                 continue
-            cand_idxs = trees[ln].query(hquery, predicate="intersects")
-            for idx in cand_idxs:
-                isl = copper_islands[ln][int(idx)]
-                if isl.intersects(hquery):
-                    touched_nodes.append(node_id[(ln, int(idx))])
-                    # Check annular ring on outer layers (and inner layers where copper pad encloses hole)
-                    if not isl.buffer(1e-3).contains(hgeom):
-                        # Only flag breakout when drill mostly overlaps copper (pad breakout) vs tangent kiss
-                        ov = hgeom.intersection(isl).area / max(1e-9, hgeom.area)
-                        if ov > 0.15:
-                            annular_breakouts.append(
-                                {
-                                    "layer": ln,
-                                    "x_mm": round(d.x, 4),
-                                    "y_mm": round(d.y, 4),
-                                    "drill_mm": round(d.diameter_mm, 4),
-                                    "is_slot": d.is_slot,
-                                    "overlap_ratio": round(ov, 3),
-                                }
-                            )
-                            min_annular_mm = 0.0
-                            min_annular_loc = {"layer": ln, "x_mm": round(d.x, 4), "y_mm": round(d.y, 4), "drill_mm": round(d.diameter_mm, 4)}
-                    else:
-                        ring = float(hgeom.boundary.distance(isl.boundary))
-                        if min_annular_mm is None or ring < min_annular_mm:
-                            min_annular_mm = ring
-                            min_annular_loc = {
-                                "layer": ln,
-                                "x_mm": round(d.x, 4),
-                                "y_mm": round(d.y, 4),
-                                "drill_mm": round(d.diameter_mm, 4),
-                                "annular_mm": round(ring, 4),
-                            }
-        if not touched_nodes:
-            unpadded_pth_count += 1
-        for k in range(1, len(touched_nodes)):
-            dsu.union(touched_nodes[0], touched_nodes[k])
+            containing = set(tree.query(hgeom, predicate="within").tolist())
+            for idx in tree.query(hquery, predicate="intersects").tolist():
+                isl = copper_islands[ln][idx]
+                touched.append(node_id[(ln, idx)])
+                if idx in containing:
+                    ring = float(hgeom.boundary.distance(isl.boundary))
+                else:
+                    # Copper inside the drilled cylinder does not matter; copper must surround it.
+                    ring = float(hgeom.boundary.distance(isl.union(hgeom).boundary))
+                loc = {"layer": ln, "x_mm": round(d.x, 4), "y_mm": round(d.y, 4), "drill_mm": round(d.diameter_mm, 4), "is_slot": d.is_slot}
+                if ring <= COMPARE_TOL_MM:
+                    ring = 0.0
+                    breakouts.append({**loc, "copper_overlap_pct": round(100.0 * hgeom.intersection(isl).area / max(1e-9, hgeom.area), 1)})
+                key = "via" if via else "pth"
+                if ring_min[key] is None or ring < ring_min[key]["annular_mm"]:
+                    ring_min[key] = {**loc, "annular_mm": round(ring, 4)}
+        if not touched:
+            unpadded.append({"x_mm": round(d.x, 4), "y_mm": round(d.y, 4), "drill_mm": round(d.diameter_mm, 4), "file": d.source_file})
+        for other in touched[1:]:
+            dsu.union(touched[0], other)
+        hit_nodes.append(touched)
 
-    net_roots = {dsu.find(i) for i in range(total_nodes)}
-    connected_net_count = len(net_roots)
+    group_of = [dsu.find(i) for i in range(total_nodes)]
+    connected_group_count = len(set(group_of))
 
-    # Minimum inter-island copper-to-copper clearance per layer
+    # A plated barrel must also clear copper it is not connected to (layers where the via has no pad).
+    barrel_min: dict[str, Any] | None = None
+    barrel_violations: list[dict[str, Any]] = []
+    barrel_reach = max(min_clearance_mm, 0.5)
+    for d, touched in zip(pth_drills, hit_nodes):
+        hgeom = d.geometry()
+        own = {dsu.find(n) for n in touched}
+        for ln in copper_layers:
+            tree = trees.get(ln)
+            if tree is None:
+                continue
+            for idx in tree.query(hgeom, predicate="dwithin", distance=barrel_reach).tolist():
+                if group_of[node_id[(ln, idx)]] in own:
+                    continue
+                dist = float(hgeom.distance(copper_islands[ln][idx]))
+                rec = {"layer": ln, "x_mm": round(d.x, 4), "y_mm": round(d.y, 4), "drill_mm": round(d.diameter_mm, 4), "clearance_mm": round(dist, 4)}
+                if barrel_min is None or dist < barrel_min["clearance_mm"]:
+                    barrel_min = rec
+                if _below(dist, min_clearance_mm):
+                    barrel_violations.append(rec)
+
+    # Minimum copper-to-copper clearance between different connected copper groups, per layer.
     layer_clearances: dict[str, dict[str, Any]] = {}
     all_violations: list[dict[str, Any]] = []
     hotspots: list[dict[str, Any]] = []
-    global_min_inter_net_mm: float | None = None
+    global_min_inter_group_mm: float | None = None
     global_min_any_mm: float | None = None
-
     search_rad = max(min_clearance_mm * 3.0, 0.5)
 
     for ln in copper_layers:
@@ -1141,29 +567,26 @@ def check_gerbers(
         if n_isl < 2:
             layer_clearances[ln] = {
                 "island_count": n_isl,
-                "min_inter_net_mm": None,
-                "min_inter_net_mil": None,
+                "min_inter_group_mm": None,
+                "min_inter_group_mil": None,
                 "min_any_island_mm": None,
                 "min_any_island_mil": None,
                 "tightest_point_mm": None,
+                "violation_count": 0,
                 "violations": [],
             }
             continue
 
         tree = trees[ln]
-        best_inter_net: tuple[float, int, int] | None = None
+        best_inter: tuple[float, int, int] | None = None
         best_any: tuple[float, int, int] | None = None
         violations: list[dict[str, Any]] = []
 
-        # Fast spatial candidate pairs within search_rad
         pair_indices = tree.query(islands, predicate="dwithin", distance=search_rad)
         seen_pairs: set[tuple[int, int]] = set()
         for a, b in zip(pair_indices[0].tolist(), pair_indices[1].tolist()):
-            if a >= b:
-                continue
-            seen_pairs.add((a, b))
-
-        # If sparse board has no close pairs within search_rad, query exact nearest neighbors
+            if a < b:
+                seen_pairs.add((a, b))
         if not seen_pairs:
             nn_idx, _ = tree.query_nearest(islands, exclusive=True, return_distance=True)
             for a, b in zip(nn_idx[0].tolist(), nn_idx[1].tolist()):
@@ -1171,171 +594,161 @@ def check_gerbers(
                 if lo != hi:
                     seen_pairs.add((lo, hi))
 
-        for a, b in seen_pairs:
+        for a, b in sorted(seen_pairs):
             dist = float(islands[a].distance(islands[b]))
-            same_net = dsu.find(node_id[(ln, a)]) == dsu.find(node_id[(ln, b)])
+            same_group = group_of[node_id[(ln, a)]] == group_of[node_id[(ln, b)]]
             if best_any is None or dist < best_any[0]:
                 best_any = (dist, a, b)
-            if not same_net and (best_inter_net is None or dist < best_inter_net[0]):
-                best_inter_net = (dist, a, b)
-            if dist < min_clearance_mm - 1e-6:
+            if not same_group and (best_inter is None or dist < best_inter[0]):
+                best_inter = (dist, a, b)
+            if _below(dist, min_clearance_mm):
                 p1, p2 = nearest_points(islands[a], islands[b])
-                mx, my = 0.5 * (p1.x + p2.x), 0.5 * (p1.y + p2.y)
                 vrec = {
                     "layer": ln,
                     "clearance_mm": round(dist, 4),
                     "clearance_mil": round(dist * MIL_PER_MM, 2),
-                    "same_net": same_net,
-                    "x_mm": round(mx, 4),
-                    "y_mm": round(my, 4),
+                    "same_group": same_group,
+                    "x_mm": round(0.5 * (p1.x + p2.x), 4),
+                    "y_mm": round(0.5 * (p1.y + p2.y), 4),
                     "p1_mm": [round(p1.x, 4), round(p1.y, 4)],
                     "p2_mm": [round(p2.x, 4), round(p2.y, 4)],
                 }
                 violations.append(vrec)
-                if not same_net:
+                if not same_group:
                     all_violations.append(vrec)
 
-        # Fallback if all close pairs were same-net on this layer: find nearest inter-net pair
-        if best_inter_net is None and connected_net_count >= 2:
-            # Group by net on this layer
-            by_net: dict[int, list[Polygon]] = {}
+        best_inter_mm: float | None = None
+        tight_pt: dict[str, Any] | None = None
+        pair_geoms: tuple[BaseGeometry, BaseGeometry] | None = None
+        if best_inter is not None:
+            best_inter_mm = best_inter[0]
+            pair_geoms = (islands[best_inter[1]], islands[best_inter[2]])
+        else:
+            # Every close pair shared a group: fall back to the nearest pair of different groups on this layer.
+            by_group: dict[int, list[Polygon]] = {}
             for idx, isl in enumerate(islands):
-                by_net.setdefault(dsu.find(node_id[(ln, idx)]), []).append(isl)
-            if len(by_net) >= 2:
-                net_keys = list(by_net.keys())
-                net_geoms = [unary_union(by_net[k]) for k in net_keys]
-                ntree = STRtree(net_geoms)
-                nn_idx, nn_d = ntree.query_nearest(net_geoms, exclusive=True, return_distance=True)
+                by_group.setdefault(group_of[node_id[(ln, idx)]], []).append(isl)
+            if len(by_group) >= 2:
+                group_geoms = [unary_union(v) for v in by_group.values()]
+                gtree = STRtree(group_geoms)
+                nn_idx, nn_d = gtree.query_nearest(group_geoms, exclusive=True, return_distance=True)
                 if len(nn_d) > 0:
                     kmin = int(min(range(len(nn_d)), key=lambda i: nn_d[i]))
-                    ia, ib = int(nn_idx[0][kmin]), int(nn_idx[1][kmin])
-                    ga, gb = net_geoms[ia], net_geoms[ib]
-                    dist = float(ga.distance(gb))
-                    p1, p2 = nearest_points(ga, gb)
-                    mx, my = 0.5 * (p1.x + p2.x), 0.5 * (p1.y + p2.y)
-                    tight_pt = {
-                        "x_mm": round(mx, 4),
-                        "y_mm": round(my, 4),
-                        "p1_mm": [round(p1.x, 4), round(p1.y, 4)],
-                        "p2_mm": [round(p2.x, 4), round(p2.y, 4)],
-                    }
-                    best_inter_net_mm = dist
-                    if dist < min_clearance_mm - 1e-6:
-                        vrec = {
-                            "layer": ln,
-                            "clearance_mm": round(dist, 4),
-                            "clearance_mil": round(dist * MIL_PER_MM, 2),
-                            "same_net": False,
-                            **tight_pt,
-                        }
-                        violations.append(vrec)
-                        all_violations.append(vrec)
-                else:
-                    best_inter_net_mm = None
-                    tight_pt = None
-            else:
-                best_inter_net_mm = None
-                tight_pt = None
-        elif best_inter_net is not None:
-            dist, a, b = best_inter_net
-            best_inter_net_mm = dist
-            p1, p2 = nearest_points(islands[a], islands[b])
-            mx, my = 0.5 * (p1.x + p2.x), 0.5 * (p1.y + p2.y)
+                    pair_geoms = (group_geoms[int(nn_idx[0][kmin])], group_geoms[int(nn_idx[1][kmin])])
+                    best_inter_mm = float(pair_geoms[0].distance(pair_geoms[1]))
+        if pair_geoms is not None and best_inter_mm is not None:
+            p1, p2 = nearest_points(*pair_geoms)
             tight_pt = {
-                "x_mm": round(mx, 4),
-                "y_mm": round(my, 4),
+                "x_mm": round(0.5 * (p1.x + p2.x), 4),
+                "y_mm": round(0.5 * (p1.y + p2.y), 4),
                 "p1_mm": [round(p1.x, 4), round(p1.y, 4)],
                 "p2_mm": [round(p2.x, 4), round(p2.y, 4)],
             }
-        else:
-            best_inter_net_mm = None
-            tight_pt = None
+            failing = _below(best_inter_mm, min_clearance_mm)
+            if failing and not any(not v["same_group"] for v in violations):
+                vrec = {"layer": ln, "clearance_mm": round(best_inter_mm, 4), "clearance_mil": round(best_inter_mm * MIL_PER_MM, 2), "same_group": False, **tight_pt}
+                violations.append(vrec)
+                all_violations.append(vrec)
+            if global_min_inter_group_mm is None or best_inter_mm < global_min_inter_group_mm:
+                global_min_inter_group_mm = best_inter_mm
+            hotspots.append(
+                {
+                    "x_mm": tight_pt["x_mm"],
+                    "y_mm": tight_pt["y_mm"],
+                    "fail": failing,
+                    "label": f"{ln}: {best_inter_mm:.3f}mm ({best_inter_mm * MIL_PER_MM:.1f}mil)",
+                }
+            )
 
-        best_any_mm = best_any[0] if best_any is not None else best_inter_net_mm
-        if best_inter_net_mm is not None:
-            if global_min_inter_net_mm is None or best_inter_net_mm < global_min_inter_net_mm:
-                global_min_inter_net_mm = best_inter_net_mm
-            if tight_pt is not None:
-                hotspots.append(
-                    {
-                        "x_mm": tight_pt["x_mm"],
-                        "y_mm": tight_pt["y_mm"],
-                        "fail": best_inter_net_mm < min_clearance_mm - 1e-6,
-                        "label": f"{ln}: {best_inter_net_mm:.3f}mm ({best_inter_net_mm * MIL_PER_MM:.1f}mil)",
-                    }
-                )
+        best_any_mm = best_any[0] if best_any is not None else best_inter_mm
         if best_any_mm is not None and (global_min_any_mm is None or best_any_mm < global_min_any_mm):
             global_min_any_mm = best_any_mm
-
         violations.sort(key=lambda v: v["clearance_mm"])
         layer_clearances[ln] = {
             "island_count": n_isl,
-            "min_inter_net_mm": round(best_inter_net_mm, 4) if best_inter_net_mm is not None else None,
-            "min_inter_net_mil": round(best_inter_net_mm * MIL_PER_MM, 2) if best_inter_net_mm is not None else None,
+            "min_inter_group_mm": round(best_inter_mm, 4) if best_inter_mm is not None else None,
+            "min_inter_group_mil": round(best_inter_mm * MIL_PER_MM, 2) if best_inter_mm is not None else None,
             "min_any_island_mm": round(best_any_mm, 4) if best_any_mm is not None else None,
             "min_any_island_mil": round(best_any_mm * MIL_PER_MM, 2) if best_any_mm is not None else None,
             "tightest_point_mm": tight_pt,
-            "violation_count": len([v for v in violations if not v["same_net"]]),
-            "violations": violations[:10],
+            "violation_count": len([v for v in violations if not v["same_group"]]),
+            "violations": violations[:MAX_LISTED],
         }
 
-    # NPTH-to-copper clearance
-    min_npth_cu_mm: float | None = None
+    # NPTH holes must stay clear of all copper.
+    npth_min: dict[str, Any] | None = None
     npth_violations: list[dict[str, Any]] = []
     for d in npth_drills:
         hgeom = d.geometry()
         for ln in copper_layers:
-            if ln not in trees:
+            tree = trees.get(ln)
+            if tree is None:
                 continue
-            cands = trees[ln].query(hgeom, predicate="dwithin", distance=max(min_npth_clearance_mm * 2.0, 1.0))
-            if len(cands) == 0:
-                nn = trees[ln].nearest(hgeom)
-                cands = [int(nn)] if nn is not None else []
+            cands = tree.query(hgeom, predicate="dwithin", distance=max(min_npth_clearance_mm * 2.0, 1.0)).tolist()
+            if not cands:
+                cands = [int(tree.nearest(hgeom))]
             for idx in cands:
-                dist = float(hgeom.distance(copper_islands[ln][int(idx)]))
-                if min_npth_cu_mm is None or dist < min_npth_cu_mm:
-                    min_npth_cu_mm = dist
-                if dist < min_npth_clearance_mm - 1e-6:
-                    npth_violations.append(
-                        {
-                            "layer": ln,
-                            "x_mm": round(d.x, 4),
-                            "y_mm": round(d.y, 4),
-                            "drill_mm": round(d.diameter_mm, 4),
-                            "clearance_mm": round(dist, 4),
-                        }
-                    )
+                isl = copper_islands[ln][idx]
+                dist = float(hgeom.distance(isl))
+                _, cu_pt = nearest_points(hgeom, isl)
+                rec = {
+                    "layer": ln,
+                    "x_mm": round(d.x, 4),
+                    "y_mm": round(d.y, 4),
+                    "drill_mm": round(d.diameter_mm, 4),
+                    "clearance_mm": round(dist, 4),
+                    "copper_point_mm": [round(cu_pt.x, 4), round(cu_pt.y, 4)],
+                }
+                if npth_min is None or dist < npth_min["clearance_mm"]:
+                    npth_min = rec
+                if _below(dist, min_npth_clearance_mm):
+                    npth_violations.append(rec)
+    npth_violations.sort(key=lambda v: v["clearance_mm"])
 
-    # Board outline dimensions & edge-to-copper / drill-to-edge clearance
-    board_info: dict[str, Any] = {"detected": outline_poly is not None}
-    min_edge_cu_mm: float | None = None
-    min_edge_cu_loc: dict[str, Any] | None = None
+    # Board outline: size, copper and drills inside it, pull-back from the edge.
+    board_info: dict[str, Any] = {"detected": outline_geom is not None}
+    edge_min: dict[str, Any] | None = None
+    edge_violations: list[dict[str, Any]] = []
+    copper_outside: list[dict[str, Any]] = []
+    drills_outside: list[dict[str, Any]] = []
     min_edge_drill_mm: float | None = None
-
-    if outline_poly is not None:
-        minx, miny, maxx, maxy = outline_poly.bounds
+    if outline_geom is not None:
+        minx, miny, maxx, maxy = outline_geom.bounds
         board_info.update(
             {
                 "width_mm": round(maxx - minx, 3),
                 "height_mm": round(maxy - miny, 3),
-                "area_mm2": round(outline_poly.area, 2),
+                "area_mm2": round(outline_geom.area, 2),
                 "bounds_mm": [round(minx, 3), round(miny, 3), round(maxx, 3), round(maxy, 3)],
+                "cutouts": sum(len(p.interiors) for p in _polygons(outline_geom)),
             }
         )
-        edge_bnd = outline_poly.boundary
+        edge_bnd = outline_geom.boundary
+        inside = outline_geom.buffer(COMPARE_TOL_MM)
         for ln in copper_layers:
             for isl in copper_islands[ln]:
                 d_edge = float(isl.distance(edge_bnd))
-                if min_edge_cu_mm is None or d_edge < min_edge_cu_mm:
+                if not inside.covers(isl):
+                    stray = isl.difference(outline_geom)
+                    if stray.area > 1e-6:
+                        pt = stray.representative_point()
+                        copper_outside.append({"layer": ln, "x_mm": round(pt.x, 4), "y_mm": round(pt.y, 4), "area_outside_mm2": round(stray.area, 4)})
+                if edge_min is None or d_edge < edge_min["clearance_mm"] or _below(d_edge, min_edge_clearance_mm):
                     p1, _ = nearest_points(isl, edge_bnd)
-                    min_edge_cu_mm = d_edge
-                    min_edge_cu_loc = {"layer": ln, "x_mm": round(p1.x, 4), "y_mm": round(p1.y, 4), "clearance_mm": round(d_edge, 4)}
+                    rec = {"layer": ln, "x_mm": round(p1.x, 4), "y_mm": round(p1.y, 4), "clearance_mm": round(d_edge, 4)}
+                    if edge_min is None or d_edge < edge_min["clearance_mm"]:
+                        edge_min = rec
+                    if _below(d_edge, min_edge_clearance_mm):
+                        edge_violations.append(rec)
         for d in drills:
+            if not outline_geom.covers(Point(d.x, d.y)):
+                drills_outside.append({"x_mm": round(d.x, 4), "y_mm": round(d.y, 4), "drill_mm": round(d.diameter_mm, 4), "plated": d.plated, "file": d.source_file})
             d_edge = float(d.geometry().distance(edge_bnd))
             if min_edge_drill_mm is None or d_edge < min_edge_drill_mm:
                 min_edge_drill_mm = d_edge
+        edge_violations.sort(key=lambda v: v["clearance_mm"])
 
-    # Paste-to-pad sanity (F_Paste vs F_Cu, B_Paste vs B_Cu)
+    # Paste must sit on copper.
     paste_report: dict[str, Any] = {}
     paste_outside_total = 0
     for paste_name, cu_name in (("F_Paste", "F_Cu"), ("B_Paste", "B_Cu")):
@@ -1345,189 +758,395 @@ def check_gerbers(
         cu_tree = trees.get(cu_name)
         outside: list[dict[str, Any]] = []
         for pp in p_polys:
-            if cu_tree is None:
-                ov = 0.0
-            else:
-                hits_idx = cu_tree.query(pp, predicate="intersects")
-                ov_area = sum(pp.intersection(copper_islands[cu_name][int(i)]).area for i in hits_idx)
-                ov = ov_area / max(1e-9, pp.area)
+            ov = 0.0
+            if cu_tree is not None:
+                hits_idx = cu_tree.query(pp, predicate="intersects").tolist()
+                ov = sum(pp.intersection(copper_islands[cu_name][i]).area for i in hits_idx) / max(1e-9, pp.area)
             if ov < 0.85:
                 c = pp.centroid
-                outside.append({"x_mm": round(c.x, 4), "y_mm": round(c.y, 4), "copper_overlap_pct": round(ov * 100.0, 1)})
+                outside.append({"layer": paste_name, "x_mm": round(c.x, 4), "y_mm": round(c.y, 4), "copper_overlap_pct": round(ov * 100.0, 1)})
         paste_outside_total += len(outside)
-        paste_report[paste_name] = {
-            "aperture_count": len(p_polys),
-            "outside_copper_count": len(outside),
-            "outside_samples": outside[:10],
-        }
+        paste_report[paste_name] = {"aperture_count": len(p_polys), "outside_copper_count": len(outside), "outside_samples": outside[:MAX_LISTED]}
 
-    # Assemble structured PASS / WARN / FAIL gates
+    # Netlist comparison (shorts, opens, pads without copper or paste).
+    netlist_report: dict[str, Any] | None = None
+    netlist_error: str | None = None
+    if netlist_path:
+        try:
+            netlist = load_netlist(netlist_path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            netlist_error = f"{type(exc).__name__}: {exc}"
+        else:
+            group_summary: dict[int, dict[str, Any]] = {}
+            for nid, (ln, idx) in enumerate(node_at):
+                isl = copper_islands[ln][idx]
+                entry = group_summary.setdefault(group_of[nid], {"area_mm2": 0.0, "islands": 0})
+                entry["area_mm2"] += isl.area
+                entry["islands"] += 1
+                if "layer" not in entry:
+                    pt = isl.representative_point()
+                    entry.update({"layer": ln, "x_mm": round(pt.x, 4), "y_mm": round(pt.y, 4)})
+            for entry in group_summary.values():
+                entry["area_mm2"] = round(entry["area_mm2"], 4)
+
+            def _groups_at(layer: str, geom: BaseGeometry) -> set[int]:
+                tree = trees.get(layer)
+                if tree is None:
+                    return set()
+                return {group_of[node_id[(layer, i)]] for i in tree.query(geom, predicate="intersects").tolist()}
+
+            netlist_report = compare_netlist(
+                netlist,
+                copper_layers=copper_layers,
+                groups_at=_groups_at,
+                group_summary=group_summary,
+                paste_geoms=paste_geoms,
+                check_paste=check_paste_coverage,
+            )
+
+    # Gates. Anything unread, unplaced, or unmeasured is a FAIL; WARN is reserved for checks that were not run.
     gates: dict[str, dict[str, Any]] = {}
 
-    if global_min_inter_net_mm is None:
-        gates["copper_clearance"] = {
-            "status": "WARN",
-            "value_mm": None,
-            "threshold_mm": min_clearance_mm,
-            "detail": "Fewer than 2 distinct electrical nets found",
-        }
+    def gate(name: str, status: str, detail: str, items: list[str] | None = None, **extra: Any) -> None:
+        gates[name] = {"status": status, "detail": detail, **extra}
+        if items:
+            gates[name]["items"] = items[:MAX_LISTED]
+
+    file_items = (
+        [f"{u['file']}: {u['reason']}" for u in unclassified]
+        + [f"{d['files'][1]}: second file for layer {d['layer']} (first was {d['files'][0]})" for d in duplicates]
+        + [f"{p['file']}: {p['reason']}" for p in file_problems]
+    )
+    gate(
+        "files",
+        "FAIL" if file_items else "PASS",
+        f"{len(unclassified)} unplaced, {len(duplicates)} duplicate-layer, {len(file_problems)} self-contradicting file(s)"
+        if file_items
+        else f"{sum(len(v) for k, v in inventory.items() if k != 'ignored')} layer file(s) placed, {len(inventory['ignored'])} non-fab file(s) ignored",
+        file_items,
+    )
+    gate(
+        "parse",
+        "FAIL" if unsupported_total else "PASS",
+        f"{unsupported_total} construct(s) not understood" if unsupported_total else "every command in the parsed layers was understood",
+        [f"{u['file']}:{u['line']}: {u['command']} — {u['reason']}" for u in unsupported],
+    )
+    gate(
+        "copper_layers",
+        "PASS" if copper_layers else "FAIL",
+        ", ".join(copper_layers) if copper_layers else "no copper layer was recognised",
+    )
+    if outline_geom is None:
+        gate("outline", "FAIL", outline_problem or "no board outline file was recognised")
     else:
-        ok_clr = global_min_inter_net_mm >= min_clearance_mm - 1e-6
-        gates["copper_clearance"] = {
-            "status": "PASS" if ok_clr else "FAIL",
-            "value_mm": round(global_min_inter_net_mm, 4),
-            "value_mil": round(global_min_inter_net_mm * MIL_PER_MM, 2),
-            "threshold_mm": min_clearance_mm,
-            "detail": f"min inter-net {global_min_inter_net_mm:.4f} mm ({global_min_inter_net_mm * MIL_PER_MM:.2f} mil), {len(all_violations)} violation(s)",
-        }
+        size = f"{board_info['width_mm']:.2f} x {board_info['height_mm']:.2f} mm, {board_info['cutouts']} cut-out(s)"
+        gate("outline", "FAIL" if outline_problem else "PASS", f"{size}; {outline_problem}" if outline_problem else size)
 
-    min_d_mm = min((d.diameter_mm for d in drills), default=None)
-    if min_d_mm is not None:
-        gates["min_drill_diameter"] = {
-            "status": "PASS" if min_d_mm >= min_drill_mm - 1e-6 else "FAIL",
-            "value_mm": round(min_d_mm, 4),
-            "threshold_mm": min_drill_mm,
-            "detail": f"min drill {min_d_mm:.3f} mm across {len(drills)} hits ({len(pth_drills)} PTH, {len(npth_drills)} NPTH)",
-        }
+    if copper_layers:
+        if outline_geom is not None:
+            gate(
+                "copper_inside_outline",
+                "FAIL" if copper_outside else "PASS",
+                f"{len(copper_outside)} copper island(s) reach outside the board" if copper_outside else "all copper lies inside the board outline",
+                [f"{c['layer']} ({c['x_mm']}, {c['y_mm']}): {c['area_outside_mm2']} mm2 outside" for c in copper_outside],
+            )
+        if global_min_inter_group_mm is None:
+            gate("copper_clearance", "PASS", "one connected copper group per layer at most; no clearance to measure", threshold_mm=min_clearance_mm)
+        else:
+            gate(
+                "copper_clearance",
+                "FAIL" if all_violations else "PASS",
+                f"min {global_min_inter_group_mm:.4f} mm ({global_min_inter_group_mm * MIL_PER_MM:.2f} mil) between copper groups, {len(all_violations)} violation(s)",
+                [f"{v['layer']} ({v['x_mm']}, {v['y_mm']}): {v['clearance_mm']} mm" for v in sorted(all_violations, key=lambda v: v["clearance_mm"])],
+                value_mm=round(global_min_inter_group_mm, 4),
+                threshold_mm=min_clearance_mm,
+            )
 
-    if min_annular_mm is not None:
-        tol = 1e-3  # 1 micron polygon chord tolerance
-        ar_status = "FAIL" if (annular_breakouts or min_annular_mm + tol < min_annular_ring_mm * 0.75) else (
-            "WARN" if min_annular_mm + tol < min_annular_ring_mm else "PASS"
+    if len(copper_layers) >= 2:
+        gate(
+            "plated_drills",
+            "PASS" if pth_drills else "FAIL",
+            f"{len(pth_drills)} plated hit(s) across {len(inventory['drill'])} drill file(s)"
+            if pth_drills
+            else f"{len(copper_layers)} copper layers but no plated drill hit: nothing connects them (drill file missing or unread?)",
         )
-        gates["annular_ring"] = {
-            "status": ar_status,
-            "value_mm": round(min_annular_mm, 4),
-            "threshold_mm": min_annular_ring_mm,
-            "detail": f"min annular ring {min_annular_mm:.4f} mm, {len(annular_breakouts)} breakout(s)",
-        }
-
-    if npth_drills:
-        npth_fail = any(v["clearance_mm"] <= 1e-5 for v in npth_violations)
-        npth_status = "FAIL" if npth_fail else ("WARN" if npth_violations else "PASS")
-        gates["npth_clearance"] = {
-            "status": npth_status,
-            "value_mm": round(min_npth_cu_mm, 4) if min_npth_cu_mm is not None else None,
-            "threshold_mm": min_npth_clearance_mm,
-            "detail": f"min NPTH-to-copper {min_npth_cu_mm:.4f} mm" if min_npth_cu_mm is not None else "no copper",
-        }
-
-    if min_edge_cu_mm is not None:
-        edge_status = "FAIL" if min_edge_cu_mm <= 1e-5 else ("WARN" if min_edge_cu_mm < min_edge_clearance_mm else "PASS")
-        gates["edge_clearance"] = {
-            "status": edge_status,
-            "value_mm": round(min_edge_cu_mm, 4),
-            "threshold_mm": min_edge_clearance_mm,
-            "detail": f"min edge-to-copper {min_edge_cu_mm:.4f} mm at {min_edge_cu_loc['layer']} ({min_edge_cu_loc['x_mm']}, {min_edge_cu_loc['y_mm']})",
-        }
-
+    min_d_mm = min((d.diameter_mm for d in drills), default=None)
+    if drills:
+        gate(
+            "min_drill_diameter",
+            "FAIL" if _below(min_d_mm, min_drill_mm) else "PASS",
+            f"min drill {min_d_mm:.3f} mm across {len(drills)} hit(s) ({len(pth_drills)} PTH, {len(npth_drills)} NPTH)",
+            value_mm=round(min_d_mm, 4),
+            threshold_mm=min_drill_mm,
+        )
+        if outline_geom is not None:
+            gate(
+                "drills_inside_outline",
+                "FAIL" if drills_outside else "PASS",
+                f"{len(drills_outside)} drill hit(s) centred off the board" if drills_outside else "every drill hit is on the board",
+                [f"({d['x_mm']}, {d['y_mm']}) {d['drill_mm']} mm in {d['file']}" for d in drills_outside],
+            )
+    if pth_drills:
+        gate(
+            "unpadded_pth",
+            "FAIL" if unpadded else "PASS",
+            f"{len(unpadded)} plated hit(s) touch no copper on any layer" if unpadded else "every plated hit lands on copper",
+            [f"({u['x_mm']}, {u['y_mm']}) {u['drill_mm']} mm in {u['file']}" for u in unpadded],
+        )
+        gate(
+            "drill_breakout",
+            "FAIL" if breakouts else "PASS",
+            f"{len(breakouts)} plated hit(s) cut through the edge of copper" if breakouts else "no plated hit breaks out of its copper",
+            [f"{b['layer']} ({b['x_mm']}, {b['y_mm']}) {b['drill_mm']} mm drill, {b['copper_overlap_pct']}% on copper" for b in breakouts],
+        )
+        for key, name, threshold, label in (
+            ("via", "via_annular_ring", min_via_annular_mm, f"vias (plated, <= {via_max_drill_mm:g} mm drill or tagged ViaDrill)"),
+            ("pth", "pth_annular_ring", min_pth_annular_mm, "component holes and slots"),
+        ):
+            worst = ring_min[key]
+            if worst is None:
+                continue
+            gate(
+                name,
+                "FAIL" if _below(worst["annular_mm"], threshold) else "PASS",
+                f"min ring {worst['annular_mm']:.4f} mm on {label}, at {worst['layer']} ({worst['x_mm']}, {worst['y_mm']})",
+                value_mm=worst["annular_mm"],
+                threshold_mm=threshold,
+            )
+        if copper_layers:
+            gate(
+                "pth_barrel_clearance",
+                "FAIL" if barrel_violations else "PASS",
+                (
+                    f"min {barrel_min['clearance_mm']:.4f} mm from a plated barrel to unconnected copper, at {barrel_min['layer']} ({barrel_min['x_mm']}, {barrel_min['y_mm']})"
+                    if barrel_min
+                    else f"no unconnected copper within {barrel_reach:g} mm of any plated barrel"
+                ),
+                [f"{v['layer']} ({v['x_mm']}, {v['y_mm']}): {v['clearance_mm']} mm" for v in sorted(barrel_violations, key=lambda v: v["clearance_mm"])],
+                value_mm=barrel_min["clearance_mm"] if barrel_min else None,
+                threshold_mm=min_clearance_mm,
+            )
+    if npth_drills and npth_min is not None:
+        gate(
+            "npth_clearance",
+            "FAIL" if npth_violations else "PASS",
+            f"min NPTH-to-copper {npth_min['clearance_mm']:.4f} mm, hole ({npth_min['x_mm']}, {npth_min['y_mm']}) on {npth_min['layer']}; {len(npth_violations)} hole/layer pair(s) below threshold",
+            [f"{v['layer']} hole ({v['x_mm']}, {v['y_mm']}) {v['drill_mm']} mm: {v['clearance_mm']} mm to copper at ({v['copper_point_mm'][0]}, {v['copper_point_mm'][1]})" for v in npth_violations],
+            value_mm=npth_min["clearance_mm"],
+            threshold_mm=min_npth_clearance_mm,
+        )
+    if edge_min is not None:
+        gate(
+            "edge_clearance",
+            "FAIL" if edge_violations else "PASS",
+            f"min edge-to-copper {edge_min['clearance_mm']:.4f} mm at {edge_min['layer']} ({edge_min['x_mm']}, {edge_min['y_mm']}); {len(edge_violations)} island(s) below threshold",
+            [f"{v['layer']} ({v['x_mm']}, {v['y_mm']}): {v['clearance_mm']} mm" for v in edge_violations],
+            value_mm=edge_min["clearance_mm"],
+            threshold_mm=min_edge_clearance_mm,
+        )
     if paste_report:
-        gates["paste_to_pad"] = {
-            "status": "PASS" if paste_outside_total == 0 else "WARN",
-            "value": paste_outside_total,
-            "threshold": "0 paste apertures outside copper",
-            "detail": "all paste apertures land on copper pads" if paste_outside_total == 0 else f"{paste_outside_total} paste polygon(s) outside copper",
-        }
+        samples = [s for rep in paste_report.values() for s in rep["outside_samples"]]
+        gate(
+            "paste_to_pad",
+            "FAIL" if paste_outside_total else "PASS",
+            f"{paste_outside_total} paste aperture(s) less than 85% on copper" if paste_outside_total else "every paste aperture lands on copper",
+            [f"{s['layer']} ({s['x_mm']}, {s['y_mm']}): {s['copper_overlap_pct']}% on copper" for s in samples],
+        )
+
+    if netlist_error is not None:
+        gate("netlist", "FAIL", f"netlist could not be read: {netlist_error}")
+    elif netlist_report is None:
+        gate("netlist", "WARN", "shorts, opens, and pads without paste were NOT CHECKED — pass --netlist <board>.circuit.json")
+    else:
+        nr = netlist_report
+        bad = len(nr["shorts"]) + len(nr["opens"]) + len(nr["pads_without_copper"]) + len(nr["pads_on_unknown_layer"]) + len(nr["pads_straddling_groups"])
+        items: list[str] = []
+        for s in nr["shorts"]:
+            sides = " <-> ".join(f"{n['net']} ({n['pads'][0]['pad']} at {n['pads'][0]['x_mm']}, {n['pads'][0]['y_mm']})" for n in s["nets"])
+            items.append(f"SHORT {sides}")
+        for o in nr["opens"]:
+            sides = " | ".join(f"{p['pads'][0]['pad']} at ({p['pads'][0]['x_mm']}, {p['pads'][0]['y_mm']}) +{p['pad_count'] - 1}" for p in o["pieces"])
+            items.append(f"OPEN {o['net']}: {len(o['pieces'])} separate copper pieces: {sides}")
+        items += [f"NO COPPER under {p['pad']} at ({p['x_mm']}, {p['y_mm']})" for p in nr["pads_without_copper"]]
+        items += [f"UNKNOWN LAYER {p.get('layer')} for {p['pad']}" for p in nr["pads_on_unknown_layer"]]
+        items += [f"PAD SPANS {p['copper_groups']} copper groups: {p['pad']} at ({p['x_mm']}, {p['y_mm']})" for p in nr["pads_straddling_groups"]]
+        extra = ""
+        if nr["joined_only_inside_component"]:
+            extra += f"; {sum(j['pad_count'] for j in nr['joined_only_inside_component'])} pad(s) joined to their net only inside a component"
+        if nr["floating_copper_groups"]:
+            extra += f"; {nr['floating_copper_groups']} copper group(s) with no pad"
+        gate(
+            "netlist",
+            "FAIL" if bad else "PASS",
+            f"{nr['pads']} pads on {nr['nets']} nets (+{nr['single_pad_nets']} single-pad, {nr['unported_pads']} unported): "
+            f"{len(nr['shorts'])} short(s), {len(nr['opens'])} open(s), {len(nr['pads_without_copper'])} pad(s) without copper{extra}",
+            items,
+        )
+        if not check_paste_coverage:
+            gate("paste_coverage", "WARN", "SMD pads without paste were NOT CHECKED (--skip-paste-coverage)")
+        else:
+            gate(
+                "paste_coverage",
+                "FAIL" if nr["paste_missing"] else "PASS",
+                f"{len(nr['paste_missing'])} of {nr['paste_checked_pads']} SMD component pad(s) have no paste" if nr["paste_missing"] else f"all {nr['paste_checked_pads']} SMD component pads carry paste",
+                [f"{p['pad']} at ({p['x_mm']}, {p['y_mm']}) on {p.get('layer')}: {p['paste_cover_pct']}% covered" for p in nr["paste_missing"]],
+            )
 
     statuses = {g["status"] for g in gates.values()}
     overall = "FAIL" if "FAIL" in statuses else ("WARN" if "WARN" in statuses else "PASS")
 
     if render_path:
-        _render_overview(render_path, outline_poly, copper_islands, drills, hotspots)
+        marks = list(hotspots)
+        marks += [{"x_mm": v["x_mm"], "y_mm": v["y_mm"], "fail": True, "label": f"NPTH {v['clearance_mm']}mm"} for v in npth_violations[:MAX_LISTED]]
+        marks += [{"x_mm": v["x_mm"], "y_mm": v["y_mm"], "fail": True, "label": f"edge {v['clearance_mm']}mm"} for v in edge_violations[:MAX_LISTED]]
+        _render_overview(render_path, outline_geom, copper_islands, drills, marks)
 
     return {
         "input": os.path.abspath(path),
         "overall_status": overall,
+        "shorts_opens_checked": netlist_report is not None,
         "board": board_info,
         "layers": inventory,
+        "unclassified_files": unclassified,
+        "duplicate_layers": duplicates,
+        "file_problems": file_problems,
+        "unsupported": unsupported,
+        "unsupported_total": unsupported_total,
         "copper_layers": copper_layers,
-        "connected_nets": connected_net_count,
+        "connected_copper_groups": connected_group_count,
         "total_copper_islands": total_nodes,
         "drills": {
             "total": len(drills),
             "pth": len(pth_drills),
             "npth": len(npth_drills),
+            "vias": sum(1 for v in is_via if v),
+            "component_holes": sum(1 for v in is_via if not v),
             "slots": sum(1 for d in drills if d.is_slot),
-            "unpadded_pth": unpadded_pth_count,
             "min_diameter_mm": round(min_d_mm, 4) if min_d_mm is not None else None,
-            "min_annular_ring_mm": round(min_annular_mm, 4) if min_annular_mm is not None else None,
-            "min_annular_location": min_annular_loc,
-            "annular_breakouts": annular_breakouts[:10],
-            "min_npth_copper_clearance_mm": round(min_npth_cu_mm, 4) if min_npth_cu_mm is not None else None,
+            "unpadded_pth": unpadded[:MAX_LISTED],
+            "unpadded_pth_count": len(unpadded),
+            "breakouts": breakouts[:MAX_LISTED],
+            "breakout_count": len(breakouts),
+            "min_via_annular": ring_min["via"],
+            "min_pth_annular": ring_min["pth"],
+            "min_pth_barrel_clearance": barrel_min,
+            "pth_barrel_violations": barrel_violations[:MAX_LISTED],
+            "min_npth_copper_clearance": npth_min,
+            "npth_violations": npth_violations[:MAX_LISTED],
+            "outside_outline": drills_outside[:MAX_LISTED],
             "min_drill_edge_clearance_mm": round(min_edge_drill_mm, 4) if min_edge_drill_mm is not None else None,
         },
         "clearances": {
-            "min_inter_net_mm": round(global_min_inter_net_mm, 4) if global_min_inter_net_mm is not None else None,
-            "min_inter_net_mil": round(global_min_inter_net_mm * MIL_PER_MM, 2) if global_min_inter_net_mm is not None else None,
+            "min_inter_group_mm": round(global_min_inter_group_mm, 4) if global_min_inter_group_mm is not None else None,
+            "min_inter_group_mil": round(global_min_inter_group_mm * MIL_PER_MM, 2) if global_min_inter_group_mm is not None else None,
             "min_any_island_mm": round(global_min_any_mm, 4) if global_min_any_mm is not None else None,
-            "min_edge_copper_mm": round(min_edge_cu_mm, 4) if min_edge_cu_mm is not None else None,
-            "min_edge_copper_location": min_edge_cu_loc,
+            "min_edge_copper": edge_min,
+            "edge_violations": edge_violations[:MAX_LISTED],
+            "copper_outside_outline": copper_outside[:MAX_LISTED],
             "per_layer": layer_clearances,
         },
         "paste": paste_report,
+        "netlist": netlist_report,
         "gates": gates,
+        "not_checked": NOT_CHECKED + ([] if netlist_report is not None else ["shorts and opens (no --netlist)", "SMD pads without paste (no --netlist)"]),
+        "thresholds_mm": {
+            "min_clearance": min_clearance_mm,
+            "min_edge_clearance": min_edge_clearance_mm,
+            "min_via_annular": min_via_annular_mm,
+            "min_pth_annular": min_pth_annular_mm,
+            "via_max_drill": via_max_drill_mm,
+            "min_npth_clearance": min_npth_clearance_mm,
+            "min_drill": min_drill_mm,
+        },
+        "tolerances_mm": {"curve_chord": CHORD_TOL_MM, "threshold_compare": COMPARE_TOL_MM},
         "render_path": os.path.abspath(render_path) if render_path else None,
     }
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="gerber-check", description="Independent RS-274X + Excellon PCB Gerber verifier.")
-    ap.add_argument("input", help="Path to a .gerbers.zip archive or directory of Gerber/Excellon files.")
-    ap.add_argument("--min-clearance-mm", type=float, default=0.127, help="Minimum inter-net copper clearance in mm (default 0.127 = 5 mil).")
-    ap.add_argument("--min-edge-mm", type=float, default=0.25, help="Edge-to-copper warning clearance in mm (default 0.25).")
-    ap.add_argument("--min-annular-mm", type=float, default=0.10, help="Minimum PTH annular ring in mm (default 0.10).")
-    ap.add_argument("--min-npth-mm", type=float, default=0.20, help="Minimum NPTH-to-copper clearance in mm (default 0.20).")
-    ap.add_argument("--min-drill-mm", type=float, default=0.15, help="Minimum drill diameter in mm (default 0.15).")
-    ap.add_argument("--render", help="Optional overview image path (.png or .svg).")
-    ap.add_argument("--json", action="store_true", help="Emit full JSON report to stdout.")
-    ap.add_argument("--fail-on-warn", action="store_true", help="Exit 1 on WARN as well as FAIL.")
-    args = ap.parse_args(argv)
-
-    rep = check_gerbers(
-        args.input,
-        min_clearance_mm=args.min_clearance_mm,
-        min_edge_clearance_mm=args.min_edge_mm,
-        min_annular_ring_mm=args.min_annular_mm,
-        min_npth_clearance_mm=args.min_npth_mm,
-        min_drill_mm=args.min_drill_mm,
-        render_path=args.render,
-    )
-
-    if args.json:
-        print(json.dumps(rep, indent=2))
-    else:
-        b = rep["board"]
-        dim_str = f"{b['width_mm']:.2f} x {b['height_mm']:.2f} mm" if b.get("detected") else "outline not found"
-        print(f"=== PCB GERBER CHECK: {rep['overall_status']} ({os.path.basename(args.input)}) ===")
-        print(
-            f"  Board: {dim_str}  |  Copper layers: {', '.join(rep['copper_layers'])}  |  "
-            f"Connected nets: {rep['connected_nets']} ({rep['total_copper_islands']} islands)"
-        )
-        dr = rep["drills"]
-        print(
-            f"  Drills: {dr['total']} ({dr['pth']} PTH, {dr['npth']} NPTH, {dr['slots']} slots)  |  "
-            f"Min drill: {dr['min_diameter_mm']} mm  |  Min annular: {dr['min_annular_ring_mm']} mm"
-        )
-        print("  Per-layer inter-net clearance:")
-        for ln, lc in rep["clearances"]["per_layer"].items():
-            if lc["min_inter_net_mm"] is not None:
+def format_text(rep: dict[str, Any]) -> str:
+    b = rep["board"]
+    dim = f"{b['width_mm']:.2f} x {b['height_mm']:.2f} mm" if b.get("detected") else "outline not found"
+    dr = rep["drills"]
+    lines = [
+        f"=== PCB GERBER CHECK: {rep['overall_status']} ({os.path.basename(rep['input'])}) ===",
+        f"  Board: {dim}  |  Copper layers: {', '.join(rep['copper_layers']) or 'none'}  |  "
+        f"Connected copper groups: {rep['connected_copper_groups']} ({rep['total_copper_islands']} islands)",
+        f"  Drills: {dr['total']} ({dr['vias']} vias, {dr['component_holes']} component holes, {dr['npth']} NPTH, {dr['slots']} slots)  |  "
+        f"Min drill: {dr['min_diameter_mm']} mm",
+    ]
+    if rep["netlist"] is None and rep["gates"]["netlist"]["status"] == "WARN":
+        lines.append("  Shorts and opens: NOT CHECKED (copper groups are counted, not compared with a netlist)")
+    per_layer = rep["clearances"]["per_layer"]
+    if per_layer:
+        lines.append("  Per-layer clearance between copper groups:")
+        for ln, lc in per_layer.items():
+            if lc["min_inter_group_mm"] is not None:
                 tp = lc["tightest_point_mm"]
                 loc = f"@ ({tp['x_mm']:.2f}, {tp['y_mm']:.2f}) mm" if tp else ""
-                print(
-                    f"    {ln:8s} islands={lc['island_count']:4d}  min={lc['min_inter_net_mm']:.4f} mm ({lc['min_inter_net_mil']:.2f} mil) {loc}"
-                )
+                lines.append(f"    {ln:8s} islands={lc['island_count']:4d}  min={lc['min_inter_group_mm']:.4f} mm ({lc['min_inter_group_mil']:.2f} mil) {loc}")
             else:
-                print(f"    {ln:8s} islands={lc['island_count']:4d}  min=N/A")
-        print("  Gates:")
-        for gname, g in rep["gates"].items():
-            print(f"    [{g['status']:4s}] {gname:20s} {g['detail']}")
-        if rep["render_path"]:
-            print(f"  Overview render: {rep['render_path']}")
+                lines.append(f"    {ln:8s} islands={lc['island_count']:4d}  min=N/A")
+    lines.append("  Gates:")
+    for name, g in rep["gates"].items():
+        lines.append(f"    [{g['status']:4s}] {name:22s} {g['detail']}")
+        if g["status"] != "PASS":
+            for item in g.get("items", []):
+                lines.append(f"             - {item}")
+    lines.append(f"  Not checked: {'; '.join(rep['not_checked'])}")
+    if rep["render_path"]:
+        lines.append(f"  Overview render: {rep['render_path']}")
+    return "\n".join(lines)
 
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="gerber-check",
+        description="Independent RS-274X + Excellon PCB fab-bundle verifier. Exit 0 = every check ran and passed; exit 1 = a gate "
+        "failed; exit 2 = the input could not be read; exit 3 = nothing failed but a check was not run (WARN).",
+        epilog="Thresholds are generic defaults, not any fab's capability: pass your fab's or your project's own numbers. "
+        "The two annular-ring defaults are homesodamachine's gates 9 and 10 (hardware/pcb/pcba/requirements.md).",
+    )
+    ap.add_argument("input", help="Path to a .gerbers.zip archive or a directory of Gerber/Excellon files.")
+    ap.add_argument("--netlist", help="tscircuit <board>.circuit.json: report shorts, opens, pads without copper, and SMD pads without paste.")
+    ap.add_argument("--min-clearance-mm", type=float, default=0.127, help="Minimum clearance between copper groups, and from a plated barrel to unconnected copper (default 0.127).")
+    ap.add_argument("--min-edge-mm", type=float, default=0.25, help="Minimum copper pull-back from the board edge and cut-outs (default 0.25).")
+    ap.add_argument("--min-via-annular-mm", type=float, default=0.10, help="Minimum annular ring on vias (default 0.10).")
+    ap.add_argument("--min-pth-annular-mm", type=float, default=0.13, help="Minimum annular ring on component holes and slots (default 0.13).")
+    ap.add_argument("--via-max-drill-mm", type=float, default=0.45, help="Plated round hits up to this drill size count as vias (default 0.45).")
+    ap.add_argument("--min-npth-mm", type=float, default=0.20, help="Minimum NPTH-to-copper clearance (default 0.20).")
+    ap.add_argument("--min-drill-mm", type=float, default=0.15, help="Minimum drill diameter (default 0.15).")
+    ap.add_argument("--drill-format", help="Digit format for integer drill coordinates when the file does not declare it: I:D or I:D:LZ|TZ (e.g. 2:4:TZ).")
+    ap.add_argument("--skip-paste-coverage", action="store_true", help="With --netlist: do not require paste on every SMD component pad (reported as WARN).")
+    ap.add_argument("--render", help="Optional overview image path (.png or .svg).")
+    ap.add_argument("--json", action="store_true", help="Emit the full JSON report to stdout.")
+    ap.add_argument("--fail-on-warn", action="store_true", help="Exit 1 instead of 3 when a check was not run.")
+    args = ap.parse_args(argv)
+
+    try:
+        drill_format = parse_drill_format(args.drill_format) if args.drill_format else None
+        rep = check_gerbers(
+            args.input,
+            min_clearance_mm=args.min_clearance_mm,
+            min_edge_clearance_mm=args.min_edge_mm,
+            min_via_annular_mm=args.min_via_annular_mm,
+            min_pth_annular_mm=args.min_pth_annular_mm,
+            via_max_drill_mm=args.via_max_drill_mm,
+            min_npth_clearance_mm=args.min_npth_mm,
+            min_drill_mm=args.min_drill_mm,
+            netlist_path=args.netlist,
+            drill_format=drill_format,
+            check_paste_coverage=not args.skip_paste_coverage,
+            render_path=args.render,
+        )
+    except (FileNotFoundError, zipfile.BadZipFile, ValueError) as exc:
+        print(f"gerber-check: cannot check {args.input}: {exc}", file=sys.stderr)
+        return 2
+
+    print(json.dumps(rep, indent=2) if args.json else format_text(rep))
     if rep["overall_status"] == "FAIL":
         return 1
-    if args.fail_on_warn and rep["overall_status"] == "WARN":
-        return 1
+    if rep["overall_status"] == "WARN":
+        return 1 if args.fail_on_warn else EXIT_NOT_FULLY_CHECKED
     return 0
 
 

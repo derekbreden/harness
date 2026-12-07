@@ -7,13 +7,13 @@ A **closed** 7-section checklist for reviewing a PCB/PCBA before submitting fabr
 - **Sequence of authority:** Product requirements drive the schematic and PCB; firmware is iterated against physical hardware once the board exists.
 - **Docs are derived *from* the board:** BOM tables, wiring schedules, and pinout notes record what the copper actually implements. When a doc disagrees with copper, fix the doc unless copper violates a requirement.
 - **Do not churn a verified board for cosmetic tweaks:** On dense boards, moving copper introduces marginal risk of new collisions or clearance regressions. Weigh every late edit against re-verification cost.
-- **Verify against as-built Gerbers:** Run independent geometric verification (`gerber-check`) on the exact `.gerbers.zip` sent to the fab house rather than trusting only the EDA tool's internal DRC.
+- **Verify against as-built Gerbers:** Run `gerber-check` on the exact `.gerbers.zip` sent to the fab house, with the fab's own minimums and the board's netlist, rather than trusting only the EDA tool's internal DRC.
 
 ---
 
 ## 1. Electrical Correctness & Pinout
 
-- [ ] **Net connectivity** — every pin connects to its intended net; no unintended shorts or accidental opens; independent Gerber island/net count matches schematic expectations.
+- [ ] **Net connectivity** — every pin connects to its intended net; `gerber-check --netlist <board>.circuit.json` reports `0` shorts and `0` opens against the as-built copper. Without a netlist the tool does not check connectivity: verify it another way and record how.
 - [ ] **Power rail topology** — each IC and peripheral receives its rated voltage; regulators are sized for worst-case simultaneous load with margin; no unlevel-shifted rail feeds an intolerant input.
 - [ ] **Pull-ups / pull-downs** — every input requiring a defined idle or boot state has a pull resistor (reset, enable, chip-select, open-drain buses like I²C, UART RX idle, unused logic inputs).
 - [ ] **Decoupling & bulk capacitance** — local bypass capacitor placed close to every power pin; bulk reservoir capacitance sized near high-di/dt loads and regulator inputs/outputs.
@@ -51,18 +51,18 @@ A **closed** 7-section checklist for reviewing a PCB/PCBA before submitting fabr
 
 ## 5. DFM & Assembly
 
-- [ ] **Copper-to-copper clearances** — independent `gerber-check` confirms every copper layer meets fab minimums (e.g., `>= 0.127 mm` / 5 mil for 4-layer JLCPCB, `>= 0.15 mm` preferred).
-- [ ] **Trace width & via geometry** — minimum trace width, drill diameter (`>= 0.15–0.30 mm`), and annular ring (`>= 0.10–0.125 mm`) within fab standard tier without extra surcharges.
-- [ ] **NPTH & board-edge pullback** — non-plated holes (`>= 0.20 mm`) and routed board outline (`>= 0.25–0.30 mm`) clear of copper pours and traces.
+- [ ] **Copper-to-copper clearances** — independent `gerber-check` confirms every copper layer meets the fab's published minimum, passed as `--min-clearance-mm`.
+- [ ] **Trace width & via geometry** — minimum trace width (not measured by `gerber-check`), drill diameter, and via and component-hole annular rings within the fab's standard tier, passed as `--min-drill-mm`, `--min-via-annular-mm`, and `--min-pth-annular-mm`.
+- [ ] **NPTH & board-edge pullback** — non-plated holes and the routed board outline clear copper pours and traces by the fab's minimums, passed as `--min-npth-mm` and `--min-edge-mm`.
 - [ ] **Solder mask & silkscreen** — no solder-mask slivers bridging fine-pitch pads; no silkscreen ink overlapping exposed copper pads; legible refdes and polarity marks.
 - [ ] **Single- vs. double-sided assembly** — assembly side placement matches cost/fixture constraints; component courtyards and heights clear pick-and-place nozzles and neighboring tall parts.
 - [ ] **Fiducials & tooling** — global optical fiducials (and local fiducials near fine-pitch QFN/BGA parts) present with clean solder-mask keepout.
-- [ ] **Paste / stencil coverage** — independent `gerber-check` confirms all paste apertures align cleanly on copper pads with expected stencil coverage.
+- [ ] **Paste / stencil coverage** — independent `gerber-check` confirms every paste aperture lands on copper and, with `--netlist`, that every SMD component pad carries paste; aperture size and reduction are checked by eye.
 
 ## 6. Sourcing & Footprint Fidelity
 
 - [ ] **Every assembled part sourced** — exact manufacturer/distributor part number assigned in BOM with verified stock and non-EOL lifecycle (second sources noted for critical parts).
-- [ ] **Assembly tier & feeder fees** — Basic vs. Extended / consigned part costs reviewed before checkout.
+- [ ] **Assembly tier & feeder fees** — the assembler's per-part surcharges (at JLCPCB, Basic vs. Extended) and consigned-part costs reviewed before checkout.
 - [ ] **Footprint verified against the real datasheet/import** — pad pitch, pad size, thermal pad, pin numbering, body outline, and 3D height verified directly against the exact ordered part's datasheet or verified EDA import — never assumed from a generic library footprint.
 - [ ] **Polarity & pin-1 orientation** — pick-and-place rotation (`CPL` / centroid CSV) verified against fab house zero-rotation conventions for diodes, electrolytics, LEDs, connectors, and ICs.
 - [ ] **Component stress derating** — capacitor voltage ratings (especially MLCC DC-bias derating), resistor power ratings, and temperature grades have clear margin above operating stress.
