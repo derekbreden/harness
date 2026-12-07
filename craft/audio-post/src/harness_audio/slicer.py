@@ -1,0 +1,376 @@
+"""Zero-time-stretch Whisper + acoustic RMS-valley phrase slicer with plosive and hot-cut guards."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+from typing import Any
+
+import numpy as np
+
+from .dsp import SR, load_audio_f64, write_wav_f32
+
+
+class HotCutError(AssertionError):
+    """Raised when a phrase boundary exceeds the maximum allowed RMS cut threshold."""
+
+
+def find_post_word_silence(audio: np.ndarray, end_i: float, start_next: float, sr: int = SR) -> int:
+    """Walk past end_i and any delayed final-plosive /t/k/p/d/b/g/ burst into clean silence."""
+    i_s = max(0, int((end_i - 0.18) * sr))
+    i_e = min(len(audio), int((start_next + 0.04) * sr))
+    loc_peak = float(np.max(np.abs(audio[i_s:i_e])) + 1e-9)
+    thresh = loc_peak * (10.0 ** (-44.0 / 20.0))
+    win = max(1, int(0.012 * sr))
+    step = max(1, int(0.003 * sr))
+    p = max(0, int(end_i * sr))
+    limit = min(len(audio) - win, int((start_next - 0.025) * sr))
+
+    first_quiet: int | None = None
+    while p < limit:
+        rms = float(np.sqrt(np.mean(audio[p : p + win] ** 2) + 1e-12))
+        if rms < thresh:
+            first_quiet = p + win // 2
+            break
+        p += step
+    if first_quiet is None:
+        return max(int(end_i * sr), limit)
+
+    # Protect final stop releases (/t/ /k/ /p/ /d/ /b/ /g/) appearing up to +260 ms after end_i.
+    plosive_hi = min(limit, int((end_i + 0.26) * sr))
+    burst_end: int | None = None
+    q = first_quiet
+    while q < plosive_hi:
+        rms = float(np.sqrt(np.mean(audio[q : q + win] ** 2) + 1e-12))
+        if rms >= thresh:
+            burst_end = q + win
+        q += step
+
+    if burst_end is not None and burst_end < limit - int(0.030 * sr):
+        min_post_rms = 1.0
+        r = burst_end + int(0.008 * sr)
+        while r < limit:
+            v = float(np.sqrt(np.mean(audio[r : r + win] ** 2) + 1e-12))
+            if v < min_post_rms:
+                min_post_rms = v
+            r += step
+        if min_post_rms < 10.0 ** (-48.0 / 20.0):
+            return burst_end + int(0.020 * sr)
+    return first_quiet
+
+
+def find_quiet_cut(audio: np.ndarray, t_low: float, t_high: float, sr: int = SR, prefer: str = "mid") -> int:
+    """Locate the lowest 12 ms RMS valley inside [t_low, t_high]."""
+    i0 = max(0, int(round(t_low * sr)))
+    i1 = min(len(audio), int(round(t_high * sr)))
+    if i1 <= i0 + 64:
+        return int(0.5 * (i0 + i1))
+    seg = audio[i0:i1]
+    win = max(1, int(0.012 * sr))
+    step = max(1, int(0.002 * sr))
+    best_idx = i0 + len(seg) // 2
+    best_val = 1e9
+    for off in range(0, max(1, len(seg) - win), step):
+        rms = float(np.sqrt(np.mean(seg[off : off + win] ** 2) + 1e-12))
+        frac = off / max(1, len(seg) - win)
+        if prefer == "left":
+            bias = 1.0 + 0.15 * frac
+        elif prefer == "right":
+            bias = 1.0 + 0.15 * (1.0 - frac)
+        else:
+            bias = 1.0 + 0.15 * abs(frac - 0.5)
+        if rms * bias < best_val:
+            best_val = rms * bias
+            best_idx = i0 + off + win // 2
+    return best_idx
+
+
+def measure_active_rms_db(seg: np.ndarray, sr: int = SR) -> float:
+    """Measure active speech RMS in dBFS using 10 ms frame gating."""
+    n_fft = 1024
+    hop = max(1, int(0.010 * sr))
+    if len(seg) < n_fft:
+        return 20.0 * math.log10(float(np.sqrt(np.mean(seg**2) + 1e-12)))
+    n_f = max(1, (len(seg) - n_fft) // hop + 1)
+    rms = np.array([math.sqrt(float(np.mean(seg[k * hop : k * hop + n_fft] ** 2) + 1e-12)) for k in range(n_f)])
+    mx = float(np.max(rms) + 1e-12)
+    thresh = max(10.0 ** (-48.0 / 20.0), mx * (10.0 ** (-22.0 / 20.0)))
+    mask = rms >= thresh
+    if not np.any(mask):
+        mask = rms >= mx * 0.25
+    return 20.0 * math.log10(float(np.sqrt(np.mean(rms[mask] ** 2) + 1e-12)))
+
+
+def assert_cold_cut(
+    audio: np.ndarray,
+    cut_samp: int,
+    *,
+    sr: int = SR,
+    max_rms_db: float = -48.0,
+    window_ms: float = 20.0,
+    label: str = "",
+) -> float:
+    """Assert that the RMS around cut_samp is <= max_rms_db (-48 dBFS default); raise HotCutError if hot."""
+    half = max(1, int(round((window_ms / 1000.0) * sr)))
+    c_win = audio[max(0, cut_samp - half) : min(len(audio), cut_samp + half)]
+    c_rms_db = 20.0 * math.log10(float(np.sqrt(np.mean(c_win**2)) + 1e-12))
+    if c_rms_db > max_rms_db:
+        where = f" ({label})" if label else ""
+        raise HotCutError(
+            f"Hot cut detected{where} at {cut_samp / float(sr):.3f}s (RMS={c_rms_db:.1f} dBFS > {max_rms_db:.1f} dBFS)"
+        )
+    return c_rms_db
+
+
+def _norm_tokens(text: str) -> list[str]:
+    clean = re.sub(r"\[[^\]]*\]", " ", text)
+    clean = re.sub(r"[^a-zA-Z0-9']+", " ", clean).lower().strip()
+    return [w for w in clean.split() if w]
+
+
+def resolve_word_spans(words: list[dict[str, Any]], specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fill missing (ws, we) Whisper word indices by sequentially aligning each spec's text."""
+    w_norms = [re.sub(r"[^a-z0-9']+", "", str(w.get("word", "")).lower()) for w in words]
+    resolved: list[dict[str, Any]] = []
+    cur = 0
+    for sp in specs:
+        item = dict(sp)
+        if "ws" in item and "we" in item:
+            cur = int(item["we"]) + 1
+            resolved.append(item)
+            continue
+        toks = _norm_tokens(str(item.get("text", item.get("canon", ""))))
+        if not toks or not words:
+            raise ValueError(f"Spec {item.get('id')} needs either (ws, we) or matchable text")
+        first_tok, last_tok = toks[0], toks[-1]
+        ws = min(cur, len(w_norms) - 1)
+        for k in range(cur, min(len(w_norms), cur + 6)):
+            if w_norms[k] == first_tok or first_tok.startswith(w_norms[k]) or w_norms[k].startswith(first_tok):
+                ws = k
+                break
+        est_we = min(len(w_norms) - 1, ws + max(0, len(toks) - 1))
+        we = est_we
+        for delta in (0, -1, 1, -2, 2, -3, 3):
+            k = est_we + delta
+            if ws <= k < len(w_norms) and (
+                w_norms[k] == last_tok or last_tok.startswith(w_norms[k]) or w_norms[k].startswith(last_tok)
+            ):
+                we = k
+                break
+        item["ws"] = ws
+        item["we"] = we
+        cur = we + 1
+        resolved.append(item)
+    return resolved
+
+
+def slice_phrases(
+    audio: np.ndarray,
+    words: list[dict[str, Any]],
+    specs: list[dict[str, Any]],
+    *,
+    sr: int = SR,
+    max_cut_rms_db: float = -48.0,
+    take_name: str = "",
+) -> dict[str, dict[str, Any]]:
+    """
+    Slice ordered phrases at 1.000x natural speed using Whisper spans, plosive protection,
+    dual-threshold RMS-valley trimming, and a hard <= max_cut_rms_db hot-cut assertion.
+    """
+    mono = audio.mean(axis=1) if audio.ndim == 2 else np.asarray(audio, dtype=np.float64)
+    n = len(mono)
+    resolved = resolve_word_spans(words, specs)
+
+    cuts = [max(0, int((float(words[resolved[0]["ws"]]["start"]) - 0.20) * sr))]
+    for i in range(len(resolved) - 1):
+        sp_cur, sp_nxt = resolved[i], resolved[i + 1]
+        if sp_cur.get("cut_after_sec") is not None:
+            cut = int(round(float(sp_cur["cut_after_sec"]) * sr))
+        else:
+            end_i = float(words[sp_cur["we"]]["end"])
+            start_next = float(words[sp_nxt["ws"]]["start"])
+            if start_next - end_i < 0.08:
+                search_hi = min(n / float(sr) - 0.05, float(words[sp_nxt["ws"]]["end"]) - 0.04)
+                cut = find_quiet_cut(mono, end_i, max(end_i + 0.04, search_hi), sr=sr, prefer="mid")
+            else:
+                true_end_samp = find_post_word_silence(mono, end_i, start_next, sr=sr)
+                true_end_t = true_end_samp / float(sr)
+                if sp_nxt.get("keep_breath") and (start_next - true_end_t) > 0.12:
+                    cut = find_quiet_cut(
+                        mono, true_end_t + 0.015, min(true_end_t + 0.22, start_next - 0.03), sr=sr, prefer="left"
+                    )
+                else:
+                    t_lo = min(true_end_t + 0.02, start_next - 0.02)
+                    t_hi = max(t_lo + 0.01, start_next - 0.025)
+                    cut = find_quiet_cut(mono, t_lo, t_hi, sr=sr, prefer="mid") if t_hi > t_lo + 0.015 else true_end_samp
+
+        skip_pair = bool(sp_cur.get("_skip") or sp_cur.get("warmup") or sp_nxt.get("_skip") or sp_nxt.get("warmup"))
+        if not skip_pair:
+            try:
+                assert_cold_cut(mono, cut, sr=sr, max_rms_db=max_cut_rms_db, label=f"{sp_cur['id']}->{sp_nxt['id']}")
+            except HotCutError:
+                if sp_cur.get("cut_after_sec") is None:
+                    w_lo = float(words[sp_cur["we"]]["end"])
+                    w_hi = min(n / float(sr) - 0.05, float(words[sp_nxt["ws"]]["end"]) - 0.04)
+                    if w_hi > w_lo + 0.04:
+                        cut = find_quiet_cut(mono, w_lo, w_hi, sr=sr, prefer="mid")
+                assert_cold_cut(mono, cut, sr=sr, max_rms_db=max_cut_rms_db, label=f"{sp_cur['id']}->{sp_nxt['id']}")
+        cuts.append(cut)
+
+    last_end = resolved[-1].get("end_sec")
+    end_t = float(last_end) if last_end is not None else (float(words[resolved[-1]["we"]]["end"]) + 0.55)
+    cuts.append(min(n, int(round(end_t * sr))))
+
+    out: dict[str, dict[str, Any]] = {}
+    for i, sp in enumerate(resolved):
+        if sp.get("_skip") or sp.get("warmup") or str(sp.get("id", "")).startswith("_warmup"):
+            continue
+        c0, c1 = cuts[i], cuts[i + 1]
+        if sp.get("start_sec") is not None:
+            c0 = int(round(float(sp["start_sec"]) * sr))
+        if sp.get("end_sec") is not None:
+            c1 = int(round(float(sp["end_sec"]) * sr))
+        if c1 <= c0:
+            c1 = min(n, c0 + int(0.1 * sr))
+
+        seg = mono[c0:c1].copy()
+        abs_seg = np.abs(seg)
+        peak = float(np.max(abs_seg) + 1e-9)
+        keep_b = bool(sp.get("keep_breath", False))
+        thresh_s = peak * (10.0 ** ((-54.0 if keep_b else -46.0) / 20.0))
+        thresh_e = peak * (10.0 ** (-56.0 / 20.0))
+        above_s = np.where(abs_seg > thresh_s)[0]
+        above_e = np.where(abs_seg > thresh_e)[0]
+        if len(above_s) > 0 and len(above_e) > 0:
+            lead_pad = int((0.055 if keep_b else 0.040) * sr)
+            tail_pad = int(0.145 * sr)
+            trim_s = max(0, int(above_s[0]) - lead_pad)
+            trim_e = min(len(seg), int(above_e[-1]) + tail_pad)
+            seg = seg[trim_s:trim_e]
+            c0 += trim_s
+            c1 = c0 + len(seg)
+
+        fi = min(int(0.016 * sr), len(seg) // 5)
+        fo = min(int(0.028 * sr), len(seg) // 5)
+        if fi > 1:
+            seg[:fi] *= 0.5 * (1.0 - np.cos(np.pi * np.arange(fi) / fi))
+        if fo > 1:
+            seg[-fo:] *= 0.5 * (1.0 + np.cos(np.pi * np.arange(fo) / fo))
+
+        src_start = c0 / float(sr)
+        rel_words = []
+        for wi in range(sp["ws"], sp["we"] + 1):
+            ws_t = max(0.0, float(words[wi]["start"]) - src_start)
+            we_t = min(len(seg) / float(sr), max(ws_t + 0.04, float(words[wi]["end"]) - src_start))
+            rel_words.append({"word": str(words[wi]["word"]).strip(), "start": round(ws_t, 4), "end": round(we_t, 4)})
+
+        a_rel = np.abs(seg)
+        ab40 = np.where(a_rel > float(np.max(a_rel) + 1e-9) * (10.0 ** (-40.0 / 20.0)))[0]
+        true_w_off = (int(ab40[0]) / float(sr)) if len(ab40) > 0 else max(0.0, float(words[sp["ws"]]["start"]) - src_start)
+        true_w_end = (int(ab40[-1]) / float(sr)) if len(ab40) > 0 else (len(seg) / float(sr))
+
+        out[sp["id"]] = {
+            "id": sp["id"],
+            "speaker": sp.get("speaker", "narrator"),
+            "text": sp.get("canon", sp.get("text", "")),
+            "take": take_name,
+            "clip": seg,
+            "dur": round(len(seg) / float(sr), 4),
+            "src_start": round(src_start, 4),
+            "src_end": round(c1 / float(sr), 4),
+            "word_offset": round(true_w_off, 4),
+            "speech_dur": round(max(0.08, true_w_end - true_w_off), 4),
+            "rel_words": rel_words,
+            "raw_rms_db": round(measure_active_rms_db(seg, sr=sr), 2),
+            "speed_ratio": 1.0,
+        }
+    return out
+
+
+def calibrate_clips(
+    clips: dict[str, dict[str, Any]],
+    *,
+    target_anchor_db: float = -21.5,
+    soft_offsets_db: dict[str, float] | None = None,
+    sr: int = SR,
+) -> dict[str, float]:
+    """Match per-speaker conversational median RMS to target_anchor_db with bounded outlier leveling."""
+    soft_offsets_db = soft_offsets_db or {}
+    by_spk: dict[str, list[float]] = {}
+    for pid, c in clips.items():
+        if pid not in soft_offsets_db:
+            by_spk.setdefault(c["speaker"], []).append(c["raw_rms_db"])
+
+    spk_gains = {spk: round(target_anchor_db - float(np.median(vals)), 2) for spk, vals in by_spk.items() if vals}
+    for pid, c in clips.items():
+        base_g = spk_gains.get(c["speaker"], 0.0)
+        after_spk_db = c["raw_rms_db"] + base_g
+        if pid in soft_offsets_db:
+            desired_db = target_anchor_db + soft_offsets_db[pid]
+            extra_g = float(np.clip(desired_db - after_spk_db, -4.0, 12.0))
+        else:
+            err = after_spk_db - target_anchor_db
+            if abs(err) <= 1.4:
+                extra_g = 0.0
+            else:
+                target_err = math.copysign(1.4 + 0.25 * (abs(err) - 1.4), err)
+                extra_g = float(np.clip(target_err - err, -5.0, 5.0))
+        total_g_db = base_g + extra_g
+        seg = c["clip"] * (10.0 ** (total_g_db / 20.0))
+        pk = float(np.max(np.abs(seg)) + 1e-9)
+        if pk > 10.0 ** (-3.0 / 20.0):
+            seg *= (10.0 ** (-3.0 / 20.0)) / pk
+        c["clip"] = seg
+        c["applied_gain_db"] = round(total_g_db, 2)
+        c["leveled_rms_db"] = round(measure_active_rms_db(seg, sr=sr), 2)
+    return spk_gains
+
+
+def slice_to_dir(
+    audio_path: str,
+    whisper_json_path: str,
+    specs_json_path: str,
+    out_dir: str,
+    *,
+    max_cut_rms_db: float = -48.0,
+    calibrate: bool = False,
+    target_anchor_db: float = -21.5,
+    take_name: str = "",
+    sr: int = SR,
+) -> dict[str, Any]:
+    """Load audio, Whisper JSON, and phrase specs, slice safely, and write WAVs + clips_manifest.json."""
+    os.makedirs(out_dir, exist_ok=True)
+    audio = load_audio_f64(audio_path, sr=sr, stereo=False)
+    with open(whisper_json_path, encoding="utf-8") as f:
+        wdata = json.load(f)
+    words = wdata if isinstance(wdata, list) else [w for seg in wdata.get("segments", []) for w in seg.get("words", [])]
+    with open(specs_json_path, encoding="utf-8") as f:
+        sdata = json.load(f)
+    specs = sdata if isinstance(sdata, list) else sdata.get("specs", sdata.get("turns", []))
+
+    tname = take_name or os.path.splitext(os.path.basename(audio_path))[0]
+    clips = slice_phrases(audio, words, specs, sr=sr, max_cut_rms_db=max_cut_rms_db, take_name=tname)
+    if calibrate:
+        calibrate_clips(clips, target_anchor_db=target_anchor_db, sr=sr)
+
+    manifest_clips: list[dict[str, Any]] = []
+    for pid, c in clips.items():
+        wav_path = os.path.join(out_dir, f"{pid}.wav")
+        write_wav_f32(wav_path, c["clip"], sr=sr)
+        entry = {k: v for k, v in c.items() if k != "clip"}
+        entry["path"] = wav_path
+        manifest_clips.append(entry)
+
+    manifest = {
+        "source_audio": os.path.abspath(audio_path),
+        "take": tname,
+        "sample_rate": sr,
+        "max_cut_rms_db": max_cut_rms_db,
+        "clips": manifest_clips,
+    }
+    manifest_path = os.path.join(out_dir, "clips_manifest.json")
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+    return manifest

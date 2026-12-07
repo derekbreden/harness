@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# CLI wrapper for the shared harness audio post-production and QA module.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+PY="${HARNESS_AUDIO_PYTHON:-}"
+if [ -z "$PY" ]; then
+  if command -v video-python >/dev/null 2>&1; then
+    PY="$(command -v video-python)"
+  elif [ -x "$HOME/.local/share/harness/video-venv/bin/python3" ]; then
+    PY="$HOME/.local/share/harness/video-venv/bin/python3"
+  else
+    echo "audio-post: missing video-python (run ~/Developer/harness/tools/video-venv/setup.sh)" >&2
+    exit 127
+  fi
+fi
+
+export PYTHONPATH="$DIR/src${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -m harness_audio.cli "$@"

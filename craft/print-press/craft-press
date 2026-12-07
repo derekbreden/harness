@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# CLI entrypoint for print-press preflight, pixel diff, and Lulu spec math.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+exec "$DIR/press-python" -m harness_press.cli "$@"

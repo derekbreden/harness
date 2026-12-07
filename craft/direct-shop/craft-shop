@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""CLI entrypoint for direct-shop static catalog sync, unit economics, and site audit."""
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.realpath(__file__))
+SRC = os.path.join(ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
+
+from harness_shop.cli import main
+
+if __name__ == "__main__":
+    sys.exit(main())

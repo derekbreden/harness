@@ -1,0 +1,3 @@
+interface:
+  display_name: "Visual Proof"
+  short_description: "Verify visuals with contact, squint, crop, diff, sequence, and PDF proofs"

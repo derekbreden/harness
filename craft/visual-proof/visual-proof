@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Launch the visual-proof verification CLI using the shared harness video-python venv.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  TARGET="$(readlink "$SOURCE")"
+  [[ "$TARGET" != /* ]] && TARGET="$DIR/$TARGET"
+  SOURCE="$TARGET"
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+
+if command -v video-python >/dev/null 2>&1; then
+  exec video-python "$DIR/visual_proof.py" "$@"
+elif [ -x "$HOME/.local/bin/video-python" ]; then
+  exec "$HOME/.local/bin/video-python" "$DIR/visual_proof.py" "$@"
+else
+  exec "${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}/bin/python3" "$DIR/visual_proof.py" "$@"
+fi

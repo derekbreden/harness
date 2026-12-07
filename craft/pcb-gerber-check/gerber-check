@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# CLI wrapper for the shared harness EDA-agnostic PCB Gerber and Excellon verifier.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+VENV="${HARNESS_GERBER_VENV:-$HOME/.local/share/harness/gerber-venv}"
+PY="${HARNESS_GERBER_PYTHON:-$VENV/bin/python3}"
+
+if [ ! -x "$PY" ]; then
+  echo "gerber-check: missing venv binary at $PY (run $DIR/setup.sh)" >&2
+  exit 127
+fi
+
+exec "$PY" "$DIR/gerber_check.py" "$@"

@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Render selected PDF pages and contextual crops with Poppler and record their source hash."""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+import math
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REGION_USAGE = "use PAGE,NAME,X0,Y0,X1,Y1 with a lowercase name and a positive-area box"
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+PAGES_RE = re.compile(r"^Pages:\s+(\d+)", re.MULTILINE)
+NUMBER_PAT = r"(-?\d+(?:\.\d+)?)"
+CROPBOX_RE = re.compile(
+    rf"^Page\s+(\d+)\s+CropBox:\s+{NUMBER_PAT}\s+{NUMBER_PAT}\s+{NUMBER_PAT}\s+{NUMBER_PAT}",
+    re.MULTILINE,
+)
+ROT_RE = re.compile(r"^Page\s+(\d+)\s+rot:\s+(-?\d+)", re.MULTILINE)
+
+HELP_TEXT = (
+    "drawing-review PDF --output-dir PATH [--page N]... "
+    "[--region PAGE,NAME,X0,Y0,X1,Y1]... [--overview-dpi DPI] [--detail-dpi DPI]\n"
+    "Renders overviews and contextual crops with Poppler and writes review-images.json. "
+    "Region points start at the bottom-left of the displayed CropBox after rotation. "
+    "The source PDF is read only."
+)
+
+
+class ReviewError(Exception):
+    """Raised when drawing-review validation or Poppler execution fails."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Region:
+    page: int
+    name: str
+    box_pt: list[float]
+
+    @classmethod
+    def parse(cls, value: str) -> "Region":
+        fields = value.split(",")
+        if len(fields) != 6:
+            raise ReviewError(REGION_USAGE)
+        try:
+            page = int(fields[0])
+            coords = [float(v) for v in fields[2:]]
+        except ValueError as exc:
+            raise ReviewError(REGION_USAGE) from exc
+        name = fields[1]
+        if (
+            page <= 0
+            or not NAME_RE.match(name)
+            or not all(math.isfinite(v) for v in coords)
+            or coords[0] < 0.0
+            or coords[1] < 0.0
+            or coords[2] <= coords[0]
+            or coords[3] <= coords[1]
+        ):
+            raise ReviewError(REGION_USAGE)
+        return cls(page=page, name=name, box_pt=coords)
+
+
+def run_poppler(command: str, args: list[str]) -> str:
+    try:
+        proc = subprocess.run(
+            [command, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise ReviewError(f"Poppler command is unavailable: {command}") from exc
+    if proc.returncode != 0:
+        raise ReviewError(f"{command}: {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def page_count(info: str) -> int:
+    match = PAGES_RE.search(info)
+    if not match:
+        raise ReviewError("pdfinfo did not return the page count")
+    return int(match.group(1))
+
+
+def page_sizes(info: str) -> dict[int, list[float]]:
+    sizes: dict[int, list[float]] = {}
+    for match in CROPBOX_RE.finditer(info):
+        n = int(match.group(1))
+        c = [float(match.group(i)) for i in range(2, 6)]
+        sizes[n] = [c[2] - c[0], c[3] - c[1]]
+    for match in ROT_RE.finditer(info):
+        n = int(match.group(1))
+        rot = int(match.group(2))
+        if rot % 180 == 90 and n in sizes:
+            sizes[n] = [sizes[n][1], sizes[n][0]]
+    return sizes
+
+
+def pixel_crop(box_pt: list[float], height: float, dpi: int) -> list[int]:
+    scale = dpi / 72.0
+    x0, y0, x1, y1 = box_pt
+    left = math.floor(x0 * scale)
+    top = math.floor((height - y1) * scale)
+    return [
+        left,
+        top,
+        math.ceil(x1 * scale) - left,
+        math.ceil((height - y0) * scale) - top,
+    ]
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def render_page(
+    pdf: Path,
+    page: int,
+    dpi: int,
+    prefix: Path,
+    crop: list[int] | None = None,
+) -> Path:
+    args = [
+        "-f",
+        str(page),
+        "-l",
+        str(page),
+        "-cropbox",
+        "-r",
+        str(dpi),
+        "-png",
+        "-singlefile",
+    ]
+    if crop is not None:
+        for flag, value in zip(["-x", "-y", "-W", "-H"], crop):
+            args.extend([flag, str(value)])
+    args.extend([str(pdf), str(prefix)])
+    run_poppler("pdftoppm", args)
+    return Path(f"{prefix}.png")
+
+
+def review(
+    pdf: Path,
+    output: Path,
+    pages: set[int] | list[int],
+    regions: list[Region],
+    overview_dpi: int = 150,
+    detail_dpi: int = 240,
+) -> dict:
+    if overview_dpi <= 0 or detail_dpi <= 0:
+        raise ReviewError("rendering DPI must be positive")
+    try:
+        pdf_path = pdf.resolve(strict=True)
+    except OSError as exc:
+        raise ReviewError(f"PDF does not exist: {pdf}") from exc
+    if not pdf_path.is_file():
+        raise ReviewError(f"PDF does not exist: {pdf}")
+
+    count = page_count(run_poppler("pdfinfo", [str(pdf_path)]))
+    selected_pages = sorted(set(pages)) if pages else list(range(1, count + 1))
+    if not all(1 <= p <= count for p in selected_pages):
+        raise ReviewError(f"pages must be between 1 and {count}")
+    selected_set = set(selected_pages)
+
+    sizes = page_sizes(
+        run_poppler("pdfinfo", ["-f", "1", "-l", str(count), "-box", str(pdf_path)])
+    )
+    if not all(p in sizes for p in selected_pages):
+        raise ReviewError("pdfinfo did not return the selected pages' crop boxes")
+
+    seen_names: set[tuple[int, str]] = set()
+    for region in regions:
+        if region.page not in selected_set:
+            raise ReviewError(
+                f"region {region.name} belongs to an unselected page: {region.page}"
+            )
+        key = (region.page, region.name)
+        if key in seen_names:
+            raise ReviewError(
+                f"duplicate region name on page {region.page}: {region.name}"
+            )
+        seen_names.add(key)
+        width, height = sizes[region.page]
+        if region.box_pt[2] > width or region.box_pt[3] > height:
+            raise ReviewError(
+                f"region {region.name} exceeds page {region.page} ({width} x {height} pt)"
+            )
+
+    output.mkdir(parents=True, exist_ok=True)
+    output_dir = output.resolve()
+
+    result = {
+        "source_pdf": str(pdf_path),
+        "source_sha256": sha256_file(pdf_path),
+        "overview": [],
+        "details": [],
+    }
+    for page in selected_pages:
+        image = render_page(
+            pdf_path,
+            page,
+            overview_dpi,
+            output_dir / f"page-{page:02d}-overview",
+        )
+        result["overview"].append(
+            {
+                "page": page,
+                "dpi": overview_dpi,
+                "size_pt": sizes[page],
+                "image": str(image),
+            }
+        )
+    for region in regions:
+        crop = pixel_crop(region.box_pt, sizes[region.page][1], detail_dpi)
+        image = render_page(
+            pdf_path,
+            region.page,
+            detail_dpi,
+            output_dir / f"page-{region.page:02d}-{region.name}",
+            crop=crop,
+        )
+        result["details"].append(
+            {
+                "page": region.page,
+                "name": region.name,
+                "box_pt": region.box_pt,
+                "dpi": detail_dpi,
+                "image": str(image),
+            }
+        )
+
+    manifest_path = output_dir / "review-images.json"
+    manifest_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+def parse_positive_int(raw: str, flag: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ReviewError(f"{flag} requires an integer, got: {raw}") from exc
+    if value <= 0:
+        raise ReviewError(f"{flag} must be positive")
+    return value
+
+
+def cli(argv: list[str]) -> int:
+    pdf: Path | None = None
+    output: Path | None = None
+    pages: set[int] = set()
+    regions: list[Region] = []
+    overview_dpi = 150
+    detail_dpi = 240
+
+    it = iter(argv)
+    for arg in it:
+        if arg in ("--help", "-h"):
+            print(HELP_TEXT)
+            return 0
+        if arg == "--output-dir":
+            val = next(it, None)
+            if val is None:
+                raise ReviewError("--output-dir needs a path")
+            output = Path(val)
+        elif arg.startswith("--output-dir="):
+            output = Path(arg.split("=", 1)[1])
+        elif arg == "--page":
+            val = next(it, None)
+            if val is None:
+                raise ReviewError("--page needs a page number")
+            pages.add(parse_positive_int(val, "--page"))
+        elif arg.startswith("--page="):
+            pages.add(parse_positive_int(arg.split("=", 1)[1], "--page"))
+        elif arg == "--region":
+            val = next(it, None)
+            if val is None:
+                raise ReviewError("--region needs PAGE,NAME,X0,Y0,X1,Y1")
+            regions.append(Region.parse(val))
+        elif arg.startswith("--region="):
+            regions.append(Region.parse(arg.split("=", 1)[1]))
+        elif arg == "--overview-dpi":
+            val = next(it, None)
+            if val is None:
+                raise ReviewError("--overview-dpi needs a resolution")
+            overview_dpi = parse_positive_int(val, "--overview-dpi")
+        elif arg.startswith("--overview-dpi="):
+            overview_dpi = parse_positive_int(arg.split("=", 1)[1], "--overview-dpi")
+        elif arg == "--detail-dpi":
+            val = next(it, None)
+            if val is None:
+                raise ReviewError("--detail-dpi needs a resolution")
+            detail_dpi = parse_positive_int(val, "--detail-dpi")
+        elif arg.startswith("--detail-dpi="):
+            detail_dpi = parse_positive_int(arg.split("=", 1)[1], "--detail-dpi")
+        elif not arg.startswith("-") and pdf is None:
+            pdf = Path(arg)
+        else:
+            raise ReviewError(f"unknown drawing-review argument {arg}")
+
+    if pdf is None:
+        raise ReviewError("drawing-review needs a PDF")
+    if output is None:
+        raise ReviewError("--output-dir is required")
+
+    result = review(
+        pdf=pdf,
+        output=output,
+        pages=pages,
+        regions=regions,
+        overview_dpi=overview_dpi,
+        detail_dpi=detail_dpi,
+    )
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def main() -> int:
+    try:
+        return cli(sys.argv[1:])
+    except ReviewError as exc:
+        print(f"drawing-review: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
