@@ -18,4 +18,5 @@ Notes live in `~/Developer/harness/memory/global/`.
 - [USB boards on this Mac](usb-boards-on-this-mac.md) — `system_profiler SPUSBDataType` is empty; use `SPUSBHostDataType` and `ioreg` `Port-USB-C`
 - [Video & audio venv](video-venv.md) — shared `video-python` on PATH (`harness/tools/video-venv/`, `~/.local/share/harness/video-venv`: Pillow, SciPy, NumPy, Requests; Whisper moved to Modal `modal-whisper`)
 - [Voice narration](voice-narration.md) — ElevenLabs `Eleven v4` with `Roger` (`1L0ubPimgT4w6tFx3EmH`) standard (`Jack John` upbeat alt); re-record whole script per speaker as a single take (never splice isolated pickups across calls); Fish Audio and Voice Changer STS ruled out
+- [WeasyPrint flex quirks](weasyprint-flex-quirks.md) — 68.1 drops `gap` from a nested flex row's width and doubles its margins; use inline-block rows with margins
 - [Which Chrome is connected](chrome-check-which-browser.md) — in Claude in Chrome, closed Mac Chrome silently falls back to the Windows work laptop; check `list_connected_browsers`
