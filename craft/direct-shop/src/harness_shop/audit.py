@@ -1,23 +1,31 @@
-"""Static direct-shop audit: SKU parity, HTML price parity, PDF link existence, economics, and live Stripe checks."""
+"""Static direct-shop audit: SKU and price parity, download links, shop.js state, runtime copy, and economics."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
-import urllib.error
-import urllib.request
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from typing import Any
+from urllib.parse import unquote
 
-from .economics import EconomicsReport, evaluate_economics
-from .sync import build_public_catalog, load_shop_json, render_shop_js
-
-UrlChecker = Callable[[str], tuple[bool, int | None, str]]
+from .economics import COSTS_FILENAME, NO_COSTS, evaluate_shop_economics
+from .sync import (
+    HAND_EDITED,
+    IN_SYNC,
+    build_public_catalog,
+    build_public_config,
+    catalog_problems,
+    is_payment_link,
+    load_shop_json,
+    output_state,
+    parse_shop_js_catalog,
+    parse_shop_js_object,
+)
 
 PRICE_RE = re.compile(r"\$\s*(\d+(?:\.\d{1,2})?)")
+EXTERNAL_HREF_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 
 
 @dataclass
@@ -28,15 +36,10 @@ class HtmlSkuCard:
     ship_prices: list[float] = field(default_factory=list)
     has_cta: bool = False
     has_status_pill: bool = False
-
-
-@dataclass
-class LiveLinkResult:
-    sku: str
-    url: str
-    ok: bool
-    status_code: int | None
-    detail: str
+    has_price: bool = False
+    has_ship: bool = False
+    cta_class_attr: str = ""
+    cta_in_stock_text: str = ""
 
 
 @dataclass
@@ -49,7 +52,6 @@ class AuditReport:
     catalog_skus: list[str] = field(default_factory=list)
     html_skus: list[str] = field(default_factory=list)
     checked_pdfs: list[str] = field(default_factory=list)
-    live_links: list[LiveLinkResult] = field(default_factory=list)
     economics: dict[str, Any] | None = None
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -64,108 +66,106 @@ class AuditReport:
         return data
 
 
-def _strip_js_comments(text: str) -> str:
-    """Remove // and /* */ comments outside string literals."""
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    in_str: str | None = None
-    while i < n:
-        ch = text[i]
-        if in_str is not None:
-            out.append(ch)
-            if ch == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if ch == in_str:
-                in_str = None
-            i += 1
-            continue
-        if ch in ('"', "'"):
-            in_str = ch
-            out.append(ch)
-            i += 1
-            continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "/":
-            i += 2
-            while i < n and text[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
-                i += 1
-            i += 2
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
-def _extract_braced_object(text: str, start_brace: int) -> str:
-    depth = 0
-    in_str: str | None = None
-    i = start_brace
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if in_str is not None:
-            if ch == "\\" and i + 1 < n:
-                i += 2
-                continue
-            if ch == in_str:
-                in_str = None
-        else:
-            if ch in ('"', "'"):
-                in_str = ch
-            elif ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    return text[start_brace : i + 1]
-        i += 1
-    raise ValueError("Unterminated JS object literal in shop.js")
-
-
-def parse_shop_js_catalog(js_text: str) -> dict[str, dict[str, Any]]:
-    """Parse `const SHOP_CATALOG = { ... };` from a static docs/shop.js file."""
-    clean = _strip_js_comments(js_text)
-    match = re.search(r"\b(?:const|let|var)\s+SHOP_CATALOG\s*=\s*\{", clean)
-    if not match:
-        raise ValueError("Could not locate SHOP_CATALOG object in shop.js")
-    brace_idx = match.end() - 1
-    obj_literal = _extract_braced_object(clean, brace_idx)
-    # Quote unquoted identifier keys and strip trailing commas for strict JSON parsing.
-    json_like = re.sub(r'([{\[,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)\s*:', r'\1"\2":', obj_literal)
-    json_like = re.sub(r",(\s*[}\]])", r"\1", json_like)
-    parsed = json.loads(json_like)
-    if not isinstance(parsed, dict):
-        raise ValueError("SHOP_CATALOG did not parse to an object")
-    return parsed
+_CELL = (frozenset({"td", "th"}), frozenset({"tr", "table"}))
+_ROW = (frozenset({"tr"}), frozenset({"table"}))
+_ROW_GROUP = (frozenset({"thead", "tbody", "tfoot"}), frozenset({"table"}))
+# HTML "special" elements bound the search for an <li>, <dt> or <dd> to close.
+_ITEM_SCOPE = frozenset(
+    {
+        "applet", "article", "aside", "blockquote", "body", "button", "caption", "center", "details", "dialog",
+        "dir", "dl", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
+        "header", "hgroup", "html", "main", "marquee", "menu", "nav", "object", "ol", "pre", "search", "section",
+        "select", "summary", "table", "tbody", "td", "template", "tfoot", "th", "thead", "tr", "ul",
+    }
+)
 
 
 class _ShopHtmlParser(HTMLParser):
+    """Collect SKU cards, download links, and status-copy hooks, closing optional end tags as browsers do."""
+
     VOID_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
+    # Start tags that close an open <p>.
+    P_CLOSERS = frozenset(
+        {
+            "address", "article", "aside", "blockquote", "center", "details", "dialog", "dir", "div", "dl",
+            "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header",
+            "hgroup", "hr", "main", "menu", "nav", "ol", "p", "pre", "search", "section", "summary", "table", "ul",
+        }
+    )
+    P_SCOPE = frozenset({"applet", "button", "caption", "html", "marquee", "object", "table", "td", "template", "th"})
+    # Start tag -> rules applied in order; each closes the nearest open tag of its
+    # first set unless a tag of its second set is met first.
+    IMPLIED_END = {
+        "li": ((frozenset({"li"}), _ITEM_SCOPE),),
+        "dt": ((frozenset({"dt", "dd"}), _ITEM_SCOPE),),
+        "dd": ((frozenset({"dt", "dd"}), _ITEM_SCOPE),),
+        "td": (_CELL,),
+        "th": (_CELL,),
+        "tr": (_CELL, _ROW),
+        "thead": (_CELL, _ROW, _ROW_GROUP),
+        "tbody": (_CELL, _ROW, _ROW_GROUP),
+        "tfoot": (_CELL, _ROW, _ROW_GROUP),
+        "option": ((frozenset({"option"}), frozenset({"select", "datalist", "optgroup"})),),
+        "optgroup": (
+            (frozenset({"option"}), frozenset({"select", "optgroup"})),
+            (frozenset({"optgroup"}), frozenset({"select"})),
+        ),
+    }
 
     def __init__(self, html_file: str) -> None:
         super().__init__(convert_charrefs=True)
         self.html_file = html_file
         self.cards: list[HtmlSkuCard] = []
         self.download_links: list[str] = []
-        self._stack: list[tuple[str, dict[str, str]]] = []
+        # One entry per [data-buy-status-copy]: True when it carries its own data-in-stock-text.
+        self.status_copy_overrides: list[bool] = []
+        self._stack: list[str] = []
         self._active_card: HtmlSkuCard | None = None
         self._card_depth: int | None = None
         self._capture_kind: str | None = None
         self._capture_depth: int | None = None
         self._capture_buf: list[str] = []
 
+    def _finish_capture(self) -> None:
+        if self._capture_kind is not None and self._active_card is not None:
+            found = [float(m.group(1)) for m in PRICE_RE.finditer("".join(self._capture_buf))]
+            if self._capture_kind == "price":
+                self._active_card.prices.extend(found)
+            else:
+                self._active_card.ship_prices.extend(found)
+        self._capture_kind = None
+        self._capture_depth = None
+        self._capture_buf = []
+
+    def _truncate(self, new_len: int) -> None:
+        """Close every open element from stack index new_len upward."""
+        del self._stack[new_len:]
+        if self._capture_depth is not None and self._capture_depth > new_len:
+            self._finish_capture()
+        if self._card_depth is not None and self._card_depth > new_len:
+            self._active_card = None
+            self._card_depth = None
+
+    def _close_nearest(self, closable: frozenset[str], stop: frozenset[str]) -> None:
+        for idx in range(len(self._stack) - 1, -1, -1):
+            if self._stack[idx] in closable:
+                self._truncate(idx)
+                return
+            if self._stack[idx] in stop:
+                return
+
+    def _close_implied(self, tag: str) -> None:
+        if tag in self.P_CLOSERS:
+            self._close_nearest(frozenset({"p"}), self.P_SCOPE)
+        for closable, stop in self.IMPLIED_END.get(tag, ()):
+            self._close_nearest(closable, stop)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attr_map = {k: ("" if v is None else v) for k, v in attrs}
+        self._close_implied(tag)
         is_void = tag in self.VOID_TAGS
         if not is_void:
-            self._stack.append((tag, attr_map))
+            self._stack.append(tag)
         depth = len(self._stack)
 
         classes = set(attr_map.get("class", "").split())
@@ -175,34 +175,45 @@ class _ShopHtmlParser(HTMLParser):
             clean_href = href.split("#", 1)[0].split("?", 1)[0]
             if (
                 clean_href
-                and not re.match(r"^(?:https?:|mailto:|tel:|data:|javascript:)", clean_href, re.IGNORECASE)
+                and not EXTERNAL_HREF_RE.match(clean_href)
                 and (
                     clean_href.lower().endswith(".pdf")
                     or "download" in attr_map
-                    or clean_href.startswith("downloads/")
+                    or clean_href.lstrip("/").startswith("downloads/")
                 )
             ):
                 self.download_links.append(clean_href)
 
-        if "data-sku" in attr_map and self._active_card is None:
-            self._active_card = HtmlSkuCard(html_file=self.html_file, sku=attr_map["data-sku"].strip())
-            self._card_depth = depth
-            self.cards.append(self._active_card)
+        if "data-buy-status-copy" in attr_map:
+            self.status_copy_overrides.append(bool(attr_map.get("data-in-stock-text", "").strip()))
 
-        if self._active_card is not None:
-            if "data-buy-cta" in attr_map:
-                self._active_card.has_cta = True
-            if "buy-status-pill" in classes:
-                self._active_card.has_status_pill = True
+        if "data-sku" in attr_map and self._active_card is None:
+            card = HtmlSkuCard(html_file=self.html_file, sku=attr_map["data-sku"].strip())
+            self.cards.append(card)
+            if not is_void:
+                self._active_card = card
+                self._card_depth = depth
+
+        card = self._active_card
+        if card is None:
+            return
+        if "data-buy-cta" in attr_map and not card.has_cta:
+            card.has_cta = True
+            card.cta_class_attr = attr_map.get("data-buy-cta-class", "").strip()
+            card.cta_in_stock_text = attr_map.get("data-in-stock-text", "").strip()
+        if "buy-status-pill" in classes:
+            card.has_status_pill = True
+        for kind in ("price", "ship"):
+            if f"buy-{kind}" not in classes:
+                continue
+            if kind == "price":
+                card.has_price = True
+            else:
+                card.has_ship = True
             if self._capture_kind is None and not is_void:
-                if "buy-price" in classes:
-                    self._capture_kind = "price"
-                    self._capture_depth = depth
-                    self._capture_buf = []
-                elif "buy-ship" in classes:
-                    self._capture_kind = "ship"
-                    self._capture_depth = depth
-                    self._capture_buf = []
+                self._capture_kind = kind
+                self._capture_depth = depth
+                self._capture_buf = []
 
     def handle_data(self, data: str) -> None:
         if self._capture_kind is not None:
@@ -211,52 +222,28 @@ class _ShopHtmlParser(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in self.VOID_TAGS:
             return
-        depth = len(self._stack)
-        if self._capture_kind is not None and self._capture_depth == depth and self._active_card is not None:
-            text = "".join(self._capture_buf).strip()
-            found = [float(m.group(1)) for m in PRICE_RE.finditer(text)]
-            if self._capture_kind == "price":
-                self._active_card.prices.extend(found)
-            elif self._capture_kind == "ship":
-                self._active_card.ship_prices.extend(found)
-            self._capture_kind = None
-            self._capture_depth = None
-            self._capture_buf = []
+        for idx in range(len(self._stack) - 1, -1, -1):
+            if self._stack[idx] == tag:
+                self._truncate(idx)
+                return
 
-        if self._active_card is not None and self._card_depth == depth:
-            self._active_card = None
-            self._card_depth = None
-
-        if self._stack:
-            self._stack.pop()
+    def close(self) -> None:
+        super().close()
+        self._truncate(0)
 
 
-def _parse_html_file(path: str) -> tuple[list[HtmlSkuCard], list[str]]:
+def _parse_html_file(path: str) -> _ShopHtmlParser:
     with open(path, "r", encoding="utf-8") as fh:
         content = fh.read()
     parser = _ShopHtmlParser(os.path.basename(path))
     parser.feed(content)
-    return parser.cards, parser.download_links
+    parser.close()
+    return parser
 
 
-def check_live_stripe_url(url: str, *, timeout: float = 10.0) -> tuple[bool, int | None, str]:
-    """Verify a Stripe Payment Link responds with HTTP 2xx."""
-    headers = {"User-Agent": "harness-craft-shop-audit/1.0"}
-    for method in ("HEAD", "GET"):
-        req = urllib.request.Request(url, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                code = resp.getcode()
-                if 200 <= code < 300:
-                    return True, code, "ok"
-                return False, code, f"unexpected status {code}"
-        except urllib.error.HTTPError as exc:
-            if method == "HEAD" and exc.code in (403, 405):
-                continue
-            return False, exc.code, f"HTTP {exc.code}: {exc.reason}"
-        except Exception as exc:
-            return False, None, str(exc)
-    return False, None, "unreachable"
+def _download_path(docs_dir: str, href: str) -> str:
+    """Map a page-relative or root-absolute href in a top-level docs page to a file under docs/."""
+    return os.path.normpath(os.path.join(docs_dir, unquote(href).lstrip("/")))
 
 
 def _resolve_paths(
@@ -288,14 +275,31 @@ def _resolve_paths(
     return docs_dir, resolved_json, resolved_js
 
 
+def _shop_js_catalog_problems(catalog: dict[str, Any]) -> list[str]:
+    """catalog_problems for a catalog read back out of a shop.js with no shop.json beside it."""
+    problems: list[str] = []
+    for sku, item in catalog.items():
+        if not isinstance(item, dict):
+            problems.append(f"SKU {sku!r} must be an object")
+            continue
+        flag = item.get("inStock", False)
+        if not isinstance(flag, bool):
+            problems.append(f"SKU {sku!r}: inStock must be true or false, not {json.dumps(flag, ensure_ascii=False)}")
+        if flag and not is_payment_link(item.get("paymentLink", "")):
+            problems.append(
+                f"SKU {sku!r} is in stock but its payment link is not "
+                f"https://buy.stripe.com/<id>: {json.dumps(item.get('paymentLink', ''), ensure_ascii=False)}"
+            )
+    return problems
+
+
 def audit_shop(
     target_path: str | os.PathLike[str],
     *,
     shop_json_path: str | os.PathLike[str] | None = None,
-    live: bool = False,
-    url_checker: UrlChecker | None = None,
+    costs_path: str | os.PathLike[str] | None = None,
 ) -> AuditReport:
-    """Audit HTML SKU cards, prices, download links, shop.js sync, economics, and optional live Stripe URLs."""
+    """Audit SKU cards, prices, download links, shop.js state, runtime copy, and unit economics."""
     target = os.path.abspath(os.fspath(target_path))
     docs_dir, resolved_json, resolved_js = _resolve_paths(target, shop_json_path)
     report = AuditReport(
@@ -307,36 +311,52 @@ def audit_shop(
 
     shop_data: dict[str, Any] | None = None
     catalog: dict[str, dict[str, Any]] = {}
+    # None when the storefront predates SHOP_CONFIG and keeps its copy inside shop.js itself.
+    config: dict[str, Any] | None = None
+
+    actual_js: str | None = None
+    if resolved_js is not None:
+        with open(resolved_js, "r", encoding="utf-8", newline="") as fh:
+            actual_js = fh.read()
 
     if resolved_json is not None:
         try:
             shop_data = load_shop_json(resolved_json)
-            catalog = build_public_catalog(shop_data)
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             report.errors.append(f"Invalid shop.json ({resolved_json}): {exc}")
-
-        if shop_data is not None and resolved_js is not None:
-            expected_js = render_shop_js(shop_data)
-            with open(resolved_js, "r", encoding="utf-8") as fh:
-                actual_js = fh.read()
-            if actual_js != expected_js:
-                report.errors.append(
-                    f"{os.path.basename(resolved_js)} is out of sync with shop.json (run `craft-shop sync`)"
-                )
-        elif shop_data is not None and resolved_js is None:
-            report.errors.append(f"Missing compiled docs/shop.js in {docs_dir} (run `craft-shop sync`)")
-    elif resolved_js is not None:
+        if shop_data is not None:
+            problems = catalog_problems(shop_data)
+            report.errors.extend(problems)
+            catalog = build_public_catalog(shop_data, strict=False)
+            config = build_public_config(shop_data)
+            if actual_js is None:
+                report.errors.append(f"Missing compiled docs/shop.js in {docs_dir} (run `craft-shop sync shop.json`)")
+            elif not problems:
+                state, differences, _ = output_state(actual_js, shop_data)
+                if state == HAND_EDITED:
+                    report.errors.append(
+                        f"shop.js was edited by hand ({'; '.join(differences)}); "
+                        "move the change into shop.json, then run `craft-shop sync shop.json`"
+                    )
+                elif state != IN_SYNC:
+                    report.errors.append("shop.js is out of date with shop.json (run `craft-shop sync shop.json`)")
+    elif actual_js is not None:
         try:
-            with open(resolved_js, "r", encoding="utf-8") as fh:
-                catalog = parse_shop_js_catalog(fh.read())
-        except Exception as exc:
+            catalog = parse_shop_js_catalog(actual_js)
+        except ValueError as exc:
             report.errors.append(f"Failed to parse {resolved_js}: {exc}")
+        else:
+            report.errors.extend(_shop_js_catalog_problems(catalog))
+            catalog = {sku: item for sku, item in catalog.items() if isinstance(item, dict)}
+        try:
+            config = parse_shop_js_object(actual_js, "SHOP_CONFIG")
+        except ValueError:
+            config = None
     else:
         report.errors.append(f"Neither shop.json nor {os.path.join(docs_dir, 'shop.js')} found")
 
     report.catalog_skus = list(catalog.keys())
 
-    # Parse all top-level HTML files in docs/.
     html_files = sorted(f for f in os.listdir(docs_dir) if f.lower().endswith(".html"))
     report.html_files = html_files
     if not html_files:
@@ -344,13 +364,15 @@ def audit_shop(
 
     all_cards: list[HtmlSkuCard] = []
     seen_downloads: set[str] = set()
+    status_copy_files: list[str] = []
     for fname in html_files:
-        fpath = os.path.join(docs_dir, fname)
-        cards, downloads = _parse_html_file(fpath)
-        all_cards.extend(cards)
-        for rel_href in downloads:
+        page = _parse_html_file(os.path.join(docs_dir, fname))
+        all_cards.extend(page.cards)
+        if not all(page.status_copy_overrides):
+            status_copy_files.append(fname)
+        for rel_href in page.download_links:
             seen_downloads.add(rel_href)
-            resolved_file = os.path.normpath(os.path.join(docs_dir, rel_href))
+            resolved_file = _download_path(docs_dir, rel_href)
             if not os.path.isfile(resolved_file):
                 report.errors.append(f"{fname}: broken download link -> {rel_href}")
             elif os.path.getsize(resolved_file) == 0:
@@ -360,7 +382,8 @@ def audit_shop(
     html_sku_set = {c.sku for c in all_cards}
     report.html_skus = sorted(html_sku_set)
 
-    # Verify bidirectional SKU parity between HTML and catalog.
+    raw_skus = (shop_data.get("skus") or {}) if shop_data is not None else {}
+
     for card in all_cards:
         if card.sku not in catalog:
             report.errors.append(f"{card.html_file}: data-sku={card.sku!r} missing from shop catalog")
@@ -371,57 +394,81 @@ def audit_shop(
             report.warnings.append(f"{card.html_file}: data-sku={card.sku!r} missing .buy-status-pill element")
 
         item = catalog[card.sku]
+        raw_sku = raw_skus.get(card.sku) if isinstance(raw_skus.get(card.sku), dict) else {}
         cta_prices = [float(m.group(1)) for m in PRICE_RE.finditer(str(item.get("cta", "")))]
-        if card.prices and cta_prices and abs(card.prices[0] - cta_prices[0]) > 0.005:
-            report.errors.append(
-                f"{card.html_file}: SKU {card.sku!r} HTML price ${card.prices[0]:g} != CTA price ${cta_prices[0]:g}"
-            )
-        if shop_data is not None:
-            raw_sku = (shop_data.get("skus") or {}).get(card.sku, {})
-            retail = raw_sku.get("retail_price", raw_sku.get("retailPrice"))
-            if retail is not None and card.prices and abs(card.prices[0] - float(retail)) > 0.005:
+        retail = raw_sku.get("retail_price", raw_sku.get("retailPrice"))
+        ship = raw_sku.get("customer_ship", raw_sku.get("customerShip"))
+
+        if card.prices:
+            if cta_prices and abs(card.prices[0] - cta_prices[0]) > 0.005:
+                report.errors.append(
+                    f"{card.html_file}: SKU {card.sku!r} HTML price ${card.prices[0]:g} != CTA price ${cta_prices[0]:g}"
+                )
+            if retail is not None and abs(card.prices[0] - float(retail)) > 0.005:
                 report.errors.append(
                     f"{card.html_file}: SKU {card.sku!r} HTML price ${card.prices[0]:g} != shop.json retail_price ${float(retail):g}"
                 )
-            if retail is not None and cta_prices and abs(cta_prices[0] - float(retail)) > 0.005:
-                report.errors.append(
-                    f"SKU {card.sku!r} CTA price ${cta_prices[0]:g} != shop.json retail_price ${float(retail):g}"
-                )
-            ship = raw_sku.get("customer_ship", raw_sku.get("customerShip"))
-            if ship is not None and card.ship_prices and abs(card.ship_prices[0] - float(ship)) > 0.005:
-                report.errors.append(
-                    f"{card.html_file}: SKU {card.sku!r} HTML shipping ${card.ship_prices[0]:g} != shop.json customer_ship ${float(ship):g}"
-                )
-
-    for sku, item in catalog.items():
-        if sku not in html_sku_set:
-            report.errors.append(f"Catalog SKU {sku!r} has no matching [data-sku] card in docs/*.html")
-        link = str(item.get("paymentLink") or "").strip()
-        if item.get("inStock") and not link.startswith("https://"):
-            report.errors.append(f"SKU {sku!r} is marked inStock=true without an https:// paymentLink")
-        if link and not link.startswith("https://buy.stripe.com/"):
-            report.warnings.append(f"SKU {sku!r} paymentLink is not a standard https://buy.stripe.com/ URL")
-
-    # Unit economics gate when shop.json is present.
-    if shop_data is not None:
-        econ_report: EconomicsReport = evaluate_economics(shop_data)
-        report.economics = econ_report.to_dict()
-        for err in econ_report.errors:
-            report.errors.append(f"Economics: {err}")
-
-    # Optional live Stripe Payment Link verification.
-    if live:
-        checker = url_checker or check_live_stripe_url
-        for sku, item in catalog.items():
-            link = str(item.get("paymentLink") or "").strip()
-            if not link.startswith("https://buy.stripe.com/"):
-                continue
-            ok, code, detail = checker(link)
-            report.live_links.append(
-                LiveLinkResult(sku=sku, url=link, ok=ok, status_code=code, detail=detail)
+        elif cta_prices or retail is not None:
+            why = "no price in its .buy-price" if card.has_price else "the card has no .buy-price"
+            report.warnings.append(f"{card.html_file}: SKU {card.sku!r} price parity NOT CHECKED: {why}")
+        if retail is not None and cta_prices and abs(cta_prices[0] - float(retail)) > 0.005:
+            report.errors.append(
+                f"SKU {card.sku!r} CTA price ${cta_prices[0]:g} != shop.json retail_price ${float(retail):g}"
             )
-            if not ok:
-                report.errors.append(f"Live Stripe link failed for SKU {sku!r} ({link}): {detail}")
+        if ship is not None:
+            if card.ship_prices:
+                if abs(card.ship_prices[0] - float(ship)) > 0.005:
+                    report.errors.append(
+                        f"{card.html_file}: SKU {card.sku!r} HTML shipping ${card.ship_prices[0]:g} != shop.json customer_ship ${float(ship):g}"
+                    )
+            else:
+                why = "no price in its .buy-ship" if card.has_ship else "the card has no .buy-ship"
+                report.warnings.append(f"{card.html_file}: SKU {card.sku!r} shipping parity NOT CHECKED: {why}")
+
+    unclassed: list[str] = []
+    for sku, item in catalog.items():
+        cards = [c for c in all_cards if c.sku == sku]
+        if not cards:
+            report.errors.append(f"Catalog SKU {sku!r} has no matching [data-sku] card in docs/*.html")
+        link = str(item.get("paymentLink") or "")
+        if link and not item.get("inStock") and not is_payment_link(link):
+            report.warnings.append(f"SKU {sku!r} paymentLink is not a https://buy.stripe.com/<id> URL")
+        if not str(item.get("cta") or "").strip() and not (cards and all(c.cta_in_stock_text for c in cards)):
+            report.errors.append(f"SKU {sku!r} has an empty cta, so its buy link would have no label")
+        if not item.get("ctaClass") and not (cards and all(c.cta_class_attr for c in cards)):
+            unclassed.append(sku)
+
+    if config is not None:
+        if unclassed and not config.get("ctaClass"):
+            report.errors.append(
+                f"runtime.ctaClass is not set and SKU(s) {', '.join(unclassed)} have no class of their own, "
+                "so the buy link would get the runtime's built-in classes"
+            )
+        if status_copy_files and not config.get("statusCopy"):
+            report.errors.append(
+                f"{', '.join(status_copy_files)}: [data-buy-status-copy] is present but runtime.statusCopy is empty, "
+                "so an in-stock page would keep its out-of-stock sentence"
+            )
+
+    if shop_data is not None and resolved_json is not None:
+        try:
+            econ = evaluate_shop_economics(resolved_json, shop_data, costs_path=costs_path)
+        except (OSError, ValueError) as exc:
+            report.errors.append(f"Economics: {exc}")
+        else:
+            report.economics = econ.to_dict()
+            report.errors.extend(f"Economics: {err}" for err in econ.errors)
+            if econ.costs_source == NO_COSTS:
+                report.warnings.append(
+                    f"Unit economics NOT EVALUATED: no costs found (add a git-ignored {COSTS_FILENAME} "
+                    "beside shop.json or pass --costs FILE)"
+                )
+            elif econ.not_evaluated:
+                report.warnings.append(
+                    "Unit economics NOT EVALUATED: "
+                    + "; ".join(f"{n.sku} (missing {', '.join(n.missing)})" for n in econ.not_evaluated)
+                )
+            report.warnings.extend(econ.notes)
 
     return report
 
@@ -435,12 +482,14 @@ def format_audit_summary(report: AuditReport) -> str:
         f"  SKUs: catalog={report.catalog_skus}  |  html={report.html_skus}",
         f"  Verified download links: {len(report.checked_pdfs)}",
     ]
-    if report.economics is not None:
-        econ_status = "PASS" if report.economics.get("ok") else "FAIL"
-        lines.append(f"  Unit economics: {econ_status}")
-    if report.live_links:
-        passed = sum(1 for item in report.live_links if item.ok)
-        lines.append(f"  Live Stripe links: {passed}/{len(report.live_links)} OK")
+    econ = report.economics
+    if econ is not None and not econ["not_evaluated"]:
+        if econ["errors"]:
+            lines.append("  Unit economics: FAIL")
+        elif any(s["min_margin_pct"] is not None for s in econ["skus"]):
+            lines.append("  Unit economics: PASS")
+        else:
+            lines.append("  Unit economics: evaluated; no minimum margin given")
     for err in report.errors:
         lines.append(f"  ERROR: {err}")
     for warn in report.warnings:
