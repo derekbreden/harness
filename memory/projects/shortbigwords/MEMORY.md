@@ -1,5 +1,5 @@
 - [Build environment](build-environment.md) — Homebrew Python vs PlatformIO venv, headless Chrome smooth-scroll quirk, sibling `polite-confessions` path
-- [Direct sales setup](direct-sales-setup.md) — `docs/shop.js` per-SKU Stripe Payment Link toggle, Lulu project IDs (`84gzm44`, `zmq5nmj`), and pointer to untracked local tax/Stripe record
+- [Direct sales setup](direct-sales-setup.md) — `shop.json` per-SKU `in_stock` toggle compiled to `docs/shop.js` by `craft-shop sync`, Lulu project IDs (`84gzm44`, `zmq5nmj`), and pointer to untracked local tax/Stripe record
 - [Modal film cloud renders](modal-film-render.md) — `film/build_film.py`, `film/render.mjs`, and `film/modal_render.py` fan out all 20 Chromium + `bt709` FFmpeg scenes across Modal `sbw-render` in `derekbreden` via `modal-python` + lockbox `modal-token-id`/`modal`
 - [Series authoring & Book 2 status](series-authoring.md) — repo-root `AGENTS.md` + `series/` pack (bible, pedagogy, art bible, 7-stage process), tentative placeholder status of website Books 2–4 cards, and pointer to untracked local private-source memory
 - [YouTube channel & release packager](youtube-channel.md) — live `@shortbigwords` Brand Account (`UCusdxKUUBk616ylo7UF5w6w`), Book 1 film (`youtu.be/3zezsMhZOpg`), and deterministic `film/youtube_package.py` + `film/build_film.py` tooling
