@@ -1,21 +1,23 @@
 ---
 name: pcb-gerber-check
-description: "Checking a tscircuit board's Gerbers independently of its own scorecard — which venv has shapely, the Gerber subset the exporter writes, where the layers sit"
+description: "Independent Gerber verification via the installed `gerber-check` CLI (`harness/craft/pcb-gerber-check/`), tested on `leak-stick`, `reed-stick`, and `pcba`, plus board-specific JLCPCB zip quirks"
 metadata:
-  node_type: memory
   type: reference
-  originSessionId: 5aa8d693-a6b3-46fa-9728-2cfb33484482
-  modified: 2026-11-29T04:59:23.815Z
+  model: Antigravity, gemini-4-neon, xhigh effort
 ---
 
-A board folder's `out/<board>.gerbers.zip` holds `F_Cu.gbr`, `B_Cu.gbr`, mask, paste and silk layers, `Edge_Cuts.gbr`, `drill.drl`, plus `bom.csv` and `pick_and_place.csv`: the same set that gets uploaded to JLCPCB.
+Run `gerber-check` directly on each board's JLCPCB fab bundle (`hardware/pcb/<board>/out/<board>.gerbers.zip`, which holds copper layers, mask, paste, silk, `Edge_Cuts.gbr`, `drill.drl`, `drill_npth.drl`, `bom.csv`, and `pick_and_place.csv`):
 
-The exporter (circuit-json-to-gerber) writes a small Gerber subset: round and rectangular apertures, `G36`/`G37` regions, `%LPD%`/`%LPC%` polarity, `D01`/`D02`/`D03`, coordinates in mm × 10⁶. A copper pour is one dark rectangle followed by clear-polarity cutouts, then the pads and traces drawn dark again. About 150 lines of Python rebuild each layer as polygons.
+```sh
+gerber-check hardware/pcb/<board>/out/<board>.gerbers.zip \
+  --min-clearance-mm 0.127 \
+  --render /tmp/<board>-gerber.png
+```
 
-`tools/cad-venv/bin/python3` has shapely, numpy, scipy and PIL. `tools/pcb-venv` has numpy, PIL and matplotlib, without shapely. `gerbv` is not installed.
-
-With shapely: union the dark shapes, subtract the clear ones, split into islands, join top and bottom islands at each drill hit, then list which pads share an island. That gives the nets as built in copper and the clearance between them, with no reliance on the board's own checks.
-
-The paste layer flashes the fiducials as well as the pads. The bottom silkscreen is a mirrored copy of the top legend, written on purpose by `hardware/pcb/pcba/render-board.ts`.
-
-As of 2026-11-28, on the reed stick (`hardware/pcb/reed-stick`).
+- **Tooling:** `~/.local/bin/gerber-check` (from `~/Developer/harness/craft/pcb-gerber-check/`, backed by `~/.local/share/harness/gerber-venv` with `shapely` + `Pillow`; see [[craft-studio]]). Reconstructs dark-minus-clear RS-274X copper polygons and Excellon drills independently of tscircuit's own checks and verifies connected nets, per-layer inter-net copper clearances, minimum drill/annular rings, NPTH/edge pullback, and paste-to-pad alignment (`--json`, `--render`, `--fail-on-warn`).
+- **Verified boards (2026-12-07):**
+  - `hardware/pcb/leak-stick/out/leak-stick.gerbers.zip` — 2-layer (`F_Cu`, `B_Cu`), 15 nets, min clearance `0.3462 mm`, `PASS`.
+  - `hardware/pcb/reed-stick/out/reed-stick.gerbers.zip` — 2-layer (`F_Cu`, `B_Cu`), 8 nets, min clearance `0.3959 mm`, `PASS`.
+  - `hardware/pcb/pcba/out/pcba.gerbers.zip` — 4-layer (`F_Cu`, `In1_Cu`, `In2_Cu`, `B_Cu`), 176 nets, min clearance `0.1500 mm`, `WARN` only on NPTH-to-copper `0.1974 mm` vs `0.20 mm` default.
+- **Board quirks:** the paste layer flashes fiducials as well as pads (all land on copper pads, so `paste_to_pad` passes). The bottom silkscreen is a mirrored copy of the top legend, written on purpose by `hardware/pcb/pcba/render-board.ts`.
+- **Pre-order PCBA checklist:** `~/Developer/harness/craft/pcb-gerber-check/SKILL.md` (`references/review-checklist.md`) holds the closed 7-section pre-order review checklist.
