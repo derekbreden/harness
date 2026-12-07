@@ -24,9 +24,15 @@ DEFAULT_CAST: dict[str, dict[str, str]] = {
 CHAR_CEILING_WARN = 1400
 DURATION_CEILING_WARN_SEC = 70.0
 EST_WORDS_PER_SEC = 2.45
+# Every take bills the whole stream again, so more than this needs an explicit override.
+MAX_TAKES = 3
+LOCKBOX_HINT = "lockbox run -e elevenlabs -- audio-post record ..."
 
 MODAL_WHISPER = shutil.which("modal-whisper") or os.path.expanduser("~/.local/bin/modal-whisper")
-MLX_WHISPER = os.path.expanduser("~/.local/share/harness/video-venv/bin/mlx_whisper")
+
+
+def _network_disabled() -> bool:
+    return os.environ.get("HARNESS_AUDIO_NO_NETWORK", "").strip().lower() in ("1", "true", "yes")
 
 
 def _sha256_file(path: str) -> str:
@@ -106,48 +112,28 @@ def prepare_script(script: dict[str, Any], *, add_warmup: bool = True) -> dict[s
 
 
 def run_whisper_align(wav_path: str, out_dir: str) -> str:
-    """Align a 48 kHz mono WAV via modal-whisper (or local mlx_whisper fallback) and return JSON path."""
-    use_modal = (
-        os.environ.get("HARNESS_WHISPER_BACKEND", "modal").lower() != "local"
-        and MODAL_WHISPER
-        and os.path.exists(MODAL_WHISPER)
-    )
-    if use_modal:
-        cmd = [
-            MODAL_WHISPER,
-            wav_path,
-            "--language",
-            "en",
-            "--word-timestamps",
-            "True",
-            "--condition-on-previous-text",
-            "False",
-            "--temperature",
-            "0",
-            "--output-dir",
-            out_dir,
-            "--output-format",
-            "json",
-        ]
-    else:
-        cmd = [
-            MLX_WHISPER,
-            wav_path,
-            "--model",
-            "mlx-community/whisper-base.en-mlx",
-            "--language",
-            "en",
-            "--word-timestamps",
-            "True",
-            "--condition-on-previous-text",
-            "False",
-            "--temperature",
-            "0",
-            "--output-dir",
-            out_dir,
-            "--output-format",
-            "json",
-        ]
+    """Align a 48 kHz mono WAV with modal-whisper (Modal GPU) and return the word-timestamp JSON path."""
+    if not (MODAL_WHISPER and os.path.exists(MODAL_WHISPER)):
+        raise FileNotFoundError(
+            "modal-whisper is not installed (run ~/Developer/harness/install.sh), "
+            "or pass --no-whisper and align the take separately"
+        )
+    cmd = [
+        MODAL_WHISPER,
+        wav_path,
+        "--language",
+        "en",
+        "--word-timestamps",
+        "True",
+        "--condition-on-previous-text",
+        "False",
+        "--temperature",
+        "0",
+        "--output-dir",
+        out_dir,
+        "--output-format",
+        "json",
+    ]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     stem = os.path.splitext(os.path.basename(wav_path))[0]
     return os.path.join(out_dir, f"{stem}.json")
@@ -164,6 +150,8 @@ def _record_single_stream(
     output_format: str,
     run_whisper: bool,
 ) -> dict[str, Any]:
+    if _network_disabled():
+        raise RuntimeError("HARNESS_AUDIO_NO_NETWORK is set: refusing to call ElevenLabs")
     inputs = [{"voice_id": cast[t["speaker"]]["voice_id"], "text": t["text"]} for t in turns]
     payload = {"model_id": model_id, "inputs": inputs}
     req = urllib.request.Request(
@@ -204,15 +192,22 @@ def _record_single_stream(
         check=True,
     )
 
+    # The take is paid for once the audio is on disk, so an alignment failure is recorded
+    # with the take instead of losing its metadata.
     whisper_path: str | None = None
+    whisper_error: str | None = None
     words: list[dict[str, Any]] = []
     transcript = ""
     if run_whisper:
-        whisper_path = run_whisper_align(wav_path, out_dir)
-        with open(whisper_path, encoding="utf-8") as f:
-            wdata = json.load(f)
-        words = [w for seg in wdata.get("segments", []) for w in seg.get("words", [])]
-        transcript = " ".join(seg["text"].strip() for seg in wdata.get("segments", []))
+        try:
+            whisper_path = run_whisper_align(wav_path, out_dir)
+            with open(whisper_path, encoding="utf-8") as f:
+                wdata = json.load(f)
+            words = [w for seg in wdata.get("segments", []) for w in seg.get("words", [])]
+            transcript = " ".join(seg["text"].strip() for seg in wdata.get("segments", []))
+        except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+            whisper_path = None
+            whisper_error = f"{type(exc).__name__}: {exc}"
 
     vsegs = res.get("voice_segments", [])
     dur = float(vsegs[-1]["end_time_seconds"]) if vsegs else (float(words[-1]["end"]) if words else 0.0)
@@ -239,6 +234,8 @@ def _record_single_stream(
         "mp3_path": mp3_path,
         "wav_path": wav_path,
         "whisper_json_path": whisper_path,
+        "whisper_error": whisper_error,
+        "recorded_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "sha256": {
             "mp3": _sha256_file(mp3_path),
             "wav": _sha256_file(wav_path),
@@ -254,6 +251,13 @@ def _record_single_stream(
     return meta
 
 
+def _write_json_atomic(path: str, data: dict[str, Any]) -> None:
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
 def record_script(
     script_path: str,
     out_dir: str,
@@ -263,8 +267,13 @@ def record_script(
     add_warmup: bool = True,
     run_whisper: bool = True,
     dry_run: bool = False,
+    allow_extra_takes: bool = False,
 ) -> dict[str, Any]:
-    """Record whole-script single takes via ElevenLabs eleven_v4 and write SHA-256 provenance.json."""
+    """Record whole-script single takes via ElevenLabs eleven_v4 and write SHA-256 provenance.json.
+
+    `provenance.json` is rewritten after every take, so a failure part-way leaves a record of
+    each take already paid for. More than MAX_TAKES takes needs `allow_extra_takes`.
+    """
     with open(script_path, encoding="utf-8") as f:
         raw_script = json.load(f)
     prep = prepare_script(raw_script, add_warmup=add_warmup)
@@ -274,7 +283,16 @@ def record_script(
             raise ValueError(f"Stream {stream_filter!r} not in {sorted(streams)}")
         streams = {stream_filter: streams[stream_filter]}
 
-    os.makedirs(out_dir, exist_ok=True)
+    chars_per_pass = sum(len(str(t["text"])) for turns in streams.values() for t in turns)
+    if takes < 1:
+        raise ValueError(f"--takes must be at least 1 (got {takes})")
+    if takes > MAX_TAKES and not allow_extra_takes:
+        raise ValueError(
+            f"--takes {takes} is above the cap of {MAX_TAKES}: every take bills the whole script again "
+            f"({chars_per_pass} characters per pass, {chars_per_pass * takes} in total). "
+            "Pass --allow-extra-takes to record that many on purpose."
+        )
+
     plan_summary = {
         "script_path": os.path.abspath(script_path),
         "script_sha256": _sha256_file(script_path),
@@ -284,6 +302,8 @@ def record_script(
         "cast": prep["cast"],
         "warnings": prep["warnings"],
         "dry_run": dry_run,
+        "takes_requested": takes,
+        "billable_chars": chars_per_pass * takes,
         "streams": {
             s: {
                 "turn_count": len(turns),
@@ -299,12 +319,15 @@ def record_script(
     if dry_run:
         return plan_summary
 
+    if _network_disabled():
+        raise RuntimeError("HARNESS_AUDIO_NO_NETWORK is set: refusing to call ElevenLabs")
     api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError(
-            "ELEVENLABS_API_KEY missing from environment; run via: lockbox run -e elevenlabs -- audio-post record ..."
-        )
+        raise RuntimeError(f"ELEVENLABS_API_KEY missing from environment; run via: {LOCKBOX_HINT}")
 
+    os.makedirs(out_dir, exist_ok=True)
+    prov_path = os.path.join(out_dir, "provenance.json")
+    plan_summary["provenance_json"] = prov_path
     for sname, turns in streams.items():
         for take_i in range(1, takes + 1):
             tname = f"{sname}_t{take_i}"
@@ -318,10 +341,13 @@ def record_script(
                 output_format=prep["output_format"],
                 run_whisper=run_whisper,
             )
+            if meta.get("whisper_error"):
+                plan_summary["warnings"].append(
+                    f"Take {tname!r} was recorded but word alignment failed ({meta['whisper_error']}); "
+                    f"align it with: modal-whisper {meta['wav_path']} --word-timestamps True "
+                    f"--output-format json --output-dir {out_dir}"
+                )
             plan_summary["takes"].append(meta)
+            _write_json_atomic(prov_path, plan_summary)
 
-    prov_path = os.path.join(out_dir, "provenance.json")
-    with open(prov_path, "w", encoding="utf-8") as f:
-        json.dump(plan_summary, f, indent=2)
-    plan_summary["provenance_json"] = prov_path
     return plan_summary

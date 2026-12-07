@@ -14,7 +14,7 @@ from scipy.fft import dct, rfft, rfftfreq
 from scipy.io import wavfile
 from scipy.signal import butter, sosfiltfilt
 
-from .dsp import SR, load_audio_f64
+from .dsp import SR, _note_overs, load_audio_f64
 
 
 def _hz_to_mel(hz: np.ndarray) -> np.ndarray:
@@ -207,11 +207,16 @@ def evaluate_clips(
         if embs:
             c = np.mean(embs, axis=0)
             centroids[spk] = c / (np.linalg.norm(c) + 1e-12)
-        takes_used = sorted({str(x.get("take", "")).strip() for x in items if str(x.get("take", "")).strip()})
+        take_names = [str(x.get("take", "")).strip() for x in items]
+        takes_used = sorted({t for t in take_names if t})
+        unnamed = sum(1 for t in take_names if not t)
+        # Without take names on every clip, one take cannot be told from several: report unknown.
+        single_take_ok: bool | None = False if len(takes_used) > 1 else (None if unnamed else True)
         baselines[spk] = {
             "count": len(items),
             "takes_used": takes_used,
-            "single_take_ok": len(takes_used) <= 1,
+            "clips_without_take": unnamed,
+            "single_take_ok": single_take_ok,
             "median_rms_db": round(float(np.median(rms_vals)), 2) if rms_vals else -99.0,
             "rms_std_db": round(float(np.std(rms_vals)), 2) if rms_vals else 0.0,
             "median_f0_hz": round(float(np.median(f0_vals)), 1) if f0_vals else 0.0,
@@ -315,9 +320,24 @@ def evaluate_clips(
         r["reasons"] = reasons
         summary[status] += 1
 
+    provenance_notes: list[str] = []
+    if enforce_single_take:
+        for spk, b in baselines.items():
+            if b["single_take_ok"] is None:
+                provenance_notes.append(
+                    f"{spk}: {b['clips_without_take']} of {b['count']} clip(s) carry no take name, "
+                    "so single-take provenance was not verified"
+                )
+                summary["WARN"] += 1
+
     ladder_result: dict[str, Any] = {"checked": False, "passed": True, "order": [], "detail": ""}
     if pitch_ladder and len(pitch_ladder) >= 2:
         present = [s for s in pitch_ladder if s in baselines and baselines[s]["median_f0_hz"] > 0]
+        if len(present) < 2:
+            ladder_result["detail"] = (
+                f"not checked: only {len(present)} of the listed speakers ({', '.join(pitch_ladder)}) "
+                "have voiced clips in this audit"
+            )
         if len(present) >= 2:
             f0s = [baselines[s]["median_f0_hz"] for s in present]
             ok = all(f0s[i] < f0s[i + 1] for i in range(len(f0s) - 1))
@@ -339,6 +359,7 @@ def evaluate_clips(
         "overall_status": overall,
         "summary": summary,
         "pitch_ladder": ladder_result,
+        "provenance_notes": provenance_notes,
         "baselines": baselines,
         "inter_speaker_cosine": sep_matrix,
         "clips": clean_records,
@@ -385,10 +406,37 @@ def export_ear_reels(
         mp3_path = os.path.join(out_dir, f"reel_{spk}.mp3")
         with tempfile.TemporaryDirectory(prefix="harness_reel_") as td:
             wav_p = os.path.join(td, f"reel_{spk}.wav")
+            _note_overs(f"reel_{spk}.mp3 clipped at full scale", full, limit=0.99)
             wavfile.write(wav_p, sr, np.clip(full, -0.99, 0.99).astype(np.float32))
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", wav_p, "-b:a", "192k", mp3_path], check=True)
         reels[spk] = {"mp3": mp3_path, "dur": round(len(full) / float(sr), 2), "count": len(cues), "cues": cues}
     return reels
+
+
+def _resolve_clip_path(entry: dict[str, Any], base_dir: str) -> str:
+    """Find a manifest clip on disk whatever directory the audit runs from.
+
+    `file` is relative to the manifest. `path` may be absolute, relative to the manifest, or
+    (older manifests) relative to the directory `slice` was run from.
+    """
+    candidates: list[str] = []
+    name = str(entry.get("file") or "")
+    path = str(entry.get("path") or "")
+    if name:
+        candidates.append(os.path.join(base_dir, name))
+    if path:
+        if os.path.isabs(path):
+            candidates.append(path)
+        else:
+            candidates += [
+                os.path.join(base_dir, path),
+                os.path.join(base_dir, os.path.basename(path)),
+                os.path.abspath(path),
+            ]
+    for cand in candidates:
+        if os.path.isfile(cand):
+            return cand
+    raise FileNotFoundError(f"Clip {entry.get('id')!r}: no audio file at any of {candidates}")
 
 
 def _load_clips_from_source(source_path: str, audio_override: str | None = None, sr: int = SR) -> list[dict[str, Any]]:
@@ -436,9 +484,8 @@ def _load_clips_from_source(source_path: str, audio_override: str | None = None,
 
         for entry in raw_clips:
             e = dict(entry)
-            if "path" in e and e["path"]:
-                p = e["path"] if os.path.isabs(e["path"]) else os.path.join(base_dir, e["path"])
-                e["_audio"] = load_audio_f64(p, sr=sr, stereo=False)
+            if e.get("path") or e.get("file"):
+                e["_audio"] = load_audio_f64(_resolve_clip_path(e, base_dir), sr=sr, stereo=False)
             elif stem_audio is not None and "start" in e and "end" in e:
                 i0 = max(0, int(round(float(e.get("clip_start", e["start"])) * sr)))
                 i1 = min(len(stem_audio), int(round(float(e.get("clip_end", e["end"])) * sr)))

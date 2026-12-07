@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -19,10 +20,12 @@ CLI_BIN = os.path.join(AUDIO_POST_ROOT, "audio-post")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
+from harness_audio import record as record_module
 from harness_audio.audit import audit_voices
 from harness_audio.dsp import (
     SR,
     VOCAL_PRESETS,
+    MasterTargetError,
     active_rms,
     apply_score_ducking,
     apply_studio_er,
@@ -33,9 +36,16 @@ from harness_audio.dsp import (
     synthesize_room_tone,
     write_wav_f32,
 )
-from harness_audio.record import prepare_script
-from harness_audio.slicer import HotCutError, assert_cold_cut, slice_phrases
-from harness_audio.verify import verify_audio
+from harness_audio.record import MAX_TAKES, prepare_script, record_script
+from harness_audio.slicer import (
+    HotCutError,
+    PhraseAlignmentError,
+    assert_cold_cut,
+    resolve_word_spans,
+    slice_phrases,
+    slice_to_dir,
+)
+from harness_audio.verify import _panel_spectrogram, verify_audio
 
 
 def _synth_voice_tone(dur_s: float, f0: float = 150.0, amp: float = 0.14, sr: int = SR) -> np.ndarray:
@@ -209,7 +219,18 @@ class TestAudioPostVerify(unittest.TestCase):
             rep = verify_audio(wav_p, os.path.join(td, "qa"))
             self.assertEqual(rep["gates"]["digital_black"]["status"], "FAIL")
             self.assertGreaterEqual(len(rep["digital_black_dropouts"]), 1)
-            self.assertGreaterEqual(rep["digital_black_dropouts"][0]["dur_ms"], 1000.0)
+            gap = rep["digital_black_dropouts"][0]
+            self.assertGreaterEqual(gap["dur_ms"], 1000.0)
+            self.assertEqual(gap["channels"], "L+R")
+            detail = rep["gates"]["digital_black"]["detail"]
+            self.assertIn(f"{gap['start_sec']:.2f}-{gap['end_sec']:.2f}s", detail)
+            self.assertIn("--allow-digital-silence", detail)
+
+            # A film with scripted silent beats opts out: same spans, reported without failing.
+            rep_allowed = verify_audio(wav_p, os.path.join(td, "qa_allowed"), allow_digital_silence=True)
+            self.assertEqual(rep_allowed["gates"]["digital_black"]["status"], "WARN")
+            self.assertEqual(rep_allowed["digital_black_dropouts"], rep["digital_black_dropouts"])
+            self.assertIn("allowed by --allow-digital-silence", rep_allowed["gates"]["digital_black"]["detail"])
 
 
 class TestAudioPostSlicerAuditRecord(unittest.TestCase):
@@ -300,6 +321,395 @@ class TestAudioPostSlicerAuditRecord(unittest.TestCase):
         res = subprocess.run([CLI_BIN, "presets", "--json"], capture_output=True, text=True, check=True)
         data = json.loads(res.stdout)
         self.assertIn("roger-baritone", data)
+
+
+def _tone(dur_s: float, level_db: float = -16.0, hz: float = 997.0, sr: int = SR) -> np.ndarray:
+    """Stereo sine whose BS.1770 loudness equals level_db LUFS by construction (997 Hz, both channels)."""
+    t = np.arange(int(round(dur_s * sr))) / float(sr)
+    x = (10.0 ** (level_db / 20.0)) * np.sin(2.0 * math.pi * hz * t)
+    return np.stack([x, x], axis=1)
+
+
+def _run_cli(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([CLI_BIN, *args], capture_output=True, text=True, env=env)
+
+
+def _offline_env() -> dict[str, str]:
+    """Environment for CLI tests that must never reach ElevenLabs, whatever the caller's shell holds."""
+    env = {k: v for k, v in os.environ.items() if k != "ELEVENLABS_API_KEY"}
+    env["HARNESS_AUDIO_NO_NETWORK"] = "1"
+    return env
+
+
+class TestLoudnessMeter(unittest.TestCase):
+    def test_meter_is_order_independent_and_matches_bs1770(self) -> None:
+        # The same two passages in either order have one integrated loudness. A meter that
+        # weights the end of the file twice reads these two files 0.8 LU apart.
+        expected = -16.0 + 10.0 * math.log10((1.0 + 10.0 ** (-8.0 / 10.0)) / 2.0)
+        with tempfile.TemporaryDirectory() as td:
+            cal = os.path.join(td, "cal.wav")
+            loud_first = os.path.join(td, "loud_first.wav")
+            quiet_first = os.path.join(td, "quiet_first.wav")
+            write_wav_f32(cal, _tone(10.0))
+            write_wav_f32(loud_first, np.vstack([_tone(10.0), _tone(10.0, -24.0)]))
+            write_wav_f32(quiet_first, np.vstack([_tone(10.0, -24.0), _tone(10.0)]))
+
+            self.assertAlmostEqual(measure_lufs(cal)["I"], -16.0, delta=0.05)
+            m_a = measure_lufs(loud_first)
+            m_b = measure_lufs(quiet_first)
+            self.assertAlmostEqual(m_a["I"], m_b["I"], delta=0.02)
+            self.assertAlmostEqual(m_a["I"], expected, delta=0.05)
+            self.assertAlmostEqual(m_a["TP"], -16.0, delta=0.1)
+
+    def test_true_peak_is_oversampled(self) -> None:
+        # fs/4 sine sampled 45 degrees off its crests: sample peak -3.9 dBFS, true peak about -0.9 dBTP.
+        k = np.arange(5 * SR)
+        x = 0.9 * np.sin(2.0 * math.pi * 0.25 * k + math.pi / 4.0)
+        self.assertAlmostEqual(20.0 * math.log10(float(np.max(np.abs(x)))), -3.93, delta=0.05)
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = os.path.join(td, "isp.wav")
+            write_wav_f32(wav_p, np.stack([x, x], axis=1))
+            self.assertGreater(measure_lufs(wav_p)["TP"], -1.5)
+
+    def test_verify_loudness_gate_is_right_at_its_edges(self) -> None:
+        # 20 s at level L then 3 s at L-8 dB measures L-0.505 LU. One file sits 0.1 LU inside the
+        # +-0.6 LU window and one 0.1 LU outside it; a quiet ending must not move either verdict.
+        tail_loss = 10.0 * math.log10((20.0 + 3.0 * 10.0 ** (-0.8)) / 23.0)
+        with tempfile.TemporaryDirectory() as td:
+            for true_lufs, verdict in ((-16.5, "PASS"), (-16.7, "FAIL"), (-15.3, "FAIL")):
+                level = true_lufs - tail_loss
+                wav_p = os.path.join(td, f"edge_{verdict}_{abs(true_lufs)}.wav")
+                write_wav_f32(wav_p, np.vstack([_tone(20.0, level), _tone(3.0, level - 8.0)]))
+                rep = verify_audio(wav_p, os.path.join(td, "qa"))
+                self.assertAlmostEqual(rep["metrics"]["integrated_lufs"], true_lufs, delta=0.05)
+                self.assertEqual(rep["gates"]["integrated_lufs"]["status"], verdict, rep["gates"]["integrated_lufs"])
+
+
+class TestVerifyInputsAndChannels(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._td = tempfile.TemporaryDirectory()
+        td = cls._td.name
+        premix, _, _ = _synth_program_with_room_tone()
+        cls.premix_wav = os.path.join(td, "premix.wav")
+        cls.master_wav = os.path.join(td, "master.wav")
+        write_wav_f32(cls.premix_wav, premix)
+        linear_master_24bit(cls.premix_wav, cls.master_wav, target_i=-16.0, target_tp=-2.0)
+        cls.master = load_audio_f64(cls.master_wav, sr=SR, stereo=True)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._td.cleanup()
+
+    def test_single_channel_dropout_is_reported(self) -> None:
+        # Left goes silent for 500 ms while right keeps its room tone: the two-channel level never drops.
+        arr = self.master.copy()
+        arr[int(2.4 * SR) : int(2.9 * SR), 0] = 0.0
+        td = self._td.name
+        wav_p = os.path.join(td, "left_drop.wav")
+        write_wav_f32(wav_p, arr)
+        rep = verify_audio(wav_p, os.path.join(td, "qa_left"))
+        self.assertEqual(rep["gates"]["digital_black"]["status"], "FAIL")
+        self.assertEqual([d["channels"] for d in rep["digital_black_dropouts"]], ["L"])
+        self.assertAlmostEqual(rep["digital_black_dropouts"][0]["start_sec"], 2.4, delta=0.03)
+        self.assertAlmostEqual(rep["digital_black_dropouts"][0]["dur_ms"], 500.0, delta=30.0)
+        rep_allowed = verify_audio(wav_p, os.path.join(td, "qa_left_allowed"), allow_digital_silence=True)
+        self.assertEqual(rep_allowed["gates"]["digital_black"]["status"], "WARN")
+        self.assertEqual([d["channels"] for d in rep_allowed["digital_black_dropouts"]], ["L"])
+
+    def test_mono_file_input(self) -> None:
+        td = self._td.name
+        wav_p = os.path.join(td, "mono.wav")
+        write_wav_f32(wav_p, self.master.mean(axis=1))
+        mono_lufs = measure_lufs(wav_p)["I"]
+        # One channel carries half the power of the same signal on two.
+        self.assertAlmostEqual(mono_lufs, -19.0, delta=0.3)
+        rep = verify_audio(wav_p, os.path.join(td, "qa_mono"), target_lufs=-19.0)
+        self.assertEqual(rep["source_probe"]["channels"], 1)
+        self.assertEqual(rep["overall_status"], "PASS", json.dumps(rep["gates"], indent=2))
+        self.assertEqual(rep["metrics"]["mono_folddown_delta_db"], 0.0)
+
+    def test_mp4_input(self) -> None:
+        td = self._td.name
+        mp4_p = os.path.join(td, "muxed.mp4")
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-v", "error",
+                "-f", "lavfi", "-i", "color=c=black:s=64x64:r=5",
+                "-i", self.master_wav,
+                "-shortest", "-c:v", "mpeg4", "-c:a", "aac", "-b:a", "256k", mp4_p,
+            ],
+            check=True,
+        )
+        rep = verify_audio(mp4_p, os.path.join(td, "qa_mp4"))
+        self.assertEqual(rep["source_probe"]["codec_name"], "aac")
+        self.assertAlmostEqual(rep["metrics"]["integrated_lufs"], -16.0, delta=0.3)
+        self.assertEqual(rep["overall_status"], "PASS", json.dumps(rep["gates"], indent=2))
+
+    def test_spectrogram_width_does_not_grow_with_duration(self) -> None:
+        rng = np.random.default_rng(3)
+        long_sig = rng.standard_normal(40 * SR) * 0.05
+        spec = _panel_spectrogram(long_sig, SR, max_cols=120, f_max=14000.0)
+        self.assertEqual(spec.shape[1], 120)
+        self.assertTrue(np.isfinite(spec).all())
+        short = _panel_spectrogram(long_sig[: SR // 10], SR, max_cols=120, f_max=14000.0)
+        self.assertLessEqual(short.shape[1], 120)
+
+    def test_cli_exit_codes_for_pass_warn_and_fail(self) -> None:
+        td = self._td.name
+        gapped = self.master.copy()
+        gapped[int(2.4 * SR) : int(2.9 * SR)] = 0.0
+        gap_wav = os.path.join(td, "gapped.wav")
+        write_wav_f32(gap_wav, gapped)
+        qa = os.path.join(td, "qa_cli")
+
+        self.assertEqual(_run_cli("verify", self.master_wav, "-o", qa).returncode, 0)
+        hole = _run_cli("verify", gap_wav, "-o", qa)
+        self.assertEqual(hole.returncode, 1, hole.stdout)
+        self.assertIn("AUDIO VERIFY: FAIL", hole.stdout)
+        self.assertIn("2.40-2.90s (500 ms, L+R)", hole.stdout)
+        self.assertIn("--allow-digital-silence", hole.stdout)
+        warn = _run_cli("verify", gap_wav, "-o", qa, "--allow-digital-silence")
+        self.assertEqual(warn.returncode, 0, warn.stdout)
+        self.assertIn("AUDIO VERIFY: WARN", warn.stdout)
+        self.assertIn("2.40-2.90s (500 ms, L+R)", warn.stdout)
+        self.assertEqual(_run_cli("verify", gap_wav, "-o", qa, "--allow-digital-silence", "--fail-on-warn").returncode, 1)
+        off_target = _run_cli("verify", self.master_wav, "-o", qa, "--target-lufs", "-23")
+        self.assertEqual(off_target.returncode, 1)
+        self.assertIn("AUDIO VERIFY: FAIL", off_target.stdout)
+
+
+class TestMasterTargetGuard(unittest.TestCase):
+    def test_master_refuses_to_write_a_miss_and_reports_the_limiter(self) -> None:
+        premix, _, _ = _synth_program_with_room_tone()
+        rng = np.random.default_rng(3)
+        for t0 in np.arange(0.9, 5.5, 0.8):
+            i = int(t0 * SR)
+            premix[i : i + 96] += 0.85 * np.hanning(96)[:, None] * np.sign(rng.standard_normal())
+        with tempfile.TemporaryDirectory() as td:
+            in_wav = os.path.join(td, "peaky.wav")
+            write_wav_f32(in_wav, np.clip(premix, -0.999, 0.999))
+
+            # Peaks sit near full scale, so reaching -16 LUFS under -2 dBTP needs the limiter,
+            # and the gain that is left falls short of the target.
+            loose = linear_master_24bit(in_wav, os.path.join(td, "loose.wav"), lufs_tol=3.0)
+            self.assertTrue(loose["limiter_engaged"])
+            self.assertFalse(loose["constant_gain_only"])
+            self.assertLessEqual(loose["TP"], -1.75)
+            shortfall = abs(loose["lufs_error"])
+            self.assertGreater(shortfall, 0.1)
+
+            strict_out = os.path.join(td, "strict.wav")
+            with self.assertRaises(MasterTargetError):
+                linear_master_24bit(in_wav, strict_out, lufs_tol=shortfall / 2.0)
+            self.assertFalse(os.path.exists(strict_out))
+
+            cli_out = os.path.join(td, "cli.wav")
+            res = _run_cli("master", "--premix", in_wav, "-o", cli_out, "--lufs-tol", f"{shortfall / 2.0:.3f}")
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("missed its loudness target", res.stderr)
+            self.assertFalse(os.path.exists(cli_out))
+
+
+class TestSliceAuditFlow(unittest.TestCase):
+    WORDS_TEXT = ["Let's", "settle", "in", "and", "begin.", "Uh-oh...", "rain.", "Good", "thing", "they", "can", "share."]
+
+    def _words(self) -> list[dict]:
+        return [{"word": f" {w}", "start": round(0.3 * i, 2), "end": round(0.3 * i + 0.25, 2)} for i, w in enumerate(self.WORDS_TEXT)]
+
+    def test_text_specs_must_start_and_end_on_their_own_words(self) -> None:
+        words = self._words()
+        specs = [
+            {"id": "_warmup_main", "warmup": True, "text": "[warm, conversational] Let's settle in and begin."},
+            {"id": "p1", "text": "Uh-oh... rain."},
+            {"id": "p2", "text": "Good thing they can share."},
+        ]
+        spans = [(r["id"], r["ws"], r["we"]) for r in resolve_word_spans(words, specs)]
+        self.assertEqual(spans, [("_warmup_main", 0, 4), ("p1", 5, 6), ("p2", 7, 11)])
+
+        wrong = [specs[0], {"id": "p1", "text": "Completely different sentence here."}, specs[2]]
+        with self.assertRaises(PhraseAlignmentError) as ctx:
+            resolve_word_spans(words, wrong)
+        self.assertIn("'p1'", str(ctx.exception))
+        self.assertIn("5:Uh-oh...", str(ctx.exception))
+
+        wrong_end = [specs[0], {"id": "p1", "text": "Uh-oh... snow."}, specs[2]]
+        with self.assertRaises(PhraseAlignmentError):
+            resolve_word_spans(words, wrong_end)
+
+        # Explicit indices are the caller's override and are taken as given.
+        explicit = [specs[0], {"id": "p1", "ws": 5, "we": 6, "text": "(untranscribable sound)"}, specs[2]]
+        self.assertEqual([(r["ws"], r["we"]) for r in resolve_word_spans(words, explicit)], [(0, 4), (5, 6), (7, 11)])
+
+        # A warm-up Whisper misheard is still discarded cleanly: it ends where the first phrase starts.
+        misheard = [{"id": "_warmup_main", "warmup": True, "text": "Completely unrelated warm up line."}, specs[1], specs[2]]
+        self.assertEqual([(r["ws"], r["we"]) for r in resolve_word_spans(words, misheard)], [(0, 4), (5, 6), (7, 11)])
+
+    def test_slice_then_audit_from_any_working_directory(self) -> None:
+        n = int(6.0 * SR)
+        take = np.zeros(n, dtype=np.float64)
+        spans = [(0.30, 1.00), (1.60, 2.40), (3.00, 3.80), (4.40, 5.20)]
+        texts = ["Let's begin.", "Wait.", "Listen.", "Done."]
+        for i, (a, b) in enumerate(spans):
+            i0, i1 = int(a * SR), int(b * SR)
+            take[i0:i1] = _synth_voice_tone(b - a + 0.01, f0=150.0 + 3 * i, amp=0.2)[: i1 - i0] * np.hanning(i1 - i0)
+        words = [{"word": " Let's", "start": 0.30, "end": 0.60}, {"word": " begin.", "start": 0.62, "end": 1.00}]
+        words += [{"word": f" {t}", "start": a, "end": b} for (a, b), t in zip(spans[1:], texts[1:])]
+        specs = [{"id": "_warmup_main", "warmup": True, "speaker": "narrator", "text": texts[0]}]
+        specs += [{"id": f"p{i}", "speaker": "narrator", "text": t} for i, t in enumerate(texts[1:], 1)]
+
+        start_dir = os.getcwd()
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as elsewhere:
+            td = os.path.realpath(td)
+            try:
+                os.chdir(td)
+                write_wav_f32("take_t1.wav", take)
+                with open("take_t1.json", "w") as f:
+                    json.dump({"segments": [{"text": " ".join(texts), "words": words}]}, f)
+                with open("specs.json", "w") as f:
+                    json.dump(specs, f)
+
+                # The documented form: every path relative to the working directory.
+                manifest = slice_to_dir("take_t1.wav", "take_t1.json", "specs.json", "out/clips")
+                self.assertEqual([c["id"] for c in manifest["clips"]], ["p1", "p2", "p3"])
+                for c in manifest["clips"]:
+                    self.assertTrue(os.path.isabs(c["path"]))
+                    self.assertEqual(c["file"], f"{c['id']}.wav")
+                rep_here = audit_voices("out/clips/clips_manifest.json", "out/audit")
+                self.assertEqual(rep_here["overall_status"], "PASS")
+                self.assertTrue(rep_here["baselines"]["narrator"]["single_take_ok"])
+
+                # A manifest written by the earlier slice held paths relative to where slice ran.
+                with open("out/clips/clips_manifest.json") as f:
+                    legacy = json.load(f)
+                for c in legacy["clips"]:
+                    c["path"] = f"out/clips/{c.pop('file')}"
+                with open("out/clips/legacy_manifest.json", "w") as f:
+                    json.dump(legacy, f)
+
+                os.chdir(elsewhere)
+                for name in ("clips_manifest.json", "legacy_manifest.json"):
+                    rep = audit_voices(os.path.join(td, "out", "clips", name), os.path.join(td, "out", f"audit_{name}"))
+                    self.assertEqual(rep["overall_status"], "PASS", name)
+
+                # The clips folder can be moved: `file` is relative to the manifest.
+                os.rename(os.path.join(td, "out", "clips"), os.path.join(td, "out", "moved"))
+                rep_moved = audit_voices(os.path.join(td, "out", "moved"), os.path.join(td, "out", "audit_moved"))
+                self.assertEqual(rep_moved["overall_status"], "PASS")
+            finally:
+                os.chdir(start_dir)
+
+    def test_audit_reports_unknown_take_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            paths = []
+            for i, f0 in enumerate((125.0, 128.0, 126.0)):
+                p = os.path.join(td, f"nar_{i}.wav")
+                write_wav_f32(p, _synth_voice_tone(1.0, f0=f0, amp=0.14))
+                paths.append(p)
+            no_take = [{"id": f"n{i}", "speaker": "narrator", "scene": "s1", "path": p} for i, p in enumerate(paths)]
+            m_none = os.path.join(td, "no_take.json")
+            with open(m_none, "w") as f:
+                json.dump(no_take, f)
+
+            rep = audit_voices(m_none, os.path.join(td, "out_none"))
+            self.assertIsNone(rep["baselines"]["narrator"]["single_take_ok"])
+            self.assertEqual(rep["overall_status"], "WARN")
+            self.assertEqual(len(rep["provenance_notes"]), 1)
+            self.assertEqual(_run_cli("audit", m_none, "-o", os.path.join(td, "o1")).returncode, 0)
+            self.assertEqual(_run_cli("audit", m_none, "-o", os.path.join(td, "o2"), "--fail-on-warn").returncode, 1)
+
+            rep_allowed = audit_voices(m_none, os.path.join(td, "out_allowed"), enforce_single_take=False)
+            self.assertEqual(rep_allowed["overall_status"], "PASS")
+
+            named = [{**c, "take": "nar_t1"} for c in no_take]
+            m_named = os.path.join(td, "named.json")
+            with open(m_named, "w") as f:
+                json.dump(named, f)
+            rep_named = audit_voices(m_named, os.path.join(td, "out_named"))
+            self.assertIs(rep_named["baselines"]["narrator"]["single_take_ok"], True)
+            self.assertEqual(rep_named["overall_status"], "PASS")
+
+
+class TestRecordIsExplicitAndBounded(unittest.TestCase):
+    SCRIPT = {"turns": [{"id": "l1", "speaker": "narrator", "text": "[warm] You wanted a glass of soda."}, {"id": "l2", "text": "One less errand."}]}
+
+    def test_record_without_key_names_the_wrapped_command_and_records_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            script = os.path.join(td, "script.json")
+            out_dir = os.path.join(td, "takes")
+            with open(script, "w") as f:
+                json.dump(self.SCRIPT, f)
+            res = _run_cli("record", script, "-o", out_dir, "--takes", "2", env=_offline_env())
+            self.assertEqual(res.returncode, 2)
+            self.assertEqual(res.stdout, "")
+            self.assertIn(f"lockbox run -e elevenlabs -- audio-post record {script} -o {out_dir} --takes 2", res.stderr)
+            self.assertFalse(os.path.exists(out_dir))
+
+    def test_dry_run_reports_billable_characters_and_caps_takes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            script = os.path.join(td, "script.json")
+            out_dir = os.path.join(td, "takes")
+            with open(script, "w") as f:
+                json.dump(self.SCRIPT, f)
+            env = _offline_env()
+
+            ok = _run_cli("record", script, "-o", out_dir, "--dry-run", "--takes", str(MAX_TAKES), env=env)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            plan = json.loads(ok.stdout)
+            per_pass = plan["streams"]["main"]["chars"]
+            self.assertEqual(plan["streams"]["main"]["warmup_id"], "_warmup_main")
+            self.assertEqual(plan["billable_chars"], per_pass * MAX_TAKES)
+            self.assertFalse(os.path.exists(out_dir))
+
+            over = _run_cli("record", script, "-o", out_dir, "--dry-run", "--takes", str(MAX_TAKES + 1), env=env)
+            self.assertEqual(over.returncode, 2)
+            self.assertIn("--allow-extra-takes", over.stderr)
+
+            allowed = _run_cli(
+                "record", script, "-o", out_dir, "--dry-run", "--takes", str(MAX_TAKES + 1), "--allow-extra-takes", env=env
+            )
+            self.assertEqual(allowed.returncode, 0, allowed.stderr)
+            self.assertEqual(json.loads(allowed.stdout)["billable_chars"], per_pass * (MAX_TAKES + 1))
+
+    def test_provenance_is_written_after_each_take(self) -> None:
+        calls: list[str] = []
+
+        def fake_take(name, turns, cast, out_dir, **kwargs):
+            calls.append(name)
+            if len(calls) == 2:
+                raise RuntimeError("simulated failure on the second take")
+            return {"name": name, "wav_path": os.path.join(out_dir, f"{name}.wav"), "whisper_error": None}
+
+        def no_network(*args, **kwargs):
+            raise AssertionError("a test reached for the network")
+
+        with tempfile.TemporaryDirectory() as td:
+            script = os.path.join(td, "script.json")
+            out_dir = os.path.join(td, "takes")
+            with open(script, "w") as f:
+                json.dump(self.SCRIPT, f)
+            env = {k: v for k, v in os.environ.items() if k != "HARNESS_AUDIO_NO_NETWORK"}
+            env["ELEVENLABS_API_KEY"] = "not-a-real-key"
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(
+                record_module, "_record_single_stream", side_effect=fake_take
+            ), mock.patch.object(record_module.urllib.request, "urlopen", side_effect=no_network):
+                with self.assertRaises(RuntimeError):
+                    record_script(script, out_dir, takes=2)
+            self.assertEqual(calls, ["main_t1", "main_t2"])
+            with open(os.path.join(out_dir, "provenance.json")) as f:
+                prov = json.load(f)
+            self.assertEqual([t["name"] for t in prov["takes"]], ["main_t1"])
+            self.assertEqual(prov["takes_requested"], 2)
+
+    def test_network_kill_switch_refuses_a_real_capture(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            script = os.path.join(td, "script.json")
+            with open(script, "w") as f:
+                json.dump(self.SCRIPT, f)
+            with mock.patch.dict(os.environ, {"ELEVENLABS_API_KEY": "not-a-real-key", "HARNESS_AUDIO_NO_NETWORK": "1"}):
+                with self.assertRaises(RuntimeError):
+                    record_script(script, os.path.join(td, "takes"))
+            self.assertFalse(os.path.exists(os.path.join(td, "takes")))
 
 
 if __name__ == "__main__":

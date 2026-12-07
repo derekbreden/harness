@@ -3,6 +3,7 @@
 from .dsp import (
     SR,
     VOCAL_PRESETS,
+    MasterTargetError,
     active_rms,
     apply_score_ducking,
     apply_studio_er,
@@ -18,13 +19,15 @@ from .dsp import (
     write_wav_24bit,
     write_wav_f32,
 )
-from .slicer import HotCutError, assert_cold_cut, calibrate_clips, slice_phrases
+from .slicer import HotCutError, PhraseAlignmentError, assert_cold_cut, calibrate_clips, slice_phrases
 from .verify import verify_audio
 
 __all__ = [
     "SR",
     "VOCAL_PRESETS",
     "HotCutError",
+    "MasterTargetError",
+    "PhraseAlignmentError",
     "active_rms",
     "apply_score_ducking",
     "apply_studio_er",

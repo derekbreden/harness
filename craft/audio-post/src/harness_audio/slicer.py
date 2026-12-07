@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import os
@@ -15,6 +16,10 @@ from .dsp import SR, load_audio_f64, write_wav_f32
 
 class HotCutError(AssertionError):
     """Raised when a phrase boundary exceeds the maximum allowed RMS cut threshold."""
+
+
+class PhraseAlignmentError(ValueError):
+    """Raised when a text-only phrase spec does not start and end on its own words in the transcript."""
 
 
 def find_post_word_silence(audio: np.ndarray, end_i: float, start_next: float, sr: int = SR) -> int:
@@ -130,10 +135,42 @@ def _norm_tokens(text: str) -> list[str]:
     return [w for w in clean.split() if w]
 
 
+def _plain(token: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(token).lower())
+
+
+def _close_spelling(a: str, b: str) -> bool:
+    return min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def _is_phrase_edge(heard: str, token: str, joined: str, *, at_start: bool) -> bool:
+    """True when a transcript word is the first (or last) word of a phrase.
+
+    `joined` is the phrase with every non-alphanumeric removed, so a word the transcript
+    hyphenates or abbreviates differently ("Uh-oh" for "uh oh") still lines up, and a close
+    spelling of the same word is accepted. A one-letter word must be that exact word.
+    """
+    if not heard or not token:
+        return False
+    if heard == token:
+        return True
+    if len(heard) < 2:
+        return False
+    piece = joined[: len(heard)] if at_start else joined[-len(heard) :]
+    return heard == piece or _close_spelling(heard, piece) or _close_spelling(heard, token)
+
+
 def resolve_word_spans(words: list[dict[str, Any]], specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Fill missing (ws, we) Whisper word indices by sequentially aligning each spec's text."""
-    w_norms = [re.sub(r"[^a-z0-9']+", "", str(w.get("word", "")).lower()) for w in words]
+    """Fill missing (ws, we) Whisper word indices by sequentially aligning each spec's text.
+
+    A text-only spec has to start and end on its own first and last words in the transcript;
+    when it does not, PhraseAlignmentError is raised instead of returning a span that would
+    slice the wrong audio. Explicit `ws`/`we` are taken as given. A warm-up spec that cannot be
+    matched is placed by position and ends where the next phrase begins, since it is discarded.
+    """
+    heard = [_plain(w.get("word", "")) for w in words]
     resolved: list[dict[str, Any]] = []
+    placed_by_position: list[int] = []
     cur = 0
     for sp in specs:
         item = dict(sp)
@@ -141,28 +178,51 @@ def resolve_word_spans(words: list[dict[str, Any]], specs: list[dict[str, Any]])
             cur = int(item["we"]) + 1
             resolved.append(item)
             continue
-        toks = _norm_tokens(str(item.get("text", item.get("canon", ""))))
+        text = str(item.get("text", item.get("canon", "")))
+        toks = [t for t in (_plain(t) for t in _norm_tokens(text)) if t]
         if not toks or not words:
             raise ValueError(f"Spec {item.get('id')} needs either (ws, we) or matchable text")
-        first_tok, last_tok = toks[0], toks[-1]
-        ws = min(cur, len(w_norms) - 1)
-        for k in range(cur, min(len(w_norms), cur + 6)):
-            if w_norms[k] == first_tok or first_tok.startswith(w_norms[k]) or w_norms[k].startswith(first_tok):
-                ws = k
-                break
-        est_we = min(len(w_norms) - 1, ws + max(0, len(toks) - 1))
-        we = est_we
-        for delta in (0, -1, 1, -2, 2, -3, 3):
-            k = est_we + delta
-            if ws <= k < len(w_norms) and (
-                w_norms[k] == last_tok or last_tok.startswith(w_norms[k]) or w_norms[k].startswith(last_tok)
-            ):
-                we = k
-                break
+        joined = "".join(toks)
+        is_warmup = bool(item.get("warmup")) or str(item.get("id", "")).startswith("_warmup")
+
+        ws = next(
+            (k for k in range(cur, min(len(heard), cur + 6)) if _is_phrase_edge(heard[k], toks[0], joined, at_start=True)),
+            None,
+        )
+        we: int | None = None
+        if ws is not None:
+            est_we = min(len(heard) - 1, ws + max(0, len(toks) - 1))
+            for dist in range(0, max(3, len(toks) // 3) + 1):
+                for k in (est_we,) if dist == 0 else (est_we - dist, est_we + dist):
+                    if ws <= k < len(heard) and _is_phrase_edge(heard[k], toks[-1], joined, at_start=False):
+                        we = k
+                        break
+                if we is not None:
+                    break
+
+        if ws is None or we is None:
+            if not is_warmup:
+                context = " ".join(
+                    f"{k}:{str(words[k].get('word', '')).strip()}" for k in range(cur, min(len(words), cur + 8))
+                ) or "(end of transcript)"
+                missing = f"first word {toks[0]!r}" if ws is None else f"last word {toks[-1]!r}"
+                raise PhraseAlignmentError(
+                    f"Spec {item.get('id')!r} ({text!r}) does not line up with the transcript: {missing} was not "
+                    f"found from word {cur} onward, where the transcript reads [index:word] {context}. "
+                    "Correct the spec text, or give this spec explicit 'ws'/'we' word indices."
+                )
+            ws = min(cur, len(heard) - 1) if ws is None else ws
+            we = min(len(heard) - 1, ws + max(0, len(toks) - 1))
+            placed_by_position.append(len(resolved))
+
         item["ws"] = ws
         item["we"] = we
         cur = we + 1
         resolved.append(item)
+
+    for i in placed_by_position:
+        if i + 1 < len(resolved):
+            resolved[i]["we"] = max(int(resolved[i]["ws"]), int(resolved[i + 1]["ws"]) - 1)
     return resolved
 
 
@@ -360,7 +420,10 @@ def slice_to_dir(
         wav_path = os.path.join(out_dir, f"{pid}.wav")
         write_wav_f32(wav_path, c["clip"], sr=sr)
         entry = {k: v for k, v in c.items() if k != "clip"}
-        entry["path"] = wav_path
+        # `path` opens from any working directory; `file` is relative to this manifest so the
+        # folder can be moved.
+        entry["path"] = os.path.abspath(wav_path)
+        entry["file"] = os.path.basename(wav_path)
         manifest_clips.append(entry)
 
     manifest = {

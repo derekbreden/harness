@@ -6,7 +6,9 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 from typing import Any
 
@@ -61,6 +63,23 @@ VOCAL_PRESETS: dict[str, dict[str, str]] = {
         ),
     },
 }
+
+
+class MasterTargetError(RuntimeError):
+    """Raised when a master cannot land on its loudness or true-peak target."""
+
+
+def _note(msg: str) -> None:
+    print(f"audio-post: {msg}", file=sys.stderr)
+
+
+def _note_overs(label: str, arr: np.ndarray, limit: float = 1.0) -> int:
+    """Say so on stderr when samples exceed full scale; return how many did."""
+    over = int(np.count_nonzero(np.abs(arr) > limit)) if arr.size else 0
+    if over:
+        peak_db = 20.0 * math.log10(float(np.max(np.abs(arr))))
+        _note(f"{label}: {over} sample(s) above full scale (peak {peak_db:+.2f} dBFS)")
+    return over
 
 
 def probe_audio(path: str) -> dict[str, Any]:
@@ -125,11 +144,17 @@ def load_audio_f64(path: str, sr: int = SR, stereo: bool = True) -> np.ndarray:
 
 
 def write_wav_f32(path: str, arr: np.ndarray, sr: int = SR) -> None:
-    """Write float32 WAV cleanly, creating parent directories if needed."""
+    """Write float32 WAV, creating parent directories if needed.
+
+    Float WAV carries samples above full scale, so nothing is clipped here; overs are
+    reported on stderr because the next integer-PCM or lossy encode will clip them.
+    """
     parent = os.path.dirname(os.path.abspath(path))
     if parent:
         os.makedirs(parent, exist_ok=True)
-    wavfile.write(path, sr, np.clip(arr, -1.0, 1.0).astype(np.float32))
+    data = np.asarray(arr, dtype=np.float32)
+    _note_overs(f"{os.path.basename(path)} kept unclipped in float", data)
+    wavfile.write(path, sr, data)
 
 
 def write_wav_24bit(path: str, arr: np.ndarray, sr: int = SR) -> None:
@@ -138,6 +163,7 @@ def write_wav_24bit(path: str, arr: np.ndarray, sr: int = SR) -> None:
     if parent:
         os.makedirs(parent, exist_ok=True)
     ac = 2 if arr.ndim == 2 else 1
+    _note_overs(f"{os.path.basename(path)} clipped to 24-bit full scale", np.asarray(arr), limit=0.999999)
     raw = np.clip(arr, -0.999999, 0.999999).astype(np.float32).tobytes()
     subprocess.run(
         [
@@ -218,7 +244,7 @@ def polish_vocal(sig: np.ndarray, preset: str = "roger-baritone", sr: int = SR) 
     with tempfile.TemporaryDirectory(prefix="harness_vo_") as td:
         in_p = os.path.join(td, "in.wav")
         out_p = os.path.join(td, "out.wav")
-        wavfile.write(in_p, sr, np.clip(mono, -0.999, 0.999).astype(np.float32))
+        wavfile.write(in_p, sr, mono.astype(np.float32))
         subprocess.run(
             [
                 "ffmpeg",
@@ -365,11 +391,20 @@ def apply_score_ducking(
 
 def _parse_loudnorm_float(raw: Any) -> float:
     s = str(raw).strip().lower()
-    if s in ("-inf", "-infinity"):
+    if s in ("-inf", "-infinity", "nan"):
         return -99.0
     if s in ("inf", "infinity"):
         return 99.0
     return float(s)
+
+
+_R128_I_RE = re.compile(r"lavfi\.r128\.I=(-?(?:inf|nan|\d+(?:\.\d+)?))")
+_R128_LRA_RE = re.compile(r"lavfi\.r128\.LRA=(-?(?:inf|nan|\d+(?:\.\d+)?))")
+_R128_THRESH_RE = re.compile(r"Integrated loudness:\s*I:\s*\S+ LUFS\s*Threshold:\s*(-?(?:inf|nan|\d+(?:\.\d+)?)) LUFS")
+_LOUDNORM_JSON_RE = re.compile(r"\{[^{}]*\"input_i\"[^{}]*\}", re.S)
+
+# ebur128 reports -70.0 for a programme with no block above the absolute gate.
+_SILENT_LUFS = -69.95
 
 
 def measure_lufs(
@@ -377,36 +412,57 @@ def measure_lufs(
     target_i: float = -16.0,
     target_tp: float = -1.8,
     target_lra: float = 24.0,
+    *,
+    pre_filter: str | None = None,
+    true_peak: bool = True,
 ) -> dict[str, float]:
-    """Measure EBU R128 integrated LUFS, true peak (dBTP), and LRA via FFmpeg loudnorm."""
+    """Measure EBU R128 integrated loudness, LRA and true peak (dBTP) in one FFmpeg pass.
+
+    Integrated loudness and LRA come from the `ebur128` filter. The `loudnorm` analysis pass
+    is kept only for its true-peak figure: its `input_i` re-feeds the last ~3 s of the file
+    through the meter at end of stream, so it reads a quiet ending low and a loud ending high.
+    `pre_filter` is an FFmpeg audio filter applied before both meters (for example a mono
+    fold-down); `true_peak=False` skips the loudnorm stage when only loudness is needed.
+
+    Returns I (-99.0 when the programme is silent or shorter than one 400 ms block), TP,
+    LRA, the meter's relative-gate threshold, and `offset` = target_i - I.
+    """
+    chain = "ebur128=metadata=1:framelog=quiet,ametadata=mode=print:file=-"
+    if true_peak:
+        # The explicit resample keeps loudnorm's 192 kHz requirement from propagating back
+        # through the graph, so ebur128 meters the programme at its own sample rate.
+        chain += f",aresample=192000,loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:print_format=json"
+    if pre_filter:
+        chain = f"{pre_filter},{chain}"
     res = subprocess.run(
-        [
-            "ffmpeg",
-            "-v",
-            "info",
-            "-i",
-            audio_path,
-            "-vn",
-            "-af",
-            f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:print_format=json",
-            "-f",
-            "null",
-            "-",
-        ],
+        ["ffmpeg", "-hide_banner", "-nostats", "-v", "info", "-i", audio_path, "-vn", "-af", chain, "-f", "null", "-"],
         capture_output=True,
         text=True,
         check=True,
     )
-    matches = list(re.finditer(r"\{[^{}]*\"input_i\"[^{}]*\}", res.stderr, re.S))
-    if not matches:
-        raise RuntimeError(f"FFmpeg loudnorm JSON output not found for {audio_path}")
-    d = json.loads(matches[-1].group(0))
+
+    i_vals = _R128_I_RE.findall(res.stdout)
+    integrated = _parse_loudnorm_float(i_vals[-1]) if i_vals else -99.0
+    if integrated <= _SILENT_LUFS:
+        integrated = -99.0
+    lra_vals = _R128_LRA_RE.findall(res.stdout)
+    lra = max(0.0, _parse_loudnorm_float(lra_vals[-1])) if lra_vals else 0.0
+    m_thresh = _R128_THRESH_RE.search(res.stderr)
+    thresh = _parse_loudnorm_float(m_thresh.group(1)) if m_thresh else -99.0
+
+    tp = -99.0
+    if true_peak:
+        matches = _LOUDNORM_JSON_RE.findall(res.stderr)
+        if not matches:
+            raise RuntimeError(f"FFmpeg loudnorm JSON output not found for {audio_path}")
+        tp = _parse_loudnorm_float(json.loads(matches[-1])["input_tp"])
+
     return {
-        "I": _parse_loudnorm_float(d["input_i"]),
-        "TP": _parse_loudnorm_float(d["input_tp"]),
-        "LRA": _parse_loudnorm_float(d["input_lra"]),
-        "thresh": _parse_loudnorm_float(d["input_thresh"]),
-        "offset": _parse_loudnorm_float(d["target_offset"]),
+        "I": integrated,
+        "TP": tp,
+        "LRA": lra,
+        "thresh": thresh,
+        "offset": round(target_i - integrated, 2) if integrated > -90.0 else 99.0,
     }
 
 
@@ -417,14 +473,16 @@ def linear_master_24bit(
     target_tp: float = -2.0,
     limiter_db: float | None = None,
     sr: int = SR,
+    lufs_tol: float = 0.5,
 ) -> dict[str, Any]:
     """
-    Strictly constant-gain 24-bit EBU R128 master (ZERO dynamic AGC fallback).
+    Constant-gain 24-bit EBU R128 master with no dynamic AGC fallback.
 
-    Applies a transparent peak-only ceiling limiter only when needed to keep hot
-    transients below target_tp after constant gain, measures integrated LUFS via
-    FFmpeg loudnorm JSON, and applies ONE pure constant volume shift capped at
-    target_tp.
+    Applies a peak-only ceiling limiter only when hot transients would pass target_tp
+    after the gain, then ONE constant volume shift capped at target_tp. The result is
+    measured; if it lands more than lufs_tol LU from target_i, or its true peak passes
+    target_tp + 0.25 dB, MasterTargetError is raised and out_wav is not written.
+    `constant_gain_only` in the returned metrics is true only when the limiter stayed out.
     """
     parent = os.path.dirname(os.path.abspath(out_wav))
     if parent:
@@ -432,7 +490,7 @@ def linear_master_24bit(
 
     m_in = measure_lufs(in_wav, target_i=target_i, target_tp=target_tp)
     if m_in["I"] <= -90.0:
-        raise RuntimeError(f"Input audio is effectively silent (I={m_in['I']:.2f} LUFS)")
+        raise MasterTargetError(f"Input audio is effectively silent (I={m_in['I']:.2f} LUFS)")
 
     needed_gain = target_i - m_in["I"]
     projected_tp = m_in["TP"] + needed_gain
@@ -478,33 +536,9 @@ def linear_master_24bit(
         gain_db = target_i - m_stage["I"]
         max_gain_db = target_tp - m_stage["TP"]
         applied_db = min(gain_db, max_gain_db)
+        staged_out = os.path.join(td, "master.wav")
 
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-y",
-                "-v",
-                "error",
-                "-i",
-                stage_in,
-                "-af",
-                f"volume={applied_db:.4f}dB",
-                "-ar",
-                str(sr),
-                "-ac",
-                "2",
-                "-c:a",
-                "pcm_s24le",
-                out_wav,
-            ],
-            check=True,
-        )
-
-        m_out = measure_lufs(out_wav, target_i=target_i, target_tp=target_tp)
-        # Guard rare inter-sample true-peak overshoot with a single constant trim (never dynamic AGC).
-        if m_out["TP"] > target_tp + 0.15:
-            overshoot = m_out["TP"] - target_tp
-            applied_db -= overshoot
+        def _render(db: float) -> dict[str, float]:
             subprocess.run(
                 [
                     "ffmpeg",
@@ -514,21 +548,42 @@ def linear_master_24bit(
                     "-i",
                     stage_in,
                     "-af",
-                    f"volume={applied_db:.4f}dB",
+                    f"volume={db:.4f}dB",
                     "-ar",
                     str(sr),
                     "-ac",
                     "2",
                     "-c:a",
                     "pcm_s24le",
-                    out_wav,
+                    staged_out,
                 ],
                 check=True,
             )
-            m_out = measure_lufs(out_wav, target_i=target_i, target_tp=target_tp)
+            return measure_lufs(staged_out, target_i=target_i, target_tp=target_tp)
 
-    if m_out["TP"] > target_tp + 0.25:
-        raise RuntimeError(f"True peak exceeded ceiling after linear master: {m_out['TP']:.2f} dBTP > {target_tp + 0.25:.2f}")
+        m_out = _render(applied_db)
+        # Guard rare inter-sample true-peak overshoot with a single constant trim (never dynamic AGC).
+        if m_out["TP"] > target_tp + 0.15:
+            applied_db -= m_out["TP"] - target_tp
+            m_out = _render(applied_db)
+
+        if m_out["TP"] > target_tp + 0.25:
+            raise MasterTargetError(
+                f"True peak exceeded ceiling after linear master: {m_out['TP']:.2f} dBTP > {target_tp + 0.25:.2f}"
+            )
+        lufs_error = m_out["I"] - target_i
+        if abs(lufs_error) > lufs_tol:
+            why = (
+                f"gain was capped at {applied_db:+.2f} dB by the {target_tp:.1f} dBTP ceiling"
+                if applied_db < gain_db - 1e-6
+                else "the programme measures differently after the gain"
+            )
+            raise MasterTargetError(
+                f"Master missed its loudness target: {m_out['I']:.2f} LUFS vs {target_i:.1f} "
+                f"({lufs_error:+.2f} LU, tolerance {lufs_tol:.2f}); {why}. No file was written. "
+                "Lower the limiter ceiling (--limiter-db), relax --target-tp, or widen --lufs-tol."
+            )
+        shutil.move(staged_out, out_wav)
 
     return {
         "I": m_out["I"],
@@ -537,9 +592,11 @@ def linear_master_24bit(
         "thresh": m_out["thresh"],
         "offset": m_out["offset"],
         "applied_gain_db": round(applied_db, 4),
-        "constant_gain_only": True,
+        "constant_gain_only": not used_limiter,
         "limiter_engaged": used_limiter,
         "limiter_limit_db": round(chosen_limit_db, 3) if chosen_limit_db is not None else None,
         "input_I": m_in["I"],
         "input_TP": m_in["TP"],
+        "target_I": target_i,
+        "lufs_error": round(lufs_error, 3),
     }

@@ -12,9 +12,40 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.io import wavfile
-from scipy.signal import stft
+from scipy.signal import get_window
 
-from .dsp import SR, bandpass, load_audio_f64, measure_lufs, probe_audio
+from .dsp import SR, _note_overs, bandpass, load_audio_f64, measure_lufs, probe_audio
+
+# Dual-mono fold-down of a stereo programme, measured by the same meter as the stereo figure.
+_MONO_FOLD_FILTER = "aformat=channel_layouts=stereo,pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"
+
+
+def _frame_mean_square(arr: np.ndarray, hop: int, chunk_frames: int = 4096) -> np.ndarray:
+    """Per-frame mean square (per channel for 2-D input), without holding a squared copy of the file."""
+    n_f = len(arr) // hop
+    if arr.ndim == 1:
+        out = np.empty(n_f, dtype=np.float64)
+        for i in range(0, n_f, chunk_frames):
+            j = min(n_f, i + chunk_frames)
+            blk = arr[i * hop : j * hop].reshape(j - i, hop)
+            out[i:j] = np.einsum("fh,fh->f", blk, blk) / float(hop)
+        return out
+    out = np.empty((n_f, arr.shape[1]), dtype=np.float64)
+    for i in range(0, n_f, chunk_frames):
+        j = min(n_f, i + chunk_frames)
+        blk = arr[i * hop : j * hop].reshape(j - i, hop, arr.shape[1])
+        out[i:j] = np.einsum("fhc,fhc->fc", blk, blk) / float(hop)
+    return out
+
+
+def _runs(mask: np.ndarray, min_len: int) -> list[tuple[int, int]]:
+    """Return [start, end) index pairs of True runs at least min_len long."""
+    if mask.size == 0:
+        return []
+    edges = np.diff(np.concatenate(([0], mask.astype(np.int8), [0])))
+    starts = np.where(edges == 1)[0]
+    ends = np.where(edges == -1)[0]
+    return [(int(s), int(e)) for s, e in zip(starts, ends) if e - s >= min_len]
 
 
 def detect_digital_black(
@@ -24,22 +55,33 @@ def detect_digital_black(
     min_ms: float = 250.0,
     active_edge_dbfs: float = -55.0,
 ) -> dict[str, Any]:
-    """Detect intervals < thresh_dbfs lasting >= min_ms inside active program bounds."""
+    """Detect intervals < thresh_dbfs lasting >= min_ms inside active program bounds.
+
+    A dropout is reported when both channels together fall below the threshold ("L+R"),
+    and also when one channel alone does while the other keeps playing ("L" or "R").
+    `floor_dbfs` is the 10th-percentile frame level of the rest of the programme; a floor
+    well above the threshold means the mix carries a continuous bed.
+    """
     hop_s = 0.010
     hop = max(1, int(round(hop_s * sr)))
     n_f = len(stereo) // hop
     if n_f == 0:
-        return {"active_start_sec": 0.0, "active_end_sec": 0.0, "dropouts": []}
+        return {"active_start_sec": 0.0, "active_end_sec": 0.0, "dropouts": [], "floor_dbfs": None}
 
-    frames = stereo[: n_f * hop].reshape(n_f, hop, 2)
-    rms = np.sqrt(np.mean(frames**2, axis=(1, 2)) + 1e-18)
-    rms_db = 20.0 * np.log10(rms)
+    ms = _frame_mean_square(stereo, hop)
+    rms_db = 10.0 * np.log10(np.mean(ms, axis=1) + 1e-18)
+    ch_db = 10.0 * np.log10(ms + 1e-18)
 
     active_idx = np.where(rms_db >= active_edge_dbfs)[0]
     if len(active_idx) == 0:
         active_idx = np.where(rms_db >= thresh_dbfs)[0]
     if len(active_idx) < 2:
-        return {"active_start_sec": 0.0, "active_end_sec": round(len(stereo) / sr, 3), "dropouts": []}
+        return {
+            "active_start_sec": 0.0,
+            "active_end_sec": round(len(stereo) / sr, 3),
+            "dropouts": [],
+            "floor_dbfs": None,
+        }
 
     i_start = int(active_idx[0])
     i_end = int(active_idx[-1])
@@ -49,48 +91,72 @@ def detect_digital_black(
     b1 = i_end - inset
 
     min_frames = max(1, int(math.ceil((min_ms / 1000.0) / hop_s)))
-    below = rms_db[b0 : b1 + 1] < thresh_dbfs
+    joint_db = rms_db[b0 : b1 + 1]
+    in_dropout = np.zeros(len(joint_db), dtype=bool)
 
-    dropouts: list[dict[str, float]] = []
-    run_start: int | None = None
-    for idx, is_black in enumerate(below):
-        if is_black and run_start is None:
-            run_start = idx
-        elif not is_black and run_start is not None:
-            run_len = idx - run_start
-            if run_len >= min_frames:
-                t0 = (b0 + run_start) * hop_s
-                t1 = (b0 + idx) * hop_s
-                min_db = float(np.min(rms_db[b0 + run_start : b0 + idx]))
-                dropouts.append(
-                    {
-                        "start_sec": round(t0, 3),
-                        "end_sec": round(t1, 3),
-                        "dur_ms": round((t1 - t0) * 1000.0, 1),
-                        "min_dbfs": round(max(-120.0, min_db), 2),
-                    }
-                )
-            run_start = None
-    if run_start is not None:
-        run_len = len(below) - run_start
-        if run_len >= min_frames:
-            t0 = (b0 + run_start) * hop_s
-            t1 = (b0 + len(below)) * hop_s
-            min_db = float(np.min(rms_db[b0 + run_start : b0 + len(below)]))
-            dropouts.append(
-                {
-                    "start_sec": round(t0, 3),
-                    "end_sec": round(t1, 3),
-                    "dur_ms": round((t1 - t0) * 1000.0, 1),
-                    "min_dbfs": round(max(-120.0, min_db), 2),
-                }
-            )
+    def _entry(r0: int, r1: int, level: np.ndarray, channels: str) -> dict[str, Any]:
+        t0 = (b0 + r0) * hop_s
+        t1 = (b0 + r1) * hop_s
+        return {
+            "start_sec": round(t0, 3),
+            "end_sec": round(t1, 3),
+            "dur_ms": round((t1 - t0) * 1000.0, 1),
+            "min_dbfs": round(max(-120.0, float(np.min(level[r0:r1]))), 2),
+            "channels": channels,
+        }
+
+    dropouts: list[dict[str, Any]] = []
+    joint_runs = _runs(joint_db < thresh_dbfs, min_frames)
+    for r0, r1 in joint_runs:
+        dropouts.append(_entry(r0, r1, joint_db, "L+R"))
+        in_dropout[r0:r1] = True
+
+    # One channel going silent while the other plays never pulls the joint level under the threshold.
+    for c, name in enumerate(("L", "R")[: stereo.shape[1]]):
+        level = ch_db[b0 : b1 + 1, c]
+        for r0, r1 in _runs(level < thresh_dbfs, min_frames):
+            shared = sum(max(0, min(r1, j1) - max(r0, j0)) for j0, j1 in joint_runs)
+            if shared * 2 > (r1 - r0):
+                continue
+            dropouts.append(_entry(r0, r1, level, name))
+            in_dropout[r0:r1] = True
+    dropouts.sort(key=lambda d: (d["start_sec"], d["channels"]))
+
+    rest = joint_db[~in_dropout]
+    floor_dbfs = round(max(-120.0, float(np.percentile(rest, 10.0))), 1) if rest.size else None
 
     return {
         "active_start_sec": round(b0 * hop_s, 3),
         "active_end_sec": round(b1 * hop_s, 3),
         "dropouts": dropouts,
+        "floor_dbfs": floor_dbfs,
     }
+
+
+def _phase_correlation(left: np.ndarray, right: np.ndarray, floor: float, chunk: int = 1 << 20) -> float:
+    """L/R correlation over audible samples, accumulated in chunks to avoid full-length temporaries."""
+    s_lr = s_ll = s_rr = 0.0
+    seen = False
+    for i in range(0, len(left), chunk):
+        l_c = left[i : i + chunk]
+        r_c = right[i : i + chunk]
+        mask = np.maximum(np.abs(l_c), np.abs(r_c)) > floor
+        if not mask.any():
+            continue
+        seen = True
+        l_a = l_c[mask]
+        r_a = r_c[mask]
+        s_lr += float(np.dot(l_a, r_a))
+        s_ll += float(np.dot(l_a, l_a))
+        s_rr += float(np.dot(r_a, r_a))
+    if not seen:
+        for i in range(0, len(left), chunk):
+            l_c = np.ascontiguousarray(left[i : i + chunk])
+            r_c = np.ascontiguousarray(right[i : i + chunk])
+            s_lr += float(np.dot(l_c, r_c))
+            s_ll += float(np.dot(l_c, l_c))
+            s_rr += float(np.dot(r_c, r_c))
+    return s_lr / (math.sqrt(s_ll * s_rr) + 1e-18)
 
 
 def compute_phase_and_mono_folddown(
@@ -98,20 +164,15 @@ def compute_phase_and_mono_folddown(
     stereo_lufs: float,
     sr: int = SR,
     source_channels: int = 2,
+    source_path: str | None = None,
 ) -> dict[str, float]:
-    """Compute stereo L/R phase correlation and stereo-vs-mono fold-down loudness delta."""
-    L = stereo[:, 0]
-    R = stereo[:, 1]
+    """Compute stereo L/R phase correlation and stereo-vs-mono fold-down loudness delta.
 
+    With `source_path` the fold-down is metered straight from the file; otherwise it is
+    rendered from `stereo` to a temporary WAV first.
+    """
     # Restrict phase correlation to audible samples (> -65 dBFS) so silence tails don't bias it.
-    amp = np.maximum(np.abs(L), np.abs(R))
-    mask = amp > 10.0 ** (-65.0 / 20.0)
-    if np.any(mask):
-        l_a, r_a = L[mask], R[mask]
-    else:
-        l_a, r_a = L, R
-    denom = math.sqrt(float(np.sum(l_a**2) * np.sum(r_a**2))) + 1e-18
-    phase_corr = float(np.sum(l_a * r_a) / denom)
+    phase_corr = _phase_correlation(stereo[:, 0], stereo[:, 1], 10.0 ** (-65.0 / 20.0))
 
     if source_channels <= 1:
         return {
@@ -120,13 +181,15 @@ def compute_phase_and_mono_folddown(
             "mono_folddown_delta_db": 0.0,
         }
 
-    mono = 0.5 * (L + R)
     # Dual-mono [M, M] preserves ITU-R BS.1770 2-channel weighting so L == R gives exact 0.00 dB delta.
-    dual_mono = np.stack([mono, mono], axis=1)
-    with tempfile.TemporaryDirectory(prefix="harness_mono_") as td:
-        mono_wav = os.path.join(td, "dual_mono.wav")
-        wavfile.write(mono_wav, sr, np.clip(dual_mono, -1.0, 1.0).astype(np.float32))
-        m_mono = measure_lufs(mono_wav)
+    if source_path:
+        m_mono = measure_lufs(source_path, pre_filter=_MONO_FOLD_FILTER, true_peak=False)
+    else:
+        mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
+        with tempfile.TemporaryDirectory(prefix="harness_mono_") as td:
+            mono_wav = os.path.join(td, "dual_mono.wav")
+            wavfile.write(mono_wav, sr, np.stack([mono, mono], axis=1).astype(np.float32))
+            m_mono = measure_lufs(mono_wav, true_peak=False)
 
     mono_lufs = m_mono["I"]
     if mono_lufs <= -90.0:
@@ -147,21 +210,24 @@ def evaluate_phone_translation(
     voice_stem: np.ndarray | None = None,
     bed_stem: np.ndarray | None = None,
     preview_mp3_path: str | None = None,
+    mono: np.ndarray | None = None,
 ) -> tuple[dict[str, Any], np.ndarray, np.ndarray | None, np.ndarray | None]:
     """Sum to mono, apply 4th-order Butterworth 300-3400 Hz phone bandpass, and score intelligibility."""
-    mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
+    if mono is None:
+        mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
     phone_sig = bandpass(mono, 300.0, 3400.0, sr=sr, order=4)
 
     # Active broadband mask (> -60 dBFS on 20 ms frames)
     hop = max(1, int(round(0.020 * sr)))
-    n_f = max(1, len(mono) // hop)
-    m_f = mono[: n_f * hop].reshape(n_f, hop)
-    p_f = phone_sig[: n_f * hop].reshape(n_f, hop)
-    e_total_f = np.mean(m_f**2, axis=1)
-    e_phone_f = np.mean(p_f**2, axis=1)
+    if len(mono) >= hop:
+        e_total_f = _frame_mean_square(mono, hop)
+        e_phone_f = _frame_mean_square(phone_sig, hop)
+    else:
+        e_total_f = np.array([float(np.mean(mono**2))]) if len(mono) else np.zeros(1)
+        e_phone_f = np.array([float(np.mean(phone_sig**2))]) if len(phone_sig) else np.zeros(1)
     active = e_total_f > 10.0 ** (-60.0 / 10.0)
     if not np.any(active):
-        active = np.ones(n_f, dtype=bool)
+        active = np.ones(len(e_total_f), dtype=bool)
 
     e_total = float(np.sum(e_total_f[active]) + 1e-18)
     e_phone = float(np.sum(e_phone_f[active]) + 1e-18)
@@ -182,10 +248,8 @@ def evaluate_phone_translation(
     if voice_phone is not None and bed_phone is not None:
         n = min(len(voice_phone), len(bed_phone))
         nf = max(1, n // hop)
-        vf = voice_phone[: nf * hop].reshape(nf, hop)
-        bf = bed_phone[: nf * hop].reshape(nf, hop)
-        ev = np.mean(vf**2, axis=1)
-        eb = np.mean(bf**2, axis=1)
+        ev = _frame_mean_square(voice_phone[: nf * hop], hop) if n >= hop else np.array([float(np.mean(voice_phone[:n] ** 2))])
+        eb = _frame_mean_square(bed_phone[: nf * hop], hop) if n >= hop else np.array([float(np.mean(bed_phone[:n] ** 2))])
         v_mask = ev > 10.0 ** (-45.0 / 10.0)
         if not np.any(v_mask):
             v_mask = ev > float(np.max(ev)) * 0.01
@@ -199,6 +263,7 @@ def evaluate_phone_translation(
             os.makedirs(parent, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="harness_phone_") as td:
             tmp_wav = os.path.join(td, "phone.wav")
+            _note_overs("phone_preview.mp3 clipped at full scale", phone_sig, limit=0.999)
             wavfile.write(tmp_wav, sr, np.clip(phone_sig, -0.999, 0.999).astype(np.float32))
             subprocess.run(
                 ["ffmpeg", "-y", "-v", "error", "-i", tmp_wav, "-ac", "1", "-c:a", "libmp3lame", "-b:a", "192k", preview_mp3_path],
@@ -215,6 +280,48 @@ def evaluate_phone_translation(
     return metrics, phone_sig, voice_phone, bed_phone
 
 
+def _panel_spectrogram(
+    mono: np.ndarray,
+    sr: int,
+    max_cols: int,
+    f_max: float,
+    max_avg: int = 4,
+    batch: int = 256,
+) -> np.ndarray:
+    """Magnitude spectrogram (freq x time) with at most max_cols columns, whatever the programme length.
+
+    Short programmes get the same 75 %-overlap frames as a plain STFT. Longer ones get one column
+    per panel pixel, each the RMS of up to max_avg windows spread across that column's span, so
+    memory and FFT count stay fixed instead of growing with duration.
+    """
+    n = len(mono)
+    nperseg = int(min(2048, max(256, n // 4)))
+    half = nperseg // 2
+    win = get_window("hann", nperseg)
+    freqs = np.fft.rfftfreq(nperseg, 1.0 / sr)
+    f_mask = freqs <= f_max
+    if n == 0:
+        return np.zeros((int(np.count_nonzero(f_mask)), 1), dtype=np.float64)
+    n_cols = int(max(1, min(max_cols, n // max(1, nperseg // 4) + 1)))
+    span = (n / (n_cols - 1)) if n_cols > 1 else 0.0
+    k_avg = int(min(max_avg, max(1, round(span / nperseg))))
+
+    out = np.empty((int(np.count_nonzero(f_mask)), n_cols), dtype=np.float64)
+    offsets = np.arange(nperseg)[None, :]
+    for c0 in range(0, n_cols, batch):
+        c1 = min(n_cols, c0 + batch)
+        acc = np.zeros((c1 - c0, out.shape[0]), dtype=np.float64)
+        for j in range(k_avg):
+            centers = np.arange(c0, c1) * span + (j * span / k_avg)
+            idx = (centers.astype(np.int64) - half)[:, None] + offsets
+            frames = np.take(mono, np.clip(idx, 0, max(0, n - 1)))
+            frames[(idx < 0) | (idx >= n)] = 0.0
+            spec = np.abs(np.fft.rfft(frames * win, axis=1))[:, f_mask]
+            acc += spec * spec
+        out[:, c0:c1] = np.sqrt(acc / k_avg).T
+    return out / float(win.sum())
+
+
 def render_diagnostics_png(
     out_png: str,
     title: str,
@@ -224,6 +331,7 @@ def render_diagnostics_png(
     sr: int = SR,
     voice_phone: np.ndarray | None = None,
     bed_phone: np.ndarray | None = None,
+    mono: np.ndarray | None = None,
 ) -> None:
     """Render a 2x Retina audio QA card: spectrogram, stereo/mono envelope, and phone-band energy."""
     W, H = 1800, 980
@@ -232,6 +340,7 @@ def render_diagnostics_png(
 
     status = report["overall_status"]
     badge_color = {"PASS": (48, 164, 108), "WARN": (230, 170, 48), "FAIL": (220, 72, 72)}.get(status, (120, 130, 150))
+    black_thresh = float(report.get("thresholds", {}).get("black_thresh_dbfs", -75.0))
 
     draw.rectangle([40, 20, 130, 50], fill=badge_color)
     draw.text((56, 29), status, fill=(14, 18, 26))
@@ -249,14 +358,12 @@ def render_diagnostics_png(
         stat_line += f"   |   Phone V/B SNR: {m['phone']['voice_to_bed_snr_db']:+.1f} dB"
     draw.text((40, 62), stat_line, fill=(228, 234, 244))
 
-    # Panel 1: Log STFT Spectrogram (0 - 14 kHz)
+    # Panel 1: Log spectrogram (0 - 14 kHz), one column per panel pixel at most
     spec_x, spec_y, spec_w, spec_h = 40, 96, W - 80, 380
-    mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
-    nperseg = min(2048, max(256, len(mono) // 4))
-    f, _, zxx = stft(mono, fs=sr, nperseg=nperseg, noverlap=int(nperseg * 0.75))
+    if mono is None:
+        mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
     f_max = min(14000.0, sr / 2.0)
-    f_mask = f <= f_max
-    mag_db = 20.0 * np.log10(np.abs(zxx[f_mask, :]) + 1e-7)
+    mag_db = 20.0 * np.log10(_panel_spectrogram(mono, sr, spec_w, f_max) + 1e-7)
     norm = np.clip((mag_db + 88.0) / 72.0, 0.0, 1.0)
     norm_img = Image.fromarray((norm[::-1, :] * 255).astype(np.uint8)).resize((spec_w, spec_h), Image.Resampling.BILINEAR)
     na = np.array(norm_img, dtype=np.float32) / 255.0
@@ -284,7 +391,7 @@ def render_diagnostics_png(
     draw.rectangle([spec_x, ey0, spec_x + spec_w, ey0 + eh], fill=(14, 19, 32), outline=(90, 108, 140), width=1)
     draw.text(
         (spec_x + 8, ey0 + 8),
-        "RMS ENVELOPE - Stereo (Cream) vs Mono Fold-Down (Cyan) | Red Bands = Digital Black (< -75 dBFS)",
+        f"RMS ENVELOPE - Stereo (Cream) vs Mono Fold-Down (Cyan) | Red Bands = Digital Black (< {black_thresh:g} dBFS)",
         fill=(220, 226, 238),
     )
 
@@ -321,10 +428,10 @@ def render_diagnostics_png(
             b_db = 20.0 * math.log10(float(np.sqrt(np.mean(bed_phone[i0:bi1] ** 2) + 1e-12)))
             bp_pts.append((spec_x + b, _to_y(b_db, py0, ph)))
 
-    y_75 = _to_y(-75.0, ey0, eh)
+    y_floor = _to_y(black_thresh, ey0, eh)
     for x in range(spec_x + 4, spec_x + spec_w, 10):
-        draw.line([(x, y_75), (min(spec_x + spec_w, x + 5), y_75)], fill=(180, 72, 72), width=1)
-    draw.text((spec_x + spec_w - 115, y_75 - 14), "-75 dBFS floor", fill=(215, 105, 105))
+        draw.line([(x, y_floor), (min(spec_x + spec_w, x + 5), y_floor)], fill=(180, 72, 72), width=1)
+    draw.text((spec_x + spec_w - 115, y_floor - 14), f"{black_thresh:g} dBFS floor", fill=(215, 105, 105))
 
     draw.line(st_pts, fill=(248, 242, 230), width=2)
     draw.line(mn_pts, fill=(96, 196, 224), width=1)
@@ -358,6 +465,16 @@ def render_diagnostics_png(
     im.save(out_png)
 
 
+def _describe_gaps(dropouts: list[dict[str, Any]], limit: int = 4) -> str:
+    parts = [
+        f"{d['start_sec']:.2f}-{d['end_sec']:.2f}s ({d['dur_ms']:.0f} ms, {d.get('channels', 'L+R')})"
+        for d in dropouts[:limit]
+    ]
+    if len(dropouts) > limit:
+        parts.append(f"+{len(dropouts) - limit} more")
+    return ", ".join(parts)
+
+
 def verify_audio(
     input_path: str,
     out_dir: str,
@@ -374,26 +491,38 @@ def verify_audio(
     black_min_ms: float = 250.0,
     min_phone_presence_db: float = -12.0,
     min_phone_snr_db: float = 6.0,
+    allow_digital_silence: bool = False,
     sr: int = SR,
 ) -> dict[str, Any]:
-    """Run full broadcast + phone-speaker QA on any audio or MP4 file and write report + PNG."""
+    """Run full broadcast + phone-speaker QA on any audio or MP4 file and write report + PNG.
+
+    The loudness and true-peak defaults, and the rule that a mix holds no digital silence,
+    are the shortbigwords film master's spec; a project with a different mastering spec passes
+    its own. Digital silence inside the programme is a FAIL with each span's time and channel;
+    `allow_digital_silence` reports the same spans as WARN for a film with scripted silent beats.
+    """
     os.makedirs(out_dir, exist_ok=True)
     probe = probe_audio(input_path)
     stereo = load_audio_f64(input_path, sr=sr, stereo=True)
     lufs = measure_lufs(input_path, target_i=target_lufs, target_tp=max_tp_dbtp)
     black = detect_digital_black(stereo, sr=sr, thresh_dbfs=black_thresh_dbfs, min_ms=black_min_ms)
-    phase = compute_phase_and_mono_folddown(stereo, lufs["I"], sr=sr, source_channels=probe["channels"])
+    phase = compute_phase_and_mono_folddown(
+        stereo, lufs["I"], sr=sr, source_channels=probe["channels"], source_path=input_path
+    )
 
     voice_arr = load_audio_f64(voice_stem_path, sr=sr, stereo=False) if voice_stem_path else None
     bed_arr = load_audio_f64(bed_stem_path, sr=sr, stereo=False) if bed_stem_path else None
     preview_path = os.path.join(out_dir, "phone_preview.mp3") if phone_preview else None
+    mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
     phone_metrics, phone_sig, voice_phone, bed_phone = evaluate_phone_translation(
         stereo,
         sr=sr,
         voice_stem=voice_arr,
         bed_stem=bed_arr,
         preview_mp3_path=preview_path,
+        mono=mono,
     )
+    del voice_arr, bed_arr
 
     gates: dict[str, dict[str, Any]] = {}
 
@@ -413,11 +542,24 @@ def verify_audio(
     }
 
     n_gaps = len(black["dropouts"])
+    if n_gaps == 0:
+        black_status, black_detail = "PASS", "no dropouts"
+    else:
+        black_status = "WARN" if allow_digital_silence else "FAIL"
+        black_detail = _describe_gaps(black["dropouts"])
+        floor = black.get("floor_dbfs")
+        if floor is not None:
+            black_detail += f"; programme floor elsewhere {floor:.0f} dBFS"
+        if allow_digital_silence:
+            black_detail += "; allowed by --allow-digital-silence"
+        else:
+            black_detail += "; pass --allow-digital-silence if these are scripted silent beats"
     gates["digital_black"] = {
-        "status": "PASS" if n_gaps == 0 else "FAIL",
+        "status": black_status,
         "value": n_gaps,
-        "threshold": f"0 gaps < {black_thresh_dbfs:.1f} dBFS for >= {black_min_ms:.0f} ms",
-        "detail": "no dropouts" if n_gaps == 0 else f"{n_gaps} dropout(s) in [{black['active_start_sec']:.2f}s..{black['active_end_sec']:.2f}s]",
+        "threshold": f"0 gaps < {black_thresh_dbfs:.1f} dBFS for >= {black_min_ms:.0f} ms"
+        + (" (allowed: reported as WARN)" if allow_digital_silence else ""),
+        "detail": black_detail,
     }
 
     gates["mono_phase"] = {
@@ -472,7 +614,16 @@ def verify_audio(
             "mono_folddown_lufs": phase["mono_folddown_lufs"],
             "mono_folddown_delta_db": phase["mono_folddown_delta_db"],
             "active_bounds_sec": [black["active_start_sec"], black["active_end_sec"]],
+            "program_floor_dbfs": black.get("floor_dbfs"),
             "phone": phone_metrics,
+        },
+        "thresholds": {
+            "target_lufs": target_lufs,
+            "lufs_tol": lufs_tol,
+            "max_tp_dbtp": max_tp_dbtp,
+            "black_thresh_dbfs": black_thresh_dbfs,
+            "black_min_ms": black_min_ms,
+            "allow_digital_silence": bool(allow_digital_silence),
         },
         "gates": gates,
         "digital_black_dropouts": black["dropouts"],
@@ -492,6 +643,7 @@ def verify_audio(
         sr=sr,
         voice_phone=voice_phone,
         bed_phone=bed_phone,
+        mono=mono,
     )
 
     with open(qa_json, "w", encoding="utf-8") as f:
