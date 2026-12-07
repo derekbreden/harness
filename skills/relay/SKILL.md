@@ -82,8 +82,7 @@ Choose the first available route that reaches the resolved target:
 - **A subagent inside your own session:** use your harness's native subagent messaging tool
   (`send_message`, `SendMessage`, `collaboration.send_message`). Those channels only address
   subagents in your own tree, not separate top-level conversations.
-- **Claude caller → Claude target:** use `SendMessage` with the address shown by `board`
-  (peer name for a local session, `bridge:session_…` for a cloud or remote session).
+- **Claude caller → Claude target:** use `SendMessage` with the peer name shown by `board`.
 - **Codex caller → Codex task:** resolve `threadId` and `hostId` with
   `mcp__codex_app__list_threads` and send via `mcp__codex_app__send_message_to_thread`
   (omitting model and thinking overrides, and identifying yourself in the prompt).
@@ -99,7 +98,6 @@ How `jsonl2md send` delivers by target runtime:
 | Target runtime | Transport | Behavior |
 | --- | --- | --- |
 | Claude Code (local) | Authenticated peer socket (`~/.claude/sessions/<pid>.json`) | Enqueues input and wakes an idle session; target must be open |
-| Claude Code (cloud / remote) | Cloud sessions events API | Posts a cross-session event; read replies via `delta` |
 | Codex | Desktop IPC router (`~/.codex/ipc/ipc.sock`) | Steers an active task or starts an idle turn |
 | OpenCode | Running background service (`opencode-cli api session.prompt`) | Steers an active turn or wakes an idle session; fails if service is stopped |
 | Antigravity | Read-only (no live send API) | Fails cleanly without queuing; read transcripts with `export-antigravity-session` |
@@ -112,8 +110,7 @@ with `Errno 61` (stale `~/.codex/ipc/ipc.sock` while Codex Desktop isn't listeni
 thread or tell the user rather than retrying blindly.
 
 A title that exists in more than one runtime fails loud rather than guessing; pass
-`--kind claude|codex|opencode|antigravity` or a stable id to disambiguate. Cloud record ids work
-in every spelling (`cse_…`, `session_…`, `bridge:session_…`).
+`--kind claude|codex|opencode|antigravity` or a stable id to disambiguate.
 
 No route shares your conversation history. Lead with the fact that changes what the receiver
 does, and identify agent-authored messages as coming from the agent.

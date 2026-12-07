@@ -35,7 +35,6 @@ antigravity  working  Repo Overview      (read-only: export-antigravity-session)
 | Target | Transport | Behavior |
 | --- | --- | --- |
 | Claude session on this machine | Native peer socket (`~/.claude/sessions/<pid>.json`) | Enqueues input and wakes an idle session |
-| Claude session in the cloud, or on another machine | Cross-session event posted to its cloud record | Delivered through Anthropic's servers |
 | Codex task | Desktop app IPC router (`~/.codex/ipc/ipc.sock`) | Steers an active turn or starts an idle turn |
 | OpenCode session | Running background service (`opencode-cli api session.prompt`) | Steers an active turn or wakes an idle session |
 | Antigravity conversation | Read-only (no live send API) | Fails cleanly; read with `export-antigravity-session` |
@@ -62,9 +61,7 @@ transcript to Markdown, and reads it into the current session.
 - **Claude Code:** desktop metadata under
   `~/Library/Application Support/Claude/claude-code-sessions/`, active VSCode sessions in
   `~/.claude/sessions/` + VSCode `state.vscdb`, transcripts under
-  `~/.claude/projects/<encoded-cwd>/<id>.jsonl`; cloud and Remote Control sessions via
-  Anthropic's sessions API using the desktop app's encrypted grant (read-only) with the CLI's
-  Keychain grant as fallback.
+  `~/.claude/projects/<encoded-cwd>/<id>.jsonl`.
 - **Codex:** `~/.codex/state_*.sqlite` and rollout JSONL files under `~/.codex/sessions/`,
   falling back to `~/.codex/thread_history_*.sqlite`.
 - **OpenCode:** `~/.local/share/opencode/opencode.db` (`session_v2`, `session_message`,
@@ -87,9 +84,6 @@ Incremental Claude reads:
   OpenCode background service). It fails loud if unavailable and queues nothing.
 - Antigravity conversations are read-only for `send`: `ConversationService` exposes no
   send-to-existing-conversation method.
-- A cloud Claude session cannot post back through `send`; read its reply via `delta` or
-  `watch`. Cloud sessions match a project by git `origin` remote; `JSONL2MD_NO_CLOUD=1` skips
-  network calls.
 
 ## Commands and skill
 

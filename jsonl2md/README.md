@@ -14,8 +14,7 @@ You'll get value from this if **all** of the following are true:
 - You're on **macOS** and use any combination of [Claude.app](https://claude.ai/download)
   (Claude Code / Claude.ai), the Codex desktop app, OpenCode Desktop, or Antigravity.
 - You want plain Markdown transcripts of:
-  - **Claude Code sessions** (user-titled desktop sessions, active VSCode-extension sessions,
-    and cloud/Remote Control sessions),
+  - **Claude Code sessions** (user-titled desktop sessions and active VSCode-extension sessions),
   - **Main Claude.ai chats** from the Claude.app sidebar (recent N),
   - **Codex desktop tasks** (user-titled, non-archived),
   - **OpenCode sessions** (titled, non-archived, top-level), or
@@ -38,7 +37,7 @@ Five transcript sources, each with a list verb and an export verb, plus a standa
 
 | Source | List | Export |
 | --- | --- | --- |
-| Claude Code sessions (local, VSCode, and cloud) | `list-sessions` | `export-session "<title>"` |
+| Claude Code sessions (local and VSCode) | `list-sessions` | `export-session "<title>"` |
 | Claude.ai chats (desktop app sidebar) | `list-chats` | `export-chat "<name>"` |
 | Codex desktop tasks | `list-codex-sessions` | `export-codex-session "<title>"` |
 | OpenCode sessions | `list-opencode-sessions` | `export-opencode-session "<title>"` |
@@ -79,9 +78,6 @@ and OpenCode targets use [`live_relay.py`](live_relay.py):
 
 - **Claude Code (local):** authenticated Unix peer socket (`~/.claude/sessions/<pid>.json`),
   enqueuing input and waking an idle session.
-- **Claude Code (cloud / remote):** posts a `<cross-session-message>` event to the session's
-  cloud record. A Claude caller is handed `bridge:session_…` for native `SendMessage`. Cloud
-  sessions cannot answer through the relay; read replies with `delta`.
 - **Codex:** desktop IPC router (`~/.codex/ipc/ipc.sock`), steering an active task or starting
   an idle one.
 - **OpenCode:** posts `session.prompt` (`delivery: "steer"`) through `opencode-cli api` to the
@@ -179,9 +175,9 @@ python3 -m unittest discover -s jsonl2md -p 'test_*.py'   # from the repository 
 
 `selftest` checks speech filtering, exclusion, Antigravity and OpenCode fixture listing and
 rendering, four-client `board`, and mocked four-client `send` routing. The `unittest` suite
-(`test_live_relay.py`, `test_four_clients.py`) exercises Codex IPC, Claude peer sockets,
-Claude cloud HTTP, OpenCode CLI delivery against isolated fakes, and synthetic SQLite/JSONL
-fixtures across all four runtimes. Neither suite contacts a real agent.
+(`test_live_relay.py`, `test_four_clients.py`) exercises Codex IPC, Claude peer sockets, and
+OpenCode CLI delivery against isolated fakes, and synthetic SQLite/JSONL fixtures across all
+four runtimes. Neither suite contacts a real agent.
 
 ### Reading everything at once: `--compact`
 
@@ -283,9 +279,6 @@ cat session.jsonl | ./jsonl2md.py render > out.md
   (`cwd == --cwd`, `isArchived == false`, `titleSource == "user"`). Active VSCode-extension
   sessions are folded in from `~/.claude/sessions/<pid>.json` and VSCode `state.vscdb`.
 - Local transcripts live at `~/.claude/projects/<cwd-with-/-replaced-by-->/<cliSessionId>.jsonl`.
-- Cloud and Remote Control sessions are fetched from `https://api.anthropic.com/v1/code/sessions`
-  (matched by git `origin` remote, cached under `~/.jsonl2md/cloud/`). Set
-  `JSONL2MD_NO_CLOUD=1` to skip network calls.
 
 **Codex tasks:**
 
@@ -362,6 +355,4 @@ The `---` lines render as horizontal rules in standard Markdown viewers; `# User
 - **Output filenames are the session/chat title verbatim**, with `/`, `\`, and `:` replaced by
   `_`. Filename collisions overwrite.
 - **macOS only.** Cookie decryption, Keychain names, and desktop app paths are macOS-specific.
-- **Cloud reads cost a network round trip**, and the Keychain fallback's OAuth refresh writes
-  back to Keychain. `JSONL2MD_NO_CLOUD=1` disables cloud calls.
 - **No license file.** Treat it as a reference implementation; copy what's useful.

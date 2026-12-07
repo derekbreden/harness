@@ -3,9 +3,9 @@
 
 Five sources, each with a list verb and an export verb, plus a standalone renderer:
 
-  Claude Code sessions (a project on disk, or on Anthropic's machines):
-    list-sessions          List titled desktop sessions, VSCode-extension
-                           sessions, and cloud sessions for --cwd.
+  Claude Code sessions (a project on disk):
+    list-sessions          List titled desktop sessions and VSCode-extension
+                           sessions for --cwd.
     recent-prompts         What you last asked for, newest first, across every
                            session at once -- timestamp, text, and the line it
                            lives on. --since gates on whether you are around.
@@ -59,7 +59,6 @@ Chats are fetched from claude.ai using cookies decrypted from the desktop app's 
 """
 
 import argparse
-import base64
 import contextlib
 import glob
 import hashlib
@@ -76,8 +75,8 @@ from datetime import datetime, timezone
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
-from live_relay import (DeliveryError, cloud_address, cloud_ids, opencode_service_url,
-                        receiver_mode, send_claude, send_cloud, send_codex, send_opencode)
+from live_relay import (DeliveryError, opencode_service_url, send_claude, send_codex,
+                        send_opencode)
 
 def _detect_default_cwd():
     try:
@@ -107,38 +106,6 @@ CODEX_HOME = os.path.expanduser(os.environ.get("CODEX_HOME", "~/.codex"))
 _OPENCODE_DATA = os.path.join(
     os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "opencode")
 OPENCODE_DB = os.path.join(_OPENCODE_DATA, os.environ.get("OPENCODE_DB") or "opencode.db")
-
-# --- cloud sessions ---------------------------------------------------------
-#
-# A session started in the Code section of the desktop app can run on Anthropic's
-# machines instead of this one. It has a title you gave it and a transcript you
-# can read, and neither is on this disk. So it is reachable exactly one way,
-# through the same API the CLI uses -- for reading its transcript and for
-# delivering a message into it. A session bridged from another computer through
-# Remote Control has the same kind of record and takes a message the same way.
-#
-# The grant: the desktop app signs the Code tab in itself and hands each CLI it
-# spawns a token over the SDK channel, refreshing it in its own encrypted cache
-# (`config.json` -> `oauth:tokenCacheV2`, Electron safeStorage under the same
-# Keychain key the cookie store uses). That cache is read here and never
-# written: refreshing it from outside would rotate the refresh token underneath
-# the app. The Keychain grant a terminal `claude` signs in with is the fallback.
-CLOUD_API = "https://api.anthropic.com"
-CLOUD_TOKEN_URL = "https://platform.claude.com/v1/oauth/token"
-CLOUD_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
-CLOUD_SCOPE = "user:sessions:claude_code"
-CC_KEYCHAIN_SERVICE = "Claude Code-credentials"
-CC_CREDENTIALS_FILE = os.path.expanduser("~/.claude/.credentials.json")
-DESKTOP_CONFIG = os.path.join(CLAUDE_APP_DIR, "config.json")
-DESKTOP_TOKEN_KEYS = ("oauth:tokenCacheV2", "oauth:tokenCache")
-CLAUDE_JSON = os.path.expanduser("~/.claude.json")
-CLOUD_UA = "claude-code/2.1.270"
-CLOUD_CACHE_ROOT = os.path.expanduser("~/.jsonl2md/cloud")
-CLOUD_LIST_TTL = 60
-# Cloud ids carry their own prefix, so the id alone says which side a session
-# lives on -- that is the discriminator every read path branches on.
-CLOUD_ID_RE = re.compile(r"^cse_[A-Za-z0-9]+$")
-
 
 def _latest_codex_db(stem):
     paths = glob.glob(os.path.join(CODEX_HOME, f"{stem}_*.sqlite"))
@@ -1399,16 +1366,6 @@ def resolve_any_target(positional, cwd, kind=None):
             sys.exit(1)
         elif UUID_RE.match(positional or "") and os.path.exists(jsonl_path_for(positional, cwd)):
             claude_hit = {"kind": "claude", "id": positional, "label": positional}
-        elif is_cloud(positional):
-            claude_hit = {"kind": "claude", "id": positional, "label": positional}
-        else:
-            try:
-                cse_id = cloud_ids(positional)[0]      # session_… or bridge:session_…
-            except ValueError:
-                cse_id = None
-            if cse_id:
-                claude_hit = {"kind": "claude", "id": cse_id,
-                              "label": _label_for_id(cse_id, cwd) or cse_id}
     if kind == "claude":
         if claude_hit:
             return claude_hit
@@ -1658,8 +1615,6 @@ def resolve_target(positional, cwd):
         sys.exit(1)
     if UUID_RE.match(positional) and os.path.exists(jsonl_path_for(positional, cwd)):
         return positional, positional
-    if is_cloud(positional):
-        return positional, positional
     sys.stderr.write(f"No user-titled session {positional!r} in {cwd}, and not a known cliSessionId.\n")
     sys.stderr.write("Run 'jsonl2md.py list-sessions' to see titles, or pass a cliSessionId.\n")
     sys.exit(1)
@@ -1810,459 +1765,14 @@ def list_vscode_sessions(target_cwd):
 
 
 class TranscriptError(Exception):
-    """A transcript that could not be read -- a missing file, or a cloud read the
-    network could not answer. Listing swallows it: an unreachable server must not
-    hide the sessions that ARE on this disk. Export and delta let it out, because
-    you named one session, and a silent empty transcript would read as 'nothing
-    was said'."""
-
-
-def _cc_credential_store():
-    """Where Claude Code keeps its OAuth grant, as (kind, handle).
-
-    The Keychain item is addressed by service AND account, and the account is
-    your login name, not the service string. Writing to the wrong account makes
-    a second item that `security` will never hand back -- so the account is read
-    off the existing item rather than assumed."""
-    out = subprocess.run(["security", "find-generic-password", "-s", CC_KEYCHAIN_SERVICE],
-                         capture_output=True, text=True)
-    if out.returncode == 0:
-        acct = re.search(r'"acct"<blob>="([^"]*)"', out.stdout)
-        if acct:
-            return "keychain", acct.group(1)
-    if os.path.exists(CC_CREDENTIALS_FILE):
-        return "file", CC_CREDENTIALS_FILE
-    raise TranscriptError(
-        "no Claude Code OAuth grant found (Keychain item %r, or %s). "
-        "Run `claude` once to sign in." % (CC_KEYCHAIN_SERVICE, CC_CREDENTIALS_FILE))
-
-
-def _cc_credentials_read(kind, handle):
-    if kind == "file":
-        return json.load(open(handle))
-    raw = subprocess.run(
-        ["security", "find-generic-password", "-s", CC_KEYCHAIN_SERVICE, "-a", handle, "-w"],
-        capture_output=True, text=True, check=True).stdout
-    return json.loads(raw)
-
-
-def _cc_credentials_write(kind, handle, cred):
-    """Persist a refreshed grant. The refresh token rotates on every use, so the
-    new one has to land where the CLI will look for it -- keeping the old one
-    would leave the CLI holding a token the server has already retired."""
-    if kind == "file":
-        tmp = handle + ".tmp"
-        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            json.dump(cred, f)
-        os.replace(tmp, handle)
-        return
-    subprocess.run(["security", "add-generic-password", "-U",
-                    "-s", CC_KEYCHAIN_SERVICE, "-a", handle, "-w", json.dumps(cred)],
-                   check=True, capture_output=True)
-
-
-def _safe_storage_decrypt(b64):
-    """Electron safeStorage on macOS: `v10` + AES-128-CBC under the app's
-    Keychain password, PKCS7 padded, no digest prefix (unlike a cookie)."""
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.backends import default_backend
-    raw = base64.b64decode(b64)
-    if raw[:3] not in (b"v10", b"v11"):
-        raise ValueError("not a safeStorage blob")
-    d = Cipher(algorithms.AES(_claude_app_aes_key()), modes.CBC(b" " * 16),
-               backend=default_backend()).decryptor()
-    pt = d.update(raw[3:]) + d.finalize()
-    return pt[:-pt[-1]].decode("utf-8")
-
-
-def grant_key_fields(key):
-    """`acct:<account>|<client>:<org>:<api host>:<scopes>` -> (client, org, scopes).
-    The host carries colons and the scopes carry spaces, so it is split by shape."""
-    _, _, tail = key.partition("|")
-    try:
-        client, org, rest = tail.split(":", 2)
-    except ValueError:
-        return None, None, ()
-    m = re.match(r"^(https?://[^/:\s]+(?::\d+)?):(.*)$", rest)
-    scopes = tuple((m.group(2) if m else rest).split())
-    return client, org, scopes
-
-
-def pick_desktop_grant(cache, now_ms, client_id=CLOUD_CLIENT_ID, scope=CLOUD_SCOPE):
-    """The desktop app's Claude Code grant: the entry minted for the CLI's
-    client id carrying the sessions scope, unexpired, freshest first. None
-    when the app holds nothing usable, which is the signal to fall back."""
-    best = None
-    for key, entry in (cache or {}).items():
-        if not isinstance(entry, dict) or not entry.get("token"):
-            continue
-        client, org, scopes = grant_key_fields(key)
-        if client != client_id or scope not in scopes:
-            continue
-        expires = entry.get("expiresAt") or 0
-        if expires <= now_ms + 60_000:
-            continue
-        if best is None or expires > best["expiresAt"]:
-            best = {"token": entry["token"], "expiresAt": expires, "org": org}
-    return best
-
-
-_DESKTOP_GRANT = {}
-
-
-def _desktop_grant():
-    """The desktop app's live grant, read once per process; `(grant, reason)`."""
-    if "value" in _DESKTOP_GRANT:
-        return _DESKTOP_GRANT["value"]
-    grant, reason = None, ""
-    try:
-        cfg = json.load(open(DESKTOP_CONFIG))
-        cache = {}
-        for key in DESKTOP_TOKEN_KEYS:
-            if cfg.get(key):
-                cache.update(json.loads(_safe_storage_decrypt(cfg[key])))
-        if not cache:
-            reason = "the desktop app has no token cache (not signed in to the Code tab?)"
-        else:
-            grant = pick_desktop_grant(cache, time.time() * 1000)
-            if grant is None:
-                reason = "the desktop app's Claude Code grant is expired (open the Claude app signed in)"
-    except FileNotFoundError:
-        reason = "no desktop app config at %s" % DESKTOP_CONFIG
-    except Exception as exc:  # keychain refusal, undecryptable blob, malformed cache
-        reason = f"desktop token cache unreadable: {exc}"
-    _DESKTOP_GRANT["value"] = (grant, reason)
-    return grant, reason
-
-
-def _org_uuid():
-    """The organisation the grant acts under, as the CLI resolves it."""
-    env = os.environ.get("CLAUDE_CODE_ORGANIZATION_UUID")
-    if env:
-        return env
-    try:
-        org = (json.load(open(CLAUDE_JSON)).get("oauthAccount") or {}).get("organizationUuid")
-        if org:
-            return org
-    except Exception:
-        pass
-    grant, _ = _desktop_grant()
-    return (grant or {}).get("org")
-
-
-def _cloud_token():
-    """A live access token: the desktop app's, then the Keychain grant.
-
-    The desktop app keeps its own grant fresh for the sessions it runs, so it
-    is read as-is. The Keychain grant is refreshed here when it has aged out;
-    tokens last eight hours and a tree of sessions runs for days, so expiry is
-    the normal case, not the error case."""
-    grant, why = _desktop_grant()
-    if grant:
-        return grant["token"]
-    try:
-        kind, handle = _cc_credential_store()
-    except TranscriptError as exc:
-        raise TranscriptError(f"{why}; and {exc}")
-    cred = _cc_credentials_read(kind, handle)
-    oauth = cred.get("claudeAiOauth") or {}
-    if not oauth.get("accessToken"):
-        raise TranscriptError("stored Claude Code grant has no access token; run `claude` to sign in.")
-    if oauth.get("expiresAt", 0) > (time.time() + 60) * 1000:
-        return oauth["accessToken"]
-    if not oauth.get("refreshToken"):
-        raise TranscriptError("Claude Code access token expired and no refresh token is stored.")
-    body = json.dumps({"grant_type": "refresh_token",
-                       "refresh_token": oauth["refreshToken"],
-                       "client_id": CLOUD_CLIENT_ID}).encode()
-    req = Request(CLOUD_TOKEN_URL, data=body,
-                  headers={"Content-Type": "application/json", "User-Agent": CLOUD_UA})
-    try:
-        with urlopen(req, timeout=30) as resp:
-            tok = json.loads(resp.read())
-    except Exception as exc:
-        raise TranscriptError(f"OAuth refresh failed: {exc}")
-    oauth["accessToken"] = tok["access_token"]
-    if tok.get("refresh_token"):
-        oauth["refreshToken"] = tok["refresh_token"]
-    if tok.get("expires_in"):
-        oauth["expiresAt"] = int(time.time() * 1000) + int(tok["expires_in"]) * 1000
-    if tok.get("scope"):
-        oauth["scopes"] = tok["scope"].split()
-    cred["claudeAiOauth"] = oauth
-    _cc_credentials_write(kind, handle, cred)
-    return oauth["accessToken"]
-
-
-def _cloud_get(path):
-    req = Request(CLOUD_API + path, headers={
-        "Authorization": f"Bearer {_cloud_token()}",
-        "anthropic-version": "2023-06-01",
-        "Accept": "application/json",
-        "User-Agent": CLOUD_UA,
-    })
-    try:
-        with urlopen(req, timeout=60) as resp:
-            return json.loads(resp.read())
-    except TranscriptError:
-        raise
-    except Exception as exc:
-        raise TranscriptError(f"GET {path}: {exc}")
-
-
-REPO_URL_RE = re.compile(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$")
-ORIGIN_SECTION_RE = re.compile(r'\[remote "origin"\](.*?)(?=^\[|\Z)', re.S | re.M)
-ORIGIN_URL_RE = re.compile(r"^\s*url\s*=\s*(\S+)", re.M)
-
-
-def _origin_url(cwd):
-    """origin's URL out of `.git/config`, without spawning git.
-
-    This runs on every list, and a subprocess costs more than the whole rest of
-    the listing put together. `.git` as a FILE is a worktree or a submodule
-    pointing somewhere else -- that indirection is git's to resolve, so those
-    fall through to git itself."""
-    d = os.path.abspath(cwd)
-    while True:
-        git = os.path.join(d, ".git")
-        if os.path.isdir(git):
-            try:
-                text = open(os.path.join(git, "config"), errors="replace").read()
-            except OSError:
-                return None
-            section = ORIGIN_SECTION_RE.search(text)
-            url = ORIGIN_URL_RE.search(section.group(1)) if section else None
-            return url.group(1) if url else None
-        if os.path.exists(git):
-            return None
-        parent = os.path.dirname(d)
-        if parent == d:
-            return None
-        d = parent
-
-
-def project_repo(cwd):
-    """`owner/name` of the checkout at cwd, which is the only thing a cloud
-    session and a local directory have in common: the cloud worker has no cwd,
-    it has the repository it was pointed at."""
-    url = _origin_url(cwd)
-    if url is None:
-        out = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"],
-                             capture_output=True, text=True)
-        if out.returncode != 0:
-            return None
-        url = out.stdout.strip()
-    m = REPO_URL_RE.search(url)
-    return m.group(1) if m else None
-
-
-def _cloud_session_repos(session):
-    cfg = session.get("config") or {}
-    repos = set()
-    for src in cfg.get("sources") or []:
-        m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", src.get("url") or "")
-        if m:
-            repos.add(m.group(1))
-    for out in cfg.get("outcomes") or []:
-        repo = (out.get("git_info") or {}).get("repo")
-        if repo:
-            repos.add(repo)
-    return repos
-
-
-def _cloud_cache(name):
-    os.makedirs(CLOUD_CACHE_ROOT, exist_ok=True)
-    return os.path.join(CLOUD_CACHE_ROOT, name)
-
-
-def cloud_sessions(force=False):
-    """Every live (active or paused) cloud record on the account, cached for a
-    minute. Archived ones are left on the server: the account carries a
-    thousand of them and nothing here addresses one.
-
-    The cache is what lets `list-sessions` and `situation` stay as fast as they
-    were when every session was a file: one request per minute, and a stale copy
-    is served rather than nothing when the network or the grant is gone -- said
-    so on stderr, because a silent stale roster reads as a current one."""
-    cache = _cloud_cache("sessions.json")
-    if not force:
-        try:
-            age = time.time() - os.path.getmtime(cache)
-            if age < CLOUD_LIST_TTL:
-                return json.load(open(cache))
-        except (OSError, ValueError):
-            pass
-    try:
-        data, cursor = [], None
-        for _ in range(20):
-            q = "/v1/code/sessions?limit=200&statuses=active&statuses=paused"
-            page = _cloud_get(q + (f"&cursor={cursor}" if cursor else ""))
-            data.extend(page.get("data", []))
-            cursor = page.get("next_cursor")
-            if not cursor:
-                break
-    except TranscriptError as exc:
-        try:
-            stale = json.load(open(cache))
-            age = time.time() - os.path.getmtime(cache)
-            sys.stderr.write(f"[cloud] session list failed ({exc}); serving the copy from "
-                             f"{ago(age)} ago\n")
-            return stale
-        except (OSError, ValueError):
-            raise exc
-    tmp = cache + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f)
-    os.replace(tmp, cache)
-    return data
-
-
-def _local_bridge_ids():
-    """The cloud records that front sessions on THIS machine, by bare id. Every
-    desktop session is mirrored to one (its `bridgeSessionIds`), and so is a
-    CLI that registered a peer socket (`bridgeSessionId`)."""
-    ids = set()
-    for p in glob.glob(f"{META_ROOT}/*/*/local_*.json") + glob.glob(f"{SESSIONS_ROOT}/*.json"):
-        try:
-            m = json.load(open(p))
-        except Exception:
-            continue
-        for b in (m.get("bridgeSessionIds") or []) + [m.get("bridgeSessionId")]:
-            if b:
-                ids.add(re.sub(r"^(?:session|cse)_", "", b))
-    return ids
-
-
-def list_cloud_sessions(target_cwd):
-    """Cloud records for this project that are NOT sessions on this machine,
-    shaped like a desktop session so every verb downstream treats them alike.
-
-    Two kinds. `anthropic_cloud`: a session running on Anthropic's machines.
-    `bridge`: a session bridged through Remote Control -- one of those exists
-    for every session running HERE too, and that one is already listed from
-    its own metadata and its own transcript, so only a bridge record no local
-    session claims (a live session on another computer) is listed."""
-    if os.environ.get("JSONL2MD_NO_CLOUD"):
-        return []
-    repo = project_repo(target_cwd)
-    if not repo:
-        return []
-    try:
-        sessions = cloud_sessions()
-    except (TranscriptError, OSError, ValueError):
-        return []
-    local = None
-    out = []
-    for s in sessions:
-        kind = s.get("environment_kind")
-        if s.get("status") == "archived" or kind not in ("anthropic_cloud", "bridge"):
-            continue
-        if repo not in _cloud_session_repos(s):
-            continue
-        if kind == "bridge":
-            if s.get("connection_status") != "connected":
-                continue
-            local = _local_bridge_ids() if local is None else local
-            if s["id"][4:] in local:
-                continue
-        out.append({
-            "cliSessionId": s["id"],
-            "cwd": target_cwd,
-            "title": s.get("title") or f"Cloud - {s['id'][4:12]}",
-            "titleSource": "cloud",
-            "isArchived": False,
-            "lastActivityAt": int((epoch_of(s.get("last_event_at")
-                                             or s.get("created_at")) or 0) * 1000),
-            "cloudLastEventAt": s.get("last_event_at"),
-            "cloudKind": "cloud" if kind == "anthropic_cloud" else "remote",
-            "cloudWorker": s.get("worker_status"),
-            "cloudInbound": (s.get("external_metadata") or {}).get("cross_session_inbound"),
-        })
-    return out
-
-
-def cloud_reach(session):
-    """How a caller reaches a cloud row: the native address for a Claude
-    caller, the script verb for anyone else, and what kind of thing it is."""
-    kind = session.get("cloudKind") or "cloud"
-    where = "in the cloud, cannot reply" if kind == "cloud" else "on another machine"
-    if session.get("cloudInbound") == "unavailable":
-        where += ", refuses peer messages"
-    if caller_has_peer_channel():
-        return f"SendMessage to: {cloud_address(session['cliSessionId'])}  ({where})"
-    return f'send "{session.get("title")}"  ({where})'
-
-
-def cloud_events(cse_id, after=None):
-    """Raw events, oldest first, from `after` (a sequence number) onward.
-
-    The stream is the session's whole protocol -- control traffic, worker logs,
-    tool progress -- and the two types that carry what was said are the ones
-    named for who said it."""
-    events, cursor = [], after
-    while True:
-        q = f"/v1/code/sessions/{cse_id}/events?limit=200&sort_order=asc"
-        if cursor is not None:
-            q += f"&cursor={cursor}"
-        page = _cloud_get(q)
-        batch = page.get("data") or []
-        events.extend(batch)
-        cursor = page.get("next_cursor")
-        if not batch or cursor is None:
-            return events
-
-
-def cloud_to_records(events):
-    """Cloud event payloads are Claude Code transcript records already -- same
-    `message`, same roles, same uuids. The one thing that differs is spelling:
-    the flags marking a user record as machine-written come back snake_cased,
-    and `user_speech` reads them camelCased."""
-    alias = {"tool_use_result": "toolUseResult", "is_sidechain": "isSidechain",
-             "is_meta": "isMeta", "parent_tool_use_id": "parentToolUseId"}
-    out = []
-    for e in events:
-        if e.get("event_type") not in ("user", "assistant"):
-            continue
-        rec = dict(e.get("payload") or {})
-        for snake, camel in alias.items():
-            if snake in rec and camel not in rec:
-                rec[camel] = rec.pop(snake)
-        out.append(rec)
-    return out
-
-
-def cloud_records(cse_id, last_event_at=None):
-    """A cloud session's transcript as records, cached against re-download.
-
-    The session's own `last_event_at` is the cache key -- a transcript that has
-    not gained an event cannot have changed, so there is no interval to guess
-    at and no staleness to age out."""
-    cache = _cloud_cache(f"{cse_id}.json")
-    if last_event_at:
-        try:
-            blob = json.load(open(cache))
-            if blob.get("last_event_at") == last_event_at:
-                return blob["records"]
-        except (OSError, ValueError, KeyError):
-            pass
-    records = cloud_to_records(cloud_events(cse_id))
-    if last_event_at:
-        tmp = cache + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump({"last_event_at": last_event_at, "records": records}, f)
-        os.replace(tmp, cache)
-    return records
-
-
-def is_cloud(cli_id):
-    return bool(cli_id and CLOUD_ID_RE.match(cli_id))
+    """A transcript that could not be read -- a missing or offloaded file.
+    Export and delta let it out, because you named one session, and a silent
+    empty transcript would read as 'nothing was said'."""
 
 
 def session_for(cli_id, cwd):
     """The listed session record for an id, or a bare stand-in for one that is
-    not listed (a raw id for an untitled or archived session). Carrying the
-    record rather than the id alone is what lets a cloud read reuse its cache:
-    the cache key is the session's `last_event_at`, which only the record has."""
+    not listed (a raw id for an untitled or archived session)."""
     for s in list_sessions(cwd):
         if s.get("cliSessionId") == cli_id:
             return s
@@ -2270,12 +1780,8 @@ def session_for(cli_id, cwd):
 
 
 def records_of(session, *, allow_icloud=False):
-    """Every read verb wants the same thing from a session -- its records --
-    and only this function knows whether that means opening a file or asking
-    the API for one."""
+    """Every read verb wants the same thing from a session: its records."""
     cli_id = session.get("cliSessionId")
-    if is_cloud(cli_id):
-        return cloud_records(cli_id, session.get("cloudLastEventAt"))
     path = session.get("jsonlPath") or jsonl_path_for(cli_id, session["cwd"])
     text = _read_text_safe(path, allow_icloud=allow_icloud)
     return list(iter_records_safe(text))
@@ -2318,10 +1824,6 @@ def list_sessions(target_cwd):
     # they list and export too, deduped against any desktop entry for the same id.
     seen = {m.get("cliSessionId") for m in out}
     out.extend(s for s in list_vscode_sessions(target_cwd) if s["cliSessionId"] not in seen)
-    # Sessions running on Anthropic's machines are in this project too. They have
-    # no metadata file and no transcript here, so the API is the only place they
-    # can come from, and without this they are invisible to every verb.
-    out.extend(list_cloud_sessions(target_cwd))
     out.sort(key=lambda m: m.get("lastActivityAt", 0), reverse=True)
     return out
 
@@ -2407,8 +1909,6 @@ def cmd_list_sessions(args):
         peer = peers.get(s["cliSessionId"])
         if peer:
             print(f'{s["title"]:<{width}}  → SendMessage to: {peer["name"]}')
-        elif is_cloud(s.get("cliSessionId")):
-            print(f'{s["title"]:<{width}}  → {cloud_reach(s)}')
         else:
             print(f'{s["title"]:<{width}}  → no live receiver')
 
@@ -2453,26 +1953,15 @@ def local_time(ts):
 
 def session_prompts(session):
     """Every human turn in one session, oldest first, each with its timestamp
-    and its location. A session whose transcript is gone contributes none.
-
-    A cloud session's transcript has no line to point at, so its prompts carry
-    the cache file they were read out of and their index within it."""
-    if is_cloud(session.get("cliSessionId")):
-        try:
-            records = cloud_records(session["cliSessionId"], session.get("cloudLastEventAt"))
-        except (TranscriptError, OSError, ValueError):
-            return []
-        located = [(obj, i + 1) for i, obj in enumerate(records)]
-        path = _cloud_cache(f"{session['cliSessionId']}.json")
-    else:
-        path = jsonl_path_for(session["cliSessionId"], session["cwd"])
-        if is_dataless(path):
-            return []
-        try:
-            text = open(path, errors="replace").read()
-        except OSError:
-            return []
-        located = iter_located(text)
+    and its location. A session whose transcript is gone contributes none."""
+    path = jsonl_path_for(session["cliSessionId"], session["cwd"])
+    if is_dataless(path):
+        return []
+    try:
+        text = open(path, errors="replace").read()
+    except OSError:
+        return []
+    located = iter_located(text)
     out = []
     pending_qop_norm = None
     for obj, line in located:
@@ -2718,8 +2207,7 @@ def situation(cwd, exclude=None):
         rows.append({
             "title": s.get("title"),
             "cliSessionId": cli,
-            "cloud": is_cloud(cli),
-            "address": (peers.get(cli) or {}).get("name") or (cloud_address(cli) if is_cloud(cli) else None),
+            "address": (peers.get(cli) or {}).get("name"),
             "state": st.get("state", "-"),
             "idle_for": st.get("idle_for") if st.get("state") not in (None, "working") else None,
             "asked_ago": (now - epoch_of(last["when"])) if last and epoch_of(last["when"]) else None,
@@ -2775,10 +2263,7 @@ def cmd_board(args):
         title = s.get("title") or (cli[:8] if cli else "")
         if not cli or dropped_by(exclude, cli, title, (peer or {}).get("name")):
             continue
-        if is_cloud(cli):
-            reach = cloud_reach(s)
-            status = s.get("cloudWorker") or "cloud"
-        elif peer:
+        if peer:
             reach = (f'SendMessage to: {peer["name"]}' if caller_has_peer_channel()
                      else f'send "{title}" (live)')
             status = (states.get(cli) or {}).get("state", "idle")
@@ -3006,41 +2491,8 @@ def cmd_delta(args):
             f"jsonl2md.py delta {args.title!r} --commit\n")
 
 
-def cloud_head_sequence(cse_id):
-    """The newest event's sequence number, in one request. This is where a watch
-    starts: a cloud watch streams what is said from now on, and finding 'now'
-    must not mean downloading the whole session to look at its last line."""
-    page = _cloud_get(f"/v1/code/sessions/{cse_id}/events?limit=1&sort_order=desc")
-    data = page.get("data") or []
-    return data[0].get("sequence_num") if data else None
-
-
-def watch_cloud(cse_id, label, interval):
-    """Tail a cloud session. The local watch polls a file's size because that is
-    what changes when a session speaks; here the sequence number is that same
-    signal, and asking for events after it returns the new turns and nothing
-    else -- so the poll costs one small request whether or not anything was said."""
-    cursor = cloud_head_sequence(cse_id)
-    sys.stderr.write(f"[watch] {label}: cloud session, streaming NEW turns from now. Ctrl-C to stop.\n")
-    try:
-        while True:
-            events = cloud_events(cse_id, after=cursor)
-            if events:
-                cursor = events[-1].get("sequence_num")
-                md = render_md(cloud_to_records(events))
-                if md.strip():
-                    sys.stdout.write(md + ("\n" if not md.endswith("\n") else ""))
-                    sys.stdout.flush()
-            time.sleep(interval)
-    except KeyboardInterrupt:
-        sys.stderr.write(f"\n[watch] {label}: stopped.\n")
-    return 0
-
-
 def cmd_watch(args):
     cli_id, label = resolve_target(args.title, args.cwd)
-    if is_cloud(cli_id):
-        return watch_cloud(cli_id, label, args.interval)
     jsonl = jsonl_path_for(cli_id, args.cwd)
     if not os.path.exists(jsonl):
         sys.stderr.write(f"missing transcript: {jsonl}\n")
@@ -3421,69 +2873,6 @@ def _send_codex(args, target):
     return 0
 
 
-def _caller_bridge_address():
-    """The reply address of a Claude caller: its own session's cloud record,
-    when the desktop app has mirrored it. Nothing for a Codex caller."""
-    sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
-    if not (caller_has_peer_channel() and sid):
-        return None
-    for p in glob.glob(f"{META_ROOT}/*/*/local_*.json"):
-        try:
-            m = json.load(open(p))
-        except Exception:
-            continue
-        if m.get("cliSessionId") == sid and m.get("bridgeSessionIds"):
-            return cloud_address(m["bridgeSessionIds"][-1])
-    return None
-
-
-def _cloud_record(cse_id):
-    """The roster record for a cloud id, or nothing when the roster does not carry it."""
-    try:
-        for s in cloud_sessions():
-            if s.get("id") == cse_id:
-                return s
-    except TranscriptError:
-        pass
-    return {}
-
-
-def _send_cloud(args, target):
-    """A session in the cloud or on another machine: one event posted to its
-    cloud record, or the native tool when the caller has one."""
-    cse_id, label = target["id"], target["label"]
-    if caller_has_peer_channel() and not args.force_relay:
-        sys.stderr.write(
-            f"[relay] {label!r} is reachable through your native peer channel:\n"
-            f"[relay]   SendMessage(to: {json.dumps(cloud_address(cse_id))}, message: \"...\")\n"
-            f"[relay] Nothing was sent. If that tool is unavailable, re-run with --force-relay.\n"
-        )
-        return 1
-    try:
-        token = _cloud_token()
-    except TranscriptError as exc:
-        return _delivery_failed(target, DeliveryError(f"no cloud grant: {exc}"))
-    reply_label = _label_for_id(args.reply_to, args.cwd) if args.reply_to else None
-    text = codex_envelope(args.text, args.sender, None, None)
-    if args.reply_to:
-        text += (f"\nReply to {reply_label or args.reply_to}: you are not on the sender's machine, "
-                 "so answer in your own transcript; the sender reads it from there.\n")
-    mode = getattr(args, "from_mode", None) or receiver_mode(_cloud_record(cse_id))
-    try:
-        receipt = send_cloud(cse_id, text, args.sender, token=token, org_uuid=_org_uuid(),
-                             mode=mode, from_address=_caller_bridge_address())
-    except (DeliveryError, ValueError) as exc:
-        if not isinstance(exc, DeliveryError):
-            exc = DeliveryError(str(exc))
-        return _delivery_failed(target, exc)
-    seq = f" (event {receipt['sequenceNum']})" if receipt.get("sequenceNum") else ""
-    sys.stderr.write(f"[relay] {label!r}: posted to its cloud record{seq} as {mode}; agent reading is not "
-                     f"confirmed. Its answer lands in its own transcript: "
-                     f"jsonl2md.py delta {shlex.quote(label)}\n")
-    print(json.dumps(receipt))
-    return 0
-
-
 def _send_opencode(args, target):
     """Deliver a message to an OpenCode session through the running background service."""
     reply_label = _label_for_id(args.reply_to, args.cwd) if args.reply_to else None
@@ -3526,8 +2915,6 @@ def cmd_send(args):
     if target["kind"] == "antigravity":
         return _send_antigravity(args, target)
     cli_id, label = target["id"], target["label"]
-    if is_cloud(cli_id):
-        return _send_cloud(args, target)
     peer = peer_addresses().get(cli_id)
     if peer and not args.force_relay and caller_has_peer_channel():
         sys.stderr.write(
@@ -3622,11 +3009,6 @@ examples:
   # A return address lets the receiver answer through the same live routes.
   jsonl2md.py send "Build time" "Can you check the fit?" --from "Funnel mold" --reply-to "Funnel mold"
 
-  # A session in the cloud, or on another machine: the same verb. A Claude caller
-  # is handed the native address; anyone else posts to its cloud record.
-  jsonl2md.py send "Ceiling panel" "The 3 mm floor is the limit; see grip-roof-shared-datum" --from "Tower"
-  jsonl2md.py delta "Ceiling panel" --tail 2      # its answer is in its own transcript
-
   # Standalone: any Claude Code .jsonl on disk
   jsonl2md.py render path/to/session.jsonl > out.md
   cat session.jsonl | jsonl2md.py render > out.md
@@ -3694,14 +3076,13 @@ def cmd_selftest(args):
     import types, io, tempfile
     saved = (globals()["list_sessions"], globals()["peer_addresses"],
              globals()["_peer_idle_module"], globals()["session_prompts"],
-             globals()["is_cloud"], globals()["list_opencode_sessions"],
+             globals()["list_opencode_sessions"],
              globals()["list_antigravity_sessions"])
     try:
         globals()["list_sessions"] = lambda cwd: []
         globals()["peer_addresses"] = lambda: {"deadbeef-0000": {"name": "helper-35"}}
         globals()["_peer_idle_module"] = lambda: None
         globals()["session_prompts"] = lambda s: []
-        globals()["is_cloud"] = lambda cli: False
         globals()["list_opencode_sessions"] = lambda cwd: []
         globals()["list_antigravity_sessions"] = lambda cwd: []
         check("untitled row appears with no exclusion",
@@ -3737,7 +3118,7 @@ def cmd_selftest(args):
     finally:
         (globals()["list_sessions"], globals()["peer_addresses"],
          globals()["_peer_idle_module"], globals()["session_prompts"],
-         globals()["is_cloud"], globals()["list_opencode_sessions"],
+         globals()["list_opencode_sessions"],
          globals()["list_antigravity_sessions"]) = saved
 
     # Redirects send nothing. Cross-runtime sends use live receivers.
@@ -3912,18 +3293,6 @@ def cmd_selftest(args):
     check("send time is visible", "sent 1970-01-01 00:00:00 UTC" in envelope, True)
     check("reply does not request another reply", "--reply-to" in envelope, False)
     check("short source label", envelope.startswith("Agent message from Sender"), True)
-
-    # Cloud targets: every spelling of a record's id is the same target, and the
-    # grant is the desktop app's before the Keychain's.
-    check("cloud id spellings agree",
-          {cloud_ids(x)[0] for x in ("cse_Q1", "session_Q1", "bridge:session_Q1")}, {"cse_Q1"})
-    check("cloud address is the native one", cloud_address("cse_Q1"), "bridge:session_Q1")
-    check("grant key parses by shape",
-          grant_key_fields("acct:A|C:ORG:https://api.anthropic.com:user:inference user:sessions:claude_code"),
-          ("C", "ORG", ("user:inference", "user:sessions:claude_code")))
-    check("expired desktop grant is not a grant",
-          pick_desktop_grant({f"acct:A|{CLOUD_CLIENT_ID}:O:https://api.anthropic.com:{CLOUD_SCOPE}":
-                              {"token": "t", "expiresAt": 5000}}, 5000), None)
 
     # Hardening regressions: Claude queue-operation, Codex attachment prompts,
     # SF_DATALESS guard, and Antigravity conversations_fts fallback.
@@ -4300,8 +3669,8 @@ def main():
     p_send.add_argument("--force-relay", action="store_true",
                         help="use the live script transport instead of redirecting to a native tool")
     p_send.add_argument("--from-mode", dest="from_mode", choices=["bypass", "prompting"], default=None,
-                        help="the permission class to assert, which must be the RECEIVER's for it to deliver unasked: "
-                             "derived from its cloud record when omitted (default: bypass for a session on this Mac)")
+                        help="the permission class to assert, which must be the RECEIVER's for it to deliver unasked "
+                             "(default: bypass)")
     p_send.add_argument("--cwd", default=DEFAULT_CWD, help=f"project path (default: {DEFAULT_CWD})")
     p_send.set_defaults(func=cmd_send)
 
