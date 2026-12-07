@@ -19,4 +19,4 @@ modal-python film/modal_render.py deploy
 ```
 
 - **Local fallback / preview:** pass `--local` (or `SBW_RENDER_BACKEND=local`) to `node film/render.mjs`, or `--serve` for interactive browser scrubbing.
-- **Voice alignment:** `film/record_voice.py` defaults to `~/.local/bin/modal-whisper` (`harness-whisper` GPU `turbo` on Modal `L4`), falling back to local `mlx_whisper` when `HARNESS_WHISPER_BACKEND=local`.
+- **Voice alignment:** `film/record_voice.py` defaults to `~/.local/bin/modal-whisper` (`harness-whisper` GPU `turbo` on Modal `L4`), its `HARNESS_WHISPER_BACKEND=local` branch points at an `mlx_whisper` binary that no longer exists.
