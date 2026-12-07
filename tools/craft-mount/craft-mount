@@ -15,6 +15,12 @@ from pathlib import Path
 MARKER = ".craft-managed"
 MANIFEST_REL = Path(".agents/craft.json")
 MOUNT_SYNC_ITEMS = ("SKILL.md", "agents", "references", "checklist.md")
+DIGEST_SKIP_NAMES = {MARKER, ".DS_Store"}
+COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
+
+
+class MountError(Exception):
+    """A repo cannot be mounted as declared; the message says what to change."""
 
 
 def default_harness_root() -> Path:
@@ -44,79 +50,135 @@ def read_skill_meta(skill_md: Path) -> tuple[str, str]:
     m_name = re.search(r"^name:\s*(.+)$", txt, re.M)
     m_desc = re.search(r"^description:\s*(.+?)(?=\n[a-zA-Z_-]+:|\n---)", txt, re.M | re.S)
     name = m_name.group(1).strip().strip("\"'") if m_name else skill_md.parent.name
-    desc = " ".join(m_desc.group(1).strip().lstrip(">-").split()) if m_desc else ""
+    desc = " ".join(m_desc.group(1).strip().lstrip(">-").split()).strip("\"'") if m_desc else ""
     return name, desc
 
 
-def dir_digest(paths: list[Path], base: Path) -> str:
+def tree_files(root: Path) -> list[Path]:
+    return [
+        p
+        for p in root.rglob("*")
+        if p.is_file()
+        and p.name not in DIGEST_SKIP_NAMES
+        and p.suffix != ".pyc"
+        and "__pycache__" not in p.parts
+    ]
+
+
+def digest_files(files: list[Path], base: Path) -> str:
     h = hashlib.sha256()
-    files: list[Path] = []
-    for p in paths:
-        if p.is_file():
-            files.append(p)
-        elif p.is_dir():
-            for sub in sorted(p.rglob("*")):
-                if sub.is_file() and sub.name != MARKER and "__pycache__" not in sub.parts:
-                    files.append(sub)
     for f in sorted(files):
-        rel = f.relative_to(base).as_posix()
-        h.update(rel.encode("utf-8"))
+        h.update(f.relative_to(base).as_posix().encode("utf-8"))
         h.update(b"\0")
         h.update(f.read_bytes())
         h.update(b"\0")
     return h.hexdigest()
 
 
-def copy_module_files(src_mod: Path, dst_mod: Path) -> str:
-    if dst_mod.is_symlink():
-        dst_mod.unlink()
-    elif dst_mod.exists():
-        shutil.rmtree(dst_mod)
-    dst_mod.mkdir(parents=True, exist_ok=True)
-    copied: list[Path] = []
+def source_digest(src_mod: Path) -> str:
+    files: list[Path] = []
     for item in MOUNT_SYNC_ITEMS:
         src = src_mod / item
-        if not src.exists():
-            continue
-        dst = dst_mod / item
         if src.is_file():
-            shutil.copy2(src, dst)
-        else:
-            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        copied.append(src)
-    digest = dir_digest(copied, src_mod)
-    marker_payload = {
-        "module": src_mod.name,
-        "sha256": digest,
-    }
+            files.append(src)
+        elif src.is_dir():
+            files.extend(tree_files(src))
+    return digest_files(files, src_mod)
+
+
+def mounted_digest(dst_mod: Path) -> str:
+    return digest_files(tree_files(dst_mod), dst_mod)
+
+
+def recorded_digest(dst_mod: Path) -> str | None:
+    try:
+        return json.loads((dst_mod / MARKER).read_text(encoding="utf-8")).get("sha256")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def is_managed(dst_mod: Path) -> bool:
+    return dst_mod.is_dir() and not dst_mod.is_symlink() and (dst_mod / MARKER).is_file()
+
+
+def copy_module_files(src_mod: Path, dst_mod: Path) -> None:
+    if dst_mod.exists():
+        shutil.rmtree(dst_mod)
+    dst_mod.mkdir(parents=True)
+    for item in MOUNT_SYNC_ITEMS:
+        src = src_mod / item
+        if src.is_file():
+            shutil.copy2(src, dst_mod / item)
+        elif src.is_dir():
+            shutil.copytree(src, dst_mod / item, ignore=COPY_IGNORE)
+    marker_payload = {"module": src_mod.name, "sha256": source_digest(src_mod)}
     (dst_mod / MARKER).write_text(json.dumps(marker_payload, indent=2) + "\n", encoding="utf-8")
-    return digest
+
+
+def claude_link_target(mod_name: str) -> Path:
+    return Path("../../.agents/skills") / mod_name
+
+
+def claude_link_state(repo: Path, mod_name: str) -> str:
+    link_path = repo / ".claude" / "skills" / mod_name
+    if link_path.is_symlink():
+        return "ok" if Path(os.readlink(link_path)) == claude_link_target(mod_name) else "stale-claude-link"
+    if link_path.exists():
+        return "unmanaged"
+    return "missing-claude-link"
 
 
 def ensure_claude_link(repo: Path, mod_name: str) -> None:
-    claude_dir = repo / ".claude" / "skills"
-    claude_dir.mkdir(parents=True, exist_ok=True)
-    link_path = claude_dir / mod_name
-    rel_target = Path("../../.agents/skills") / mod_name
+    link_path = repo / ".claude" / "skills" / mod_name
+    link_path.parent.mkdir(parents=True, exist_ok=True)
     if link_path.is_symlink():
-        if Path(os.readlink(link_path)) == rel_target:
-            return
         link_path.unlink()
-    elif link_path.exists():
-        raise RuntimeError(
-            f"Refusing to overwrite non-symlink {link_path}; move or remove it first."
+    link_path.symlink_to(claude_link_target(mod_name))
+
+
+def module_state(repo: Path, name: str, mods_avail: dict[str, Path]) -> tuple[str, str]:
+    """Return (state, detail). Only `ok` needs no action; `unmanaged` and `modified` block a sync."""
+    dst = repo / ".agents" / "skills" / name
+    if name not in mods_avail:
+        return "unknown", f"no module named '{name}' under harness/craft/"
+    if dst.is_symlink() or (dst.exists() and not is_managed(dst)):
+        return "unmanaged", f".agents/skills/{name} is a hand-authored skill, not a craft mount; move or rename it"
+    link_state = claude_link_state(repo, name)
+    if link_state == "unmanaged":
+        return "unmanaged", f".claude/skills/{name} is a real file or directory, not a craft link; move or rename it"
+    if not dst.exists():
+        return "missing", f".agents/skills/{name} is not mounted yet"
+    recorded = recorded_digest(dst)
+    if mounted_digest(dst) != recorded:
+        return (
+            "modified",
+            f".agents/skills/{name} was edited in place; make the change in harness/craft/{name}/ "
+            "instead, or pass --force to discard the local edits",
         )
-    link_path.symlink_to(rel_target)
+    if source_digest(mods_avail[name]) != recorded:
+        return "drifted", f"harness/craft/{name}/ changed since this copy was mounted"
+    if link_state != "ok":
+        return link_state, f".claude/skills/{name} does not link to ../../.agents/skills/{name}"
+    return "ok", ""
+
+
+def load_manifest_data(repo: Path) -> dict:
+    manifest = repo / MANIFEST_REL
+    if not manifest.is_file():
+        return {}
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise MountError(f"{manifest}: invalid JSON ({exc})") from exc
+    if not isinstance(data, dict):
+        raise MountError(f"{manifest}: expected a JSON object with a 'mount' list")
+    return data
 
 
 def load_manifest(repo: Path) -> list[str]:
-    manifest = repo / MANIFEST_REL
-    if not manifest.is_file():
-        return []
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    raw = data.get("mount", [])
+    raw = load_manifest_data(repo).get("mount", [])
     if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
-        raise ValueError(f"{manifest}: 'mount' must be a list of module names")
+        raise MountError(f"{repo / MANIFEST_REL}: 'mount' must be a list of module names")
     seen: list[str] = []
     for name in raw:
         if name not in seen:
@@ -126,52 +188,83 @@ def load_manifest(repo: Path) -> list[str]:
 
 def save_manifest(repo: Path, modules: list[str]) -> None:
     manifest = repo / MANIFEST_REL
+    data = load_manifest_data(repo)
+    data["mount"] = modules
     manifest.parent.mkdir(parents=True, exist_ok=True)
-    data = {"mount": modules}
     manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def sync_repo(repo: Path, harness_root: Path, dry_run: bool = False) -> dict:
-    repo = repo.resolve()
+def stale_mounts(repo: Path, wanted: list[str]) -> list[Path]:
+    agents_skills = repo / ".agents" / "skills"
+    if not agents_skills.is_dir():
+        return []
+    return [e for e in sorted(agents_skills.iterdir()) if is_managed(e) and e.name not in wanted]
+
+
+def plan_sync(repo: Path, harness_root: Path, wanted: list[str], force: bool) -> dict:
+    """Decide what a sync would change, raising MountError before anything is written."""
     mods_avail = available_modules(harness_root)
-    wanted = load_manifest(repo)
     unknown = [m for m in wanted if m not in mods_avail]
     if unknown:
-        raise ValueError(
+        raise MountError(
             f"{repo / MANIFEST_REL}: unknown craft module(s): {', '.join(unknown)}. "
             f"Available: {', '.join(sorted(mods_avail))}"
         )
 
-    agents_skills = repo / ".agents" / "skills"
-    claude_skills = repo / ".claude" / "skills"
-    mounted: list[str] = []
-    removed: list[str] = []
-
-    if not dry_run and wanted:
-        agents_skills.mkdir(parents=True, exist_ok=True)
-
+    problems: list[str] = []
+    states: dict[str, str] = {}
     for name in wanted:
-        src = mods_avail[name]
-        dst = agents_skills / name
+        state, detail = module_state(repo, name, mods_avail)
+        states[name] = state
+        if state == "unmanaged" or (state == "modified" and not force):
+            problems.append(detail)
+
+    stale = stale_mounts(repo, wanted)
+    for entry in stale:
+        if not force and mounted_digest(entry) != recorded_digest(entry):
+            problems.append(
+                f".agents/skills/{entry.name} is no longer declared but was edited in place; "
+                "pass --force to delete it with its local edits"
+            )
+
+    if problems:
+        raise MountError(f"{repo}: nothing was changed.\n  - " + "\n  - ".join(problems))
+    return {"mods_avail": mods_avail, "states": states, "stale": stale}
+
+
+def sync_repo(
+    repo: Path,
+    harness_root: Path,
+    dry_run: bool = False,
+    force: bool = False,
+    wanted: list[str] | None = None,
+) -> dict:
+    repo = repo.resolve()
+    if wanted is None:
+        wanted = load_manifest(repo)
+    plan = plan_sync(repo, harness_root, wanted, force)
+
+    updated: list[str] = []
+    for name in wanted:
+        state = plan["states"][name]
+        if state == "ok":
+            continue
         if not dry_run:
-            copy_module_files(src, dst)
+            if state not in ("missing-claude-link", "stale-claude-link"):
+                copy_module_files(plan["mods_avail"][name], repo / ".agents" / "skills" / name)
             ensure_claude_link(repo, name)
-        mounted.append(name)
+        updated.append(name)
 
-    # Prune stale craft-managed entries removed from manifest (never touch hand-authored repo skills)
-    if agents_skills.is_dir():
-        for entry in sorted(agents_skills.iterdir()):
-            if not entry.is_dir():
-                continue
-            if (entry / MARKER).is_file() and entry.name not in wanted:
-                if not dry_run:
-                    shutil.rmtree(entry)
-                    c_link = claude_skills / entry.name
-                    if c_link.is_symlink():
-                        c_link.unlink()
-                removed.append(entry.name)
+    removed: list[str] = []
+    for entry in plan["stale"]:
+        if not dry_run:
+            shutil.rmtree(entry)
+            c_link = repo / ".claude" / "skills" / entry.name
+            if c_link.is_symlink() and Path(os.readlink(c_link)) == claude_link_target(entry.name):
+                c_link.unlink()
+        removed.append(entry.name)
 
-    return {"repo": str(repo), "mounted": mounted, "removed": removed}
+    return {"repo": str(repo), "mounted": wanted, "updated": updated, "removed": removed}
 
 
 def find_repo_root(start: Path) -> Path:
@@ -179,7 +272,19 @@ def find_repo_root(start: Path) -> Path:
     for p in (cur, *cur.parents):
         if (p / ".git").exists() or (p / MANIFEST_REL).is_file():
             return p
-    return cur
+    raise MountError(
+        f"{cur} is not inside a git repository or a directory with {MANIFEST_REL}; "
+        "run from the product repo or name it explicitly"
+    )
+
+
+def resolve_repo(explicit: Path | None) -> Path:
+    if explicit is None:
+        return find_repo_root(Path.cwd())
+    repo = explicit.expanduser()
+    if not repo.is_dir():
+        raise MountError(f"{repo} is not a directory")
+    return repo
 
 
 def discover_repos_under(parent: Path) -> list[Path]:
@@ -201,24 +306,16 @@ def repo_status(repo: Path, harness_root: Path) -> dict:
 
     mounted_info = []
     for name in wanted:
-        dst = agents_skills / name
-        marker = dst / MARKER
-        c_link = claude_skills / name
-        state = "ok"
-        if name not in mods_avail:
-            state = "unknown"
-        elif not dst.is_dir() or not marker.is_file():
-            state = "missing"
-        else:
-            src = mods_avail[name]
-            src_items = [src / item for item in MOUNT_SYNC_ITEMS if (src / item).exists()]
-            expected = dir_digest(src_items, src)
-            recorded = json.loads(marker.read_text(encoding="utf-8")).get("sha256")
-            if expected != recorded:
-                state = "drifted"
-            elif not c_link.is_symlink():
-                state = "missing-claude-link"
-        mounted_info.append({"module": name, "state": state})
+        state, detail = module_state(repo, name, mods_avail)
+        mounted_info.append({"module": name, "state": state, "detail": detail})
+    for entry in stale_mounts(repo, wanted):
+        mounted_info.append(
+            {
+                "module": entry.name,
+                "state": "undeclared",
+                "detail": f".agents/skills/{entry.name} is mounted but not listed in {MANIFEST_REL}",
+            }
+        )
 
     local_skills = []
     if agents_skills.is_dir():
@@ -239,6 +336,20 @@ def repo_status(repo: Path, harness_root: Path) -> dict:
     }
 
 
+def describe_sync(res: dict, dry_run: bool = False) -> str:
+    prefix = "[dry-run] " if dry_run else ""
+    line = f"{prefix}craft    -> {Path(res['repo']).name}: {', '.join(res['mounted']) or '(none)'}"
+    if res["updated"]:
+        line += f" | updated: {', '.join(res['updated'])}"
+    if res["removed"]:
+        line += f" | removed: {', '.join(res['removed'])}"
+    return line
+
+
+def fail(message: str) -> None:
+    print(f"craft-mount: {message}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="craft-mount",
@@ -246,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--harness", type=Path, default=None, help="Path to harness repo root")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    force_help = "Discard in-place edits to mounted copies (never touches hand-authored skills)"
 
     sub.add_parser("list", help="List available craft modules in harness/craft/")
 
@@ -253,91 +365,102 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("repos", nargs="*", type=Path, help="Repo directories (default: current repo)")
     p_sync.add_argument("--all-under", type=Path, default=None, help="Sync all child repos with .agents/craft.json")
     p_sync.add_argument("--dry-run", action="store_true")
+    p_sync.add_argument("--force", action="store_true", help=force_help)
 
-    p_status = sub.add_parser("status", help="Show mounted craft skills and drift status")
+    p_status = sub.add_parser("status", help="Show mounted craft skills; exits 1 unless every mount is ok")
     p_status.add_argument("repo", nargs="?", type=Path, default=None)
     p_status.add_argument("--json", action="store_true")
 
     p_add = sub.add_parser("add", help="Add module(s) to .agents/craft.json and sync")
     p_add.add_argument("modules", nargs="+")
     p_add.add_argument("--repo", type=Path, default=None)
+    p_add.add_argument("--force", action="store_true", help=force_help)
 
     p_rm = sub.add_parser("remove", help="Remove module(s) from .agents/craft.json and sync")
     p_rm.add_argument("modules", nargs="+")
     p_rm.add_argument("--repo", type=Path, default=None)
+    p_rm.add_argument("--force", action="store_true", help=force_help)
 
     args = parser.parse_args(argv)
     hroot = args.harness.resolve() if args.harness else default_harness_root()
 
-    if args.cmd == "list":
-        mods = available_modules(hroot)
-        if not mods:
-            print(f"No craft modules found under {craft_root(hroot)}")
+    try:
+        if args.cmd == "list":
+            mods = available_modules(hroot)
+            if not mods:
+                print(f"No craft modules found under {craft_root(hroot)}")
+                return 0
+            for name, path in mods.items():
+                _, desc = read_skill_meta(path / "SKILL.md")
+                print(f"{name:24s}  ({len(desc):3d} chars)  {desc}")
             return 0
-        for name, path in mods.items():
-            _, desc = read_skill_meta(path / "SKILL.md")
-            print(f"{name:24s}  ({len(desc):3d} chars)  {desc}")
-        return 0
 
-    if args.cmd == "sync":
-        targets: list[Path] = []
-        if args.all_under:
-            targets.extend(discover_repos_under(args.all_under.expanduser()))
-        if args.repos:
-            targets.extend(r.expanduser() for r in args.repos)
-        if not targets and not args.all_under:
-            targets.append(find_repo_root(Path.cwd()))
-        if not targets:
-            print("craft    -> no repositories with .agents/craft.json found")
+        if args.cmd == "sync":
+            targets: list[Path] = []
+            if args.all_under:
+                targets.extend(discover_repos_under(args.all_under.expanduser()))
+            targets.extend(resolve_repo(r) for r in args.repos)
+            if not targets and not args.all_under:
+                targets.append(find_repo_root(Path.cwd()))
+            if not targets:
+                print("craft    -> no repositories with .agents/craft.json found")
+                return 0
+            failed = 0
+            for repo in targets:
+                try:
+                    res = sync_repo(repo, hroot, dry_run=args.dry_run, force=args.force)
+                except (MountError, OSError) as exc:
+                    failed += 1
+                    fail(str(exc))
+                    continue
+                print(describe_sync(res, dry_run=args.dry_run))
+            return 1 if failed else 0
+
+        if args.cmd == "status":
+            st = repo_status(resolve_repo(args.repo), hroot)
+            healthy = all(item["state"] == "ok" for item in st["mounted"])
+            if args.json:
+                print(json.dumps(st, indent=2))
+                return 0 if healthy else 1
+            print(f"Repo: {st['repo']}")
+            print("Mounted craft skills:")
+            if not st["mounted"]:
+                print("  (none)")
+            for item in st["mounted"]:
+                print(f"  - {item['module']:24s} [{item['state']}]")
+                if item["detail"]:
+                    print(f"      {item['detail']}")
+            if st["local_skills"]:
+                print(f"Repo-local skills: {', '.join(st['local_skills'])}")
+            return 0 if healthy else 1
+
+        if args.cmd == "add":
+            repo = resolve_repo(args.repo).resolve()
+            unknown = [m for m in args.modules if m not in available_modules(hroot)]
+            if unknown:
+                fail(f"unknown craft module(s): {', '.join(unknown)}")
+                return 2
+            wanted = load_manifest(repo)
+            wanted.extend(m for m in dict.fromkeys(args.modules) if m not in wanted)
+            plan_sync(repo, hroot, wanted, args.force)
+            save_manifest(repo, wanted)
+            print(describe_sync(sync_repo(repo, hroot, force=args.force)))
             return 0
-        for repo in targets:
-            res = sync_repo(repo, hroot, dry_run=args.dry_run)
-            prefix = "[dry-run] " if args.dry_run else ""
-            mounted = ", ".join(res["mounted"]) or "(none)"
-            extra = f" | removed: {', '.join(res['removed'])}" if res["removed"] else ""
-            print(f"{prefix}craft    -> {Path(res['repo']).name}: {mounted}{extra}")
-        return 0
 
-    if args.cmd == "status":
-        repo = args.repo.expanduser() if args.repo else find_repo_root(Path.cwd())
-        st = repo_status(repo, hroot)
-        if args.json:
-            print(json.dumps(st, indent=2))
+        if args.cmd == "remove":
+            repo = resolve_repo(args.repo).resolve()
+            current = load_manifest(repo)
+            absent = [m for m in args.modules if m not in current]
+            if absent:
+                fail(f"not mounted in {repo.name}: {', '.join(absent)}")
+            wanted = [m for m in current if m not in set(args.modules)]
+            plan_sync(repo, hroot, wanted, args.force)
+            save_manifest(repo, wanted)
+            print(describe_sync(sync_repo(repo, hroot, force=args.force)))
             return 0
-        print(f"Repo: {st['repo']}")
-        print("Mounted craft skills:")
-        if not st["mounted"]:
-            print("  (none)")
-        for item in st["mounted"]:
-            print(f"  - {item['module']:24s} [{item['state']}]")
-        if st["local_skills"]:
-            print(f"Repo-local skills: {', '.join(st['local_skills'])}")
-        return 0
-
-    if args.cmd == "add":
-        repo = args.repo.expanduser() if args.repo else find_repo_root(Path.cwd())
-        mods_avail = available_modules(hroot)
-        unknown = [m for m in args.modules if m not in mods_avail]
-        if unknown:
-            print(f"Unknown craft module(s): {', '.join(unknown)}", file=sys.stderr)
-            return 2
-        cur = load_manifest(repo)
-        for m in args.modules:
-            if m not in cur:
-                cur.append(m)
-        save_manifest(repo, cur)
-        res = sync_repo(repo, hroot)
-        print(f"craft    -> {Path(res['repo']).name}: {', '.join(res['mounted'])}")
-        return 0
-
-    if args.cmd == "remove":
-        repo = args.repo.expanduser() if args.repo else find_repo_root(Path.cwd())
-        cur = [m for m in load_manifest(repo) if m not in set(args.modules)]
-        save_manifest(repo, cur)
-        res = sync_repo(repo, hroot)
-        removed = ", ".join(res["removed"]) or "(none)"
-        print(f"craft    -> {Path(res['repo']).name}: mounted=[{', '.join(res['mounted'])}] removed=[{removed}]")
-        return 0
+    except (MountError, OSError) as exc:
+        fail(str(exc))
+        return 1
 
     return 0
 
