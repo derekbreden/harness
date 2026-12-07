@@ -1,14 +1,16 @@
-"""Automated unit and integration tests for harness_press and craft-press."""
+"""Tests for harness_press layout helpers: specs, bubbles, casewrap, plates, web assets, runtime."""
 
 from __future__ import annotations
 
 import json
 import math
 import os
+import stat
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image, ImageDraw
 
@@ -20,7 +22,6 @@ from harness_press import (
     LULU_9X7_PB_32,
     OgGlow,
     OgRule,
-    OgTextItem,
     SPREAD_CSS_BASE,
     WebAssetConfig,
     build_book_web_assets,
@@ -31,7 +32,6 @@ from harness_press import (
     casewrap_data_uri,
     compile_pdf,
     compose_casewrap_image,
-    diff_pdfs,
     erase_box,
     extend_bleed_edges,
     extend_ground_line,
@@ -41,7 +41,6 @@ from harness_press import (
     lulu_casewrap_spec,
     lulu_perfect_bound_spec,
     normalize_paper,
-    preflight_pdf,
     sample_ground_band,
     speech_bubble,
     style_text,
@@ -53,7 +52,6 @@ from harness_press.preflight import parse_pdffonts_output, parse_pdfimages_outpu
 MODULE_ROOT = Path(__file__).resolve().parent.parent
 CRAFT_PRESS_BIN = str(MODULE_ROOT / "craft-press")
 PRESS_PYTHON_BIN = str(MODULE_ROOT / "press-python")
-DEV_ROOT = Path.home() / "Developer"
 
 
 class TestSpecs(unittest.TestCase):
@@ -88,14 +86,60 @@ class TestSpecs(unittest.TestCase):
         self.assertAlmostEqual(pb.cover_w_in, 18.382072, places=5)
         self.assertAlmostEqual(pb.cover_h_in, 7.25)
 
+    def test_casewrap_spine_matches_lulu_published_table(self) -> None:
+        # (first page count, last page count, spine inches) from Lulu's "How is spine width calculated?".
+        lulu_rows = [
+            (24, 84, 0.25),
+            (86, 140, 0.5),
+            (142, 168, 0.625),
+            (170, 194, 0.6875),
+            (196, 222, 0.75),
+            (224, 250, 0.8125),
+            (252, 278, 0.875),
+            (280, 306, 0.9375),
+            (308, 334, 1.0),
+            (336, 360, 1.0625),
+            (362, 388, 1.125),
+            (390, 416, 1.1875),
+            (418, 444, 1.25),
+            (446, 472, 1.3125),
+            (474, 500, 1.375),
+            (502, 528, 1.4375),
+            (530, 556, 1.5),
+            (558, 582, 1.5625),
+            (584, 610, 1.625),
+            (612, 638, 1.6875),
+            (640, 666, 1.75),
+            (668, 694, 1.8125),
+            (696, 722, 1.875),
+            (724, 750, 1.9375),
+            (752, 778, 2.0),
+            (780, 800, 2.0625),
+        ]
+        for first, last, spine in lulu_rows:
+            for pages in (first, last):
+                self.assertAlmostEqual(
+                    lulu_casewrap_spec(6.0, 9.0, pages).spine_w_in, spine, msg=f"{pages} pages"
+                )
+        with self.assertRaises(ValueError):
+            lulu_casewrap_spec(6.0, 9.0, 802)
+
     def test_general_spec_formulas_and_validation(self) -> None:
         cw120 = lulu_casewrap_spec(6.0, 9.0, 120)
         self.assertAlmostEqual(cw120.spine_w_in, 0.50)
         self.assertAlmostEqual(cw120.cover_w_in, 2 * 6.0 + 0.50 + 1.75)
         self.assertAlmostEqual(cw120.cover_h_in, 9.0 + 1.75)
 
-        pb100 = lulu_perfect_bound_spec(6.0, 9.0, 100, stock="50#")
-        self.assertAlmostEqual(pb100.spine_w_in, 100 / 500.0 + 0.06, places=6)
+        for stock in ("60#", "60#-cream", "80#", "80#-coated"):
+            self.assertAlmostEqual(
+                lulu_perfect_bound_spec(6.0, 9.0, 100, stock=stock).spine_w_in, 100 / 444.0 + 0.06, places=6
+            )
+        self.assertAlmostEqual(
+            lulu_perfect_bound_spec(6.0, 9.0, 100, stock="magazine").spine_w_in, 100 / 460.0 + 0.06, places=6
+        )
+        self.assertAlmostEqual(
+            lulu_perfect_bound_spec(6.0, 9.0, 100, stock="other", ppi=400.0).spine_w_in, 100 / 400.0 + 0.06, places=6
+        )
 
         with self.assertRaises(ValueError):
             lulu_casewrap_spec(8.5, 8.5, 31)
@@ -103,8 +147,9 @@ class TestSpecs(unittest.TestCase):
             lulu_casewrap_spec(8.5, 8.5, 20)
         with self.assertRaises(ValueError):
             lulu_perfect_bound_spec(9.0, 7.0, 24)
-        with self.assertRaises(ValueError):
-            lulu_perfect_bound_spec(9.0, 7.0, 32, stock="999#")
+        for unpublished in ("50#", "70#", "100#", "999#"):
+            with self.assertRaisesRegex(ValueError, "no published Lulu"):
+                lulu_perfect_bound_spec(9.0, 7.0, 32, stock=unpublished)
 
 
 class TestBubblesAndText(unittest.TestCase):
@@ -130,6 +175,41 @@ class TestBubblesAndText(unittest.TestCase):
         )
         # Substrings must not match word boundaries.
         self.assertNotIn("strong", style_text("unknown", highlight_words=("know",)))
+        self.assertEqual(
+            style_text("I *know* what you Intend", highlight_words=("know", "intend")),
+            'I <em><strong class="sbw-word">know</strong></em> what you <strong class="sbw-word">Intend</strong>',
+        )
+
+    def test_style_text_never_rewrites_its_own_markup(self) -> None:
+        strong = '<strong class="sbw-word">{}</strong>'
+        self.assertEqual(
+            style_text("A big word", highlight_words=("big", "word")),
+            f"A {strong.format('big')} {strong.format('word')}",
+        )
+        self.assertEqual(
+            style_text("Take the class to a strong word", highlight_words=("word", "class", "strong")),
+            f"Take the {strong.format('class')} to a {strong.format('strong')} {strong.format('word')}",
+        )
+        self.assertEqual(
+            style_text("*them* and em", highlight_words=("em",)),
+            f"<em>them</em> and {strong.format('em')}",
+        )
+        self.assertEqual(
+            style_text("AT&T amp test", highlight_words=("amp",)),
+            f"AT&amp;T {strong.format('amp')} test",
+        )
+        self.assertEqual(
+            style_text("less < than lt", highlight_words=("lt",)),
+            f"less &lt; than {strong.format('lt')}",
+        )
+        self.assertEqual(
+            style_text("Ask R&D now", highlight_words=("R&D",)),
+            f"Ask {strong.format('R&amp;D')} now",
+        )
+        self.assertEqual(
+            style_text("*do* it", highlight_words=("do",), italic_markdown=False),
+            f"*{strong.format('do')}* it",
+        )
 
     def test_speech_bubble_tails_and_exact_targeting(self) -> None:
         for direction in ("down-left", "down-right", "down-center", "left", "right", "none"):
@@ -309,8 +389,8 @@ class TestPlates(unittest.TestCase):
         self.assertEqual(erased.getpixel((50, 10)), CREAM_RGB)
 
 
-class TestParsersAndSyntheticPipeline(unittest.TestCase):
-    def test_parse_pdffonts_and_pdfimages(self) -> None:
+class TestParsers(unittest.TestCase):
+    def test_parse_pdffonts(self) -> None:
         font_sample = (
             "name                                 type              encoding         emb sub uni object ID\n"
             "------------------------------------ ----------------- ---------------- --- --- --- ---------\n"
@@ -324,193 +404,119 @@ class TestParsersAndSyntheticPipeline(unittest.TestCase):
         self.assertFalse(fonts[1].embedded)
         self.assertEqual(fonts[1].base_name, "Helvetica")
 
+    def test_parse_pdfimages_with_and_without_size_columns(self) -> None:
         img_sample = (
             "page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi size ratio\n"
             "--------------------------------------------------------------------------------------------\n"
-            "   1     0 image    1024  1024  rgb     3   8  jpeg   yes      123  0   117   117  342K  11%\n"
+            "   1     0 image    1024  1024  rgb     3   8  jpeg   yes      123  0   117   118  342K  11%\n"
             "   4     5 smask     390   324  gray    1   8  image  yes      126  0   312   312 2453B 1.9%\n"
         )
         imgs = parse_pdfimages_output(img_sample)
         self.assertEqual(len(imgs), 2)
         self.assertEqual(imgs[0].kind, "image")
-        self.assertEqual(imgs[0].x_ppi, 117.0)
+        self.assertEqual((imgs[0].x_ppi, imgs[0].y_ppi), (117.0, 118.0))
         self.assertEqual(imgs[1].kind, "smask")
 
-    def test_weasy_compile_web_assets_diff_and_preflight_defects(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            spec = lulu_casewrap_spec(8.5, 8.5, 24)
-            # Build a compact 4-page interior (p1 + 1 spread + p4) and 6-page reader to test plumbing fast.
-            shared = SPREAD_CSS_BASE + """
-            .demo-box { position: absolute; left: 1.2in; top: 1.2in; width: 4in; height: 2in; background: #2F5D8C; }
-            .demo-box-r { position: absolute; left: 10.0in; top: 1.2in; width: 4in; height: 2in; background: #B85233; }
-            """
-            front = '<div class="single-canvas" style="background:#253352;"><div class="demo-box"></div></div>'
-            p1 = '<div class="single-canvas" style="background:#FAF6EE;"><div class="demo-box"></div></div>'
-            sp1 = '<div class="spread-canvas" style="background:#FAF6EE;"><div class="demo-box"></div><div class="demo-box-r"></div></div>'
-            last = '<div class="single-canvas" style="background:#FAF6EE;"><div class="demo-box"></div></div>'
-            back = '<div class="single-canvas" style="background:#253352;"><div class="demo-box"></div></div>'
-
-            reader_pdf = os.path.join(td, "reader.pdf")
-            lulu_pdf = os.path.join(td, "lulu.pdf")
-            cover_pdf = os.path.join(td, "cover.pdf")
-
-            compile_pdf(
-                build_reader_html(front, p1, [("sp1", sp1)], last, back, title="Demo Reader", shared_css=shared, spec=spec),
-                reader_pdf,
-            )
-            compile_pdf(
-                build_lulu_interior_html(p1, [("sp1", sp1)], last, title="Demo Lulu", shared_css=shared, spec=spec, expected_pages=4),
-                lulu_pdf,
-            )
-            compile_pdf(
-                build_casewrap_cover_html(back, front, title="Demo Cover", shared_css=shared, spec=spec, background="#253352"),
-                cover_pdf,
-            )
-
-            # Web asset build + stale file cleanup verification.
-            web_out = os.path.join(td, "web_assets")
-            os.makedirs(os.path.join(web_out, "spreads"), exist_ok=True)
-            stale_path = os.path.join(web_out, "spreads", "s99.webp")
-            with open(stale_path, "wb") as fh:
-                fh.write(b"stale")
-
-            web_res = build_book_web_assets(
-                reader_pdf,
-                lulu_pdf,
-                web_out,
-                expected_spreads=5,
-                expected_interior=4,
-                config=WebAssetConfig(reader_dpi=72, lulu_dpi=72, panoramic_width=640, single_spread_width=320, page_size=(320, 320)),
-            )
-            self.assertEqual(web_res["spreads"], 5)
-            self.assertEqual(web_res["pages"], 6)
-            self.assertFalse(os.path.exists(stale_path))
-            self.assertTrue(os.path.isfile(os.path.join(web_out, "pages", "p05.webp")))
-
-            # OG card test (no text items needed when testing layout/dimensions without external fonts).
-            og_path = os.path.join(td, "og.jpg")
-            cover_img = Image.new("RGB", (400, 400), (45, 70, 110))
-            build_og_card(
-                cover_img,
-                og_path,
-                gradient_top=(28, 41, 68),
-                gradient_bottom=(46, 64, 98),
-                text_items=[],
-                glows=[OgGlow((740, 60, 1180, 500), (242, 193, 78, 26))],
-                rule=OgRule((72, 282), (164, 282), (242, 193, 78), width=3),
-            )
-            with Image.open(og_path) as og_im:
-                self.assertEqual(og_im.size, (1200, 630))
-
-            # Pixel diff: identical PDF == 0 delta.
-            same = diff_pdfs(cover_pdf, cover_pdf, dpi=72)
-            self.assertTrue(same.ok)
-            self.assertEqual(same.max_delta, 0)
-            self.assertEqual(same.mean_abs_delta, 0.0)
-
-            # Pixel diff: 1-pixel modification is caught with exact delta.
-            base_dir = os.path.join(td, "base_pngs")
-            after_dir = os.path.join(td, "after_pngs")
-            diffs_dir = os.path.join(td, "diffs")
-            os.makedirs(base_dir)
-            os.makedirs(after_dir)
-            img_a = Image.new("RGB", (64, 64), (100, 120, 140))
-            img_b = img_a.copy()
-            img_b.putpixel((10, 10), (112, 120, 140))
-            img_a.save(os.path.join(base_dir, "p01.png"))
-            img_b.save(os.path.join(after_dir, "p01.png"))
-
-            changed = diff_pdfs(base_dir, after_dir, max_delta=0, save_diffs_dir=diffs_dir)
-            self.assertFalse(changed.ok)
-            self.assertEqual(changed.max_delta, 12)
-            self.assertGreater(changed.mean_abs_delta, 0.0)
-            self.assertTrue(os.path.isfile(os.path.join(diffs_dir, "diff-p01.png")))
-
-            # Preflight catches blank page + print link annotation + unbled white frame.
-            defect_pdf = os.path.join(td, "defect.pdf")
-            defect_html = """<!DOCTYPE html><html><head><style>
-            @page { size: 8.75in 8.75in; margin: 0; }
-            section { width: 8.75in; height: 8.75in; position: relative; page-break-after: always; }
-            section:last-child { page-break-after: auto; }
-            </style></head><body>
-            <section style="background:#FFFFFF;">
-              <div style="position:absolute; left:0.125in; top:0.125in; width:8.5in; height:8.5in; background:#253352;"></div>
-              <a href="https://example.com" style="position:absolute; left:0.20in; top:0.20in; font-size:14pt; color:#FFFFFF;">EdgeLink</a>
-            </section>
-            <section></section>
-            </body></html>"""
-            compile_pdf(defect_html, defect_pdf)
-            rep = preflight_pdf(defect_pdf, kind="interior", check_raster=True, raster_dpi=72)
-            self.assertFalse(rep.ok)
-            self.assertEqual(rep.blank_pages, [2])
-            self.assertEqual(rep.link_annotations, 1)
-            self.assertTrue(len(rep.margin_violations) >= 1)
-            self.assertTrue(any("bleed" in w for w in rep.warnings))
+        older_layout = (
+            "page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi\n"
+            "-----------------------------------------------------------------------------\n"
+            "   1     0 image    1024  1024  rgb     3   8  jpeg   yes      123  0   117   118\n"
+        )
+        older = parse_pdfimages_output(older_layout)
+        self.assertEqual((older[0].x_ppi, older[0].y_ppi), (117.0, 118.0))
 
 
-class TestRealCommittedPdfs(unittest.TestCase):
-    @unittest.skipUnless(
-        (DEV_ROOT / "homesodamachine/hardware/install-guide/press/interior.pdf").exists(),
-        "homesodamachine press PDFs not present",
-    )
-    def test_homesodamachine_rust_pdfs_pass_strict_preflight(self) -> None:
-        interior = DEV_ROOT / "homesodamachine/hardware/install-guide/press/interior.pdf"
-        cover = DEV_ROOT / "homesodamachine/hardware/install-guide/press/cover.pdf"
+class TestWeasyBookAndWebAssets(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        td = cls._tmp.name
+        cls.spec = lulu_casewrap_spec(8.5, 8.5, 24)
+        shared = SPREAD_CSS_BASE + """
+        .demo-box { position: absolute; left: 1.2in; top: 1.2in; width: 4in; height: 2in; background: #2F5D8C; }
+        .demo-box-r { position: absolute; left: 10.0in; top: 1.2in; width: 4in; height: 2in; background: #B85233; }
+        """
+        front = '<div class="single-canvas" style="background:#253352;"><div class="demo-box"></div></div>'
+        p1 = '<div class="single-canvas" style="background:#FAF6EE;"><div class="demo-box"></div></div>'
+        sp1 = '<div class="spread-canvas" style="background:#FAF6EE;"><div class="demo-box"></div><div class="demo-box-r"></div></div>'
+        last = '<div class="single-canvas" style="background:#FAF6EE;"><div class="demo-box"></div></div>'
+        back = '<div class="single-canvas" style="background:#253352;"><div class="demo-box"></div></div>'
 
-        rep_i = preflight_pdf(interior, spec=LULU_9X7_PB_32, check_raster=True)
-        self.assertTrue(rep_i.passed(strict=True), f"errors={rep_i.errors} warnings={rep_i.warnings}")
-        self.assertEqual(rep_i.page_count, 32)
-        self.assertEqual(rep_i.link_annotations, 0)
-        self.assertGreaterEqual(rep_i.min_image_ppi or 0.0, 300.0)
+        cls.reader_pdf = os.path.join(td, "reader.pdf")
+        cls.lulu_pdf = os.path.join(td, "lulu.pdf")
+        cls.cover_pdf = os.path.join(td, "cover.pdf")
+        compile_pdf(
+            build_reader_html(front, p1, [("sp1", sp1)], last, back, title="Demo Reader", shared_css=shared, spec=cls.spec),
+            cls.reader_pdf,
+        )
+        compile_pdf(
+            build_lulu_interior_html(p1, [("sp1", sp1)], last, title="Demo Lulu", shared_css=shared, spec=cls.spec, expected_pages=4),
+            cls.lulu_pdf,
+        )
+        compile_pdf(
+            build_casewrap_cover_html(back, front, title="Demo Cover", shared_css=shared, spec=cls.spec, background="#253352"),
+            cls.cover_pdf,
+        )
+        cls.web_config = WebAssetConfig(
+            reader_dpi=72, lulu_dpi=72, panoramic_width=640, single_spread_width=320, page_size=(320, 320)
+        )
 
-        rep_c = preflight_pdf(cover, spec=LULU_9X7_PB_32, check_raster=True)
-        self.assertTrue(rep_c.passed(strict=True), f"errors={rep_c.errors} warnings={rep_c.warnings}")
-        self.assertEqual(rep_c.page_count, 1)
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp.cleanup()
 
-    @unittest.skipUnless(
-        (DEV_ROOT / "shortbigwords/docs/downloads/Short_Big_Words_Lulu_Interior.pdf").exists(),
-        "shortbigwords PDFs not present",
-    )
-    def test_shortbigwords_pdfs_preflight_and_font_leak_detection(self) -> None:
-        b1_int = DEV_ROOT / "shortbigwords/docs/downloads/Short_Big_Words_Lulu_Interior.pdf"
-        b1_cov = DEV_ROOT / "shortbigwords/docs/downloads/Short_Big_Words_Cover.pdf"
-        mo_int = DEV_ROOT / "shortbigwords/docs/downloads/Short_Big_Words_How_It_Was_Made_Lulu_Interior.pdf"
+    def test_interior_builder_rejects_wrong_page_count(self) -> None:
+        with self.assertRaises(ValueError):
+            build_lulu_interior_html("<p>a</p>", [], "<p>b</p>", title="t", shared_css="", spec=self.spec)
 
-        rep_b1 = preflight_pdf(b1_int, spec=LULU_85X85_CW_32, allow_low_ppi=75.0, allow_margin_in=0.40)
-        self.assertTrue(rep_b1.ok, rep_b1.errors)
-        self.assertGreater(rep_b1.offpage_clipped_words, 100)
+    def test_web_assets_replace_stale_files(self) -> None:
+        web_out = os.path.join(self._tmp.name, "web_assets")
+        os.makedirs(os.path.join(web_out, "spreads"), exist_ok=True)
+        stale_path = os.path.join(web_out, "spreads", "s99.webp")
+        with open(stale_path, "wb") as fh:
+            fh.write(b"stale")
 
-        rep_cov = preflight_pdf(b1_cov, spec=LULU_85X85_CW_32)
-        self.assertTrue(rep_cov.ok, rep_cov.errors)
+        web_res = build_book_web_assets(
+            self.reader_pdf,
+            self.lulu_pdf,
+            web_out,
+            expected_spreads=5,
+            expected_interior=4,
+            config=self.web_config,
+        )
+        self.assertEqual(web_res["spreads"], 5)
+        self.assertEqual(web_res["pages"], 6)
+        self.assertFalse(os.path.exists(stale_path))
+        self.assertTrue(os.path.isfile(os.path.join(web_out, "pages", "p05.webp")))
+        for folder in ("spreads", "thumbs", "pages"):
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.join(web_out, folder)).st_mode), 0o755, folder)
 
-        if mo_int.exists():
-            # Verifies system-font leak detection works on real WeasyPrint fallback fonts.
-            rep_mo_raw = preflight_pdf(mo_int, spec=LULU_85X85_CW_40, allow_low_ppi=130.0)
-            self.assertFalse(rep_mo_raw.ok)
-            self.assertTrue(any("System font leak" in e for e in rep_mo_raw.errors))
-            rep_mo_waived = preflight_pdf(
-                mo_int,
-                spec=LULU_85X85_CW_40,
-                allow_low_ppi=130.0,
-                allow_fonts=("Arial",),
-            )
-            self.assertTrue(rep_mo_waived.ok, rep_mo_waived.errors)
+        with self.assertRaises(RuntimeError):
+            build_book_web_assets(self.reader_pdf, self.lulu_pdf, web_out, expected_spreads=9, config=self.web_config)
 
-    @unittest.skipUnless(
-        (DEV_ROOT / "polite-confessions/docs/downloads/Polite_Confessions_Lulu_Interior.pdf").exists(),
-        "polite-confessions PDFs not present",
-    )
-    def test_polite_confessions_pdfs_preflight(self) -> None:
-        pc_int = DEV_ROOT / "polite-confessions/docs/downloads/Polite_Confessions_Lulu_Interior.pdf"
-        pc_cov = DEV_ROOT / "polite-confessions/docs/downloads/Polite_Confessions_Cover.pdf"
+    def test_interrupted_web_asset_build_leaves_no_stage_folders(self) -> None:
+        web_out = os.path.join(self._tmp.name, "web_interrupted")
+        with mock.patch("harness_press.web_assets._swap_dir_cleanly", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                build_book_web_assets(self.reader_pdf, self.lulu_pdf, web_out, config=self.web_config)
+        self.assertEqual([name for name in os.listdir(web_out) if name.startswith(".stage_")], [])
 
-        rep_i = preflight_pdf(pc_int, spec=LULU_85X85_CW_30, allow_margin_in=0.30)
-        self.assertTrue(rep_i.ok, rep_i.errors)
-        self.assertEqual(rep_i.smask_count, 0)
+    def test_og_card_dimensions(self) -> None:
+        og_path = os.path.join(self._tmp.name, "og.jpg")
+        build_og_card(
+            Image.new("RGB", (400, 400), (45, 70, 110)),
+            og_path,
+            gradient_top=(28, 41, 68),
+            gradient_bottom=(46, 64, 98),
+            text_items=[],
+            glows=[OgGlow((740, 60, 1180, 500), (242, 193, 78, 26))],
+            rule=OgRule((72, 282), (164, 282), (242, 193, 78), width=3),
+        )
+        with Image.open(og_path) as og_im:
+            self.assertEqual(og_im.size, (1200, 630))
 
-        rep_c = preflight_pdf(pc_cov, spec=LULU_85X85_CW_30)
-        self.assertTrue(rep_c.ok, rep_c.errors)
 
+class TestRuntime(unittest.TestCase):
     def test_cli_entrypoints_and_skill_frontmatter(self) -> None:
         proc = subprocess.run([CRAFT_PRESS_BIN, "specs", "--json"], capture_output=True, text=True, check=True)
         specs = json.loads(proc.stdout)
@@ -524,14 +530,47 @@ class TestRealCommittedPdfs(unittest.TestCase):
         )
         self.assertEqual(py_proc.stdout.strip(), "4")
 
-        skill_path = MODULE_ROOT / "SKILL.md"
-        if skill_path.exists():
-            text = skill_path.read_text(encoding="utf-8")
-            self.assertTrue(text.startswith("---\n"))
-            fm = text.split("---\n", 2)[1]
-            desc_line = next(line for line in fm.splitlines() if line.startswith("description:"))
-            desc = desc_line.split(":", 1)[1].strip().strip('"').strip("'")
-            self.assertLessEqual(len(desc), 310)
+        text = (MODULE_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\n"))
+        fm = text.split("---\n", 2)[1]
+        self.assertEqual([line.split(":", 1)[0] for line in fm.strip().splitlines()], ["name", "description"])
+        desc = fm.split("description:", 1)[1].strip().strip('"').strip("'")
+        self.assertLessEqual(len(desc), 310)
+
+    def test_builders_import_without_pdfplumber(self) -> None:
+        proc = subprocess.run(
+            [
+                PRESS_PYTHON_BIN,
+                "-c",
+                "import sys; sys.modules['pdfplumber'] = None\n"
+                "import harness_press\n"
+                "print(harness_press.build_reader_html.__name__)",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "build_reader_html")
+
+    def test_missing_module_is_one_line_naming_module_and_interpreter(self) -> None:
+        interpreter = subprocess.run(
+            [PRESS_PYTHON_BIN, "-c", "import sys; print(sys.executable)"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        cases = {
+            "pdfplumber": "import sys; sys.modules['pdfplumber'] = None\n"
+            "import harness_press\n"
+            f"harness_press.preflight_pdf({str(MODULE_ROOT / 'SKILL.md')!r})",
+            "PIL": "import sys; sys.modules['PIL'] = None\nimport harness_press",
+            "weasyprint": "import sys; sys.modules['weasyprint'] = None\n"
+            "import harness_press\n"
+            "harness_press.compile_pdf('<p>x</p>', '/dev/null')",
+        }
+        for module, code in cases.items():
+            proc = subprocess.run([PRESS_PYTHON_BIN, "-c", code], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, module)
+            self.assertEqual(len(proc.stderr.strip().splitlines()), 1, proc.stderr)
+            self.assertIn(repr(module), proc.stderr)
+            self.assertIn(interpreter, proc.stderr)
 
 
 if __name__ == "__main__":

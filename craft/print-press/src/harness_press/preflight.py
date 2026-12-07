@@ -1,4 +1,4 @@
-"""Universal PDF preflight bench for WeasyPrint and Rust print-ready Lulu PDFs."""
+"""PDF preflight for print-ready Lulu PDFs: geometry, fonts, image PPI, text margins, blank pages, links."""
 
 from __future__ import annotations
 
@@ -10,17 +10,28 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-import pdfplumber
 from PIL import Image
 
+from ._deps import require
 from .specs import BookSpec
 from .web_assets import find_poppler_tool
 
+# System faces WeasyPrint substitutes on macOS when a declared family or a glyph is missing.
+# Names are compared on _font_key, so pdffonts' "Apple-Color-Emoji" matches "AppleColorEmoji".
 DEFAULT_SYSTEM_FONT_DENYLIST: tuple[str, ...] = (
     "Arial",
     "Helvetica",
     "Times",
     "Courier",
+    "Verdana",
+    "Tahoma",
+    "Impact",
+    "Zapfino",
+    "AndaleMono",
+    "Hiragino",
+    "PingFang",
+    "AppleSDGothic",
+    "AppleSymbols",
     "AppleColorEmoji",
     "LastResort",
     "SFNS",
@@ -29,8 +40,10 @@ DEFAULT_SYSTEM_FONT_DENYLIST: tuple[str, ...] = (
     "Geneva",
     "Menlo",
     "Monaco",
-    "PingFang",
 )
+
+# A sampled pixel counts as near-black when every RGB channel is at or below this value.
+NEAR_BLACK_MAX_CHANNEL = 51
 
 
 @dataclass
@@ -68,8 +81,7 @@ class MarginFinding:
 @dataclass
 class RasterPageAudit:
     page: int
-    max_tac_pct: float
-    high_tac_pixel_pct: float
+    near_black_pct: float
     bleed_rim_issues: list[str] = field(default_factory=list)
 
 
@@ -82,6 +94,11 @@ class PreflightReport:
     expected_pages: int | None
     mediabox_in: tuple[float, float] | None
     trimbox_in: tuple[float, float] | None
+    geometry_checked: bool = False
+    trim_source: str = "assumed"
+    assumed_trim_inset_in: float | None = None
+    font_check: str = "denylist"
+    raster_checked: bool = False
     fonts: list[FontAudit] = field(default_factory=list)
     image_count: int = 0
     smask_count: int = 0
@@ -94,6 +111,7 @@ class PreflightReport:
     blank_pages: list[int] = field(default_factory=list)
     link_annotations: int = 0
     raster_pages: list[RasterPageAudit] = field(default_factory=list)
+    waivers: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -106,14 +124,19 @@ class PreflightReport:
             return len(self.errors) == 0 and len(self.warnings) == 0
         return len(self.errors) == 0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, strict: bool = False) -> dict[str, Any]:
         data = asdict(self)
-        data["ok"] = self.ok
+        data["strict"] = strict
+        data["ok"] = self.passed(strict=strict)
         return data
 
 
 def _strip_subset_prefix(font_name: str) -> str:
     return re.sub(r"^[A-Z]{6}\+", "", font_name)
+
+
+def _font_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 def parse_pdffonts_output(stdout: str) -> list[FontAudit]:
@@ -199,13 +222,7 @@ def parse_pdfimages_output(stdout: str) -> list[ImageAudit]:
             color = parts[5]
         except ValueError:
             continue
-        # Standard poppler format: ... object_id gen x-ppi y-ppi size ratio (16 cols)
-        if len(parts) >= 16:
-            x_ppi = _opt_float(parts[12])
-            y_ppi = _opt_float(parts[13])
-        else:
-            x_ppi = _opt_float(parts[-4])
-            y_ppi = _opt_float(parts[-3])
+        # Columns: page num type width height color comp bpc enc interp object ID x-ppi y-ppi [size ratio]
         audits.append(
             ImageAudit(
                 page=page,
@@ -214,20 +231,61 @@ def parse_pdfimages_output(stdout: str) -> list[ImageAudit]:
                 width=width,
                 height=height,
                 color=color,
-                x_ppi=x_ppi,
-                y_ppi=y_ppi,
+                x_ppi=_opt_float(parts[12]),
+                y_ppi=_opt_float(parts[13]),
             )
         )
     return audits
 
 
-def _audit_raster_pages(
-    pdf_path: str,
+def font_errors(
+    fonts: Sequence[FontAudit],
     *,
-    bleed_in: float,
-    dpi: int,
-    high_tac_threshold_pct: float = 280.0,
-) -> list[RasterPageAudit]:
+    allow_fonts: Sequence[str] = (),
+    expect_fonts: Sequence[str] = (),
+) -> list[str]:
+    """List unembedded fonts, then unexpected families (expect_fonts given) or denylisted system faces."""
+    allowed = tuple(key for key in map(_font_key, allow_fonts) if key)
+    expected = tuple(key for key in map(_font_key, expect_fonts) if key)
+    errors: list[str] = []
+    for font in fonts:
+        if not font.embedded:
+            errors.append(f"Unembedded font: {font.name} ({font.font_type})")
+        key = _font_key(font.base_name)
+        if any(token in key for token in allowed):
+            continue
+        if expected:
+            if not any(key.startswith(token) for token in expected):
+                errors.append(
+                    f"Unexpected font: {font.name} (expected families: {', '.join(expect_fonts)})"
+                )
+            continue
+        for denied in DEFAULT_SYSTEM_FONT_DENYLIST:
+            if _font_key(denied) in key:
+                errors.append(f"System font leak: {font.name} (matched {denied})")
+                break
+    return errors
+
+
+def _touches_page(obj: dict[str, Any], mb: tuple[float, ...], slack: float = 0.5) -> bool:
+    return (
+        float(obj["x1"]) > mb[0] + slack
+        and float(obj["x0"]) < mb[2] - slack
+        and float(obj["bottom"]) > mb[1] + slack
+        and float(obj["top"]) < mb[3] - slack
+    )
+
+
+def _fills_page(obj: dict[str, Any], mb: tuple[float, ...], slack: float = 1.0) -> bool:
+    return (
+        float(obj["x0"]) <= mb[0] + slack
+        and float(obj["x1"]) >= mb[2] - slack
+        and float(obj["top"]) <= mb[1] + slack
+        and float(obj["bottom"]) >= mb[3] - slack
+    )
+
+
+def _audit_raster_pages(pdf_path: str, *, bleed_in: float, dpi: int) -> list[RasterPageAudit]:
     pdftoppm = find_poppler_tool("pdftoppm")
     results: list[RasterPageAudit] = []
     with tempfile.TemporaryDirectory(prefix="press_preflight_") as tmpdir:
@@ -244,31 +302,14 @@ def _audit_raster_pages(
             w, h = im.size
             px = im.load()
 
-            # Downsample stride for fast TAC proxy across large spreads.
             step = max(1, min(w, h) // 180)
             total_samples = 0
-            high_tac_samples = 0
-            max_tac = 0.0
+            near_black_samples = 0
             for y in range(0, h, step):
                 for x in range(0, w, step):
-                    r, g, b = px[x, y]
                     total_samples += 1
-                    rn, gn, bn = r / 255.0, g / 255.0, b / 255.0
-                    k = 1.0 - max(rn, gn, bn)
-                    if k >= 0.999:
-                        # Pure RGB black typically converts to ~300% rich black without CMYK profile.
-                        tac = 300.0
-                    else:
-                        c = (1.0 - rn - k) / (1.0 - k)
-                        m = (1.0 - gn - k) / (1.0 - k)
-                        yv = (1.0 - bn - k) / (1.0 - k)
-                        # Approximate ICC perceptual CMYK with 60% GCR lift on deep shadows.
-                        gcr_lift = 0.65 * k if k > 0.70 else 0.0
-                        tac = (c + m + yv + k + gcr_lift) * 100.0
-                    if tac > max_tac:
-                        max_tac = tac
-                    if tac >= high_tac_threshold_pct:
-                        high_tac_samples += 1
+                    if max(px[x, y]) <= NEAR_BLACK_MAX_CHANNEL:
+                        near_black_samples += 1
 
             bleed_issues: list[str] = []
             if bleed_px >= 3 and w > bleed_px * 4 and h > bleed_px * 4:
@@ -281,13 +322,13 @@ def _audit_raster_pages(
                 for edge_name, pairs in edge_checks:
                     if not pairs:
                         continue
-                    white_bleed_with_dark_inner = 0
+                    white_rim_beside_art = 0
                     for ox, oy, ix, iy in pairs:
                         or_, og, ob = px[ox, oy]
                         ir, ig, ib = px[ix, iy]
-                        if min(or_, og, ob) >= 248 and max(ir, ig, ib) <= 215:
-                            white_bleed_with_dark_inner += 1
-                    ratio = white_bleed_with_dark_inner / len(pairs)
+                        if min(or_, og, ob) >= 248 and max(abs(or_ - ir), abs(og - ig), abs(ob - ib)) >= 8:
+                            white_rim_beside_art += 1
+                    ratio = white_rim_beside_art / len(pairs)
                     if ratio > 0.25:
                         bleed_issues.append(
                             f"{edge_name} bleed rim looks unbled ({ratio * 100:.0f}% white outer edge next to non-white trim)"
@@ -296,8 +337,7 @@ def _audit_raster_pages(
             results.append(
                 RasterPageAudit(
                     page=idx,
-                    max_tac_pct=round(max_tac, 1),
-                    high_tac_pixel_pct=round((high_tac_samples / max(1, total_samples)) * 100.0, 2),
+                    near_black_pct=round((near_black_samples / max(1, total_samples)) * 100.0, 2),
                     bleed_rim_issues=bleed_issues,
                 )
             )
@@ -327,16 +367,18 @@ def preflight_pdf(
     allow_margin_in: float | None = None,
     allow_gutter_in: float | None = None,
     allow_fonts: Sequence[str] = (),
+    expect_fonts: Sequence[str] = (),
     allow_smask: bool = False,
     allow_blank_pages: bool = False,
     check_raster: bool = False,
     raster_dpi: int = 72,
-    tac_warn_area_pct: float = 15.0,
+    near_black_warn_area_pct: float = 15.0,
 ) -> PreflightReport:
     """Audit a print or reader PDF for dimensions, fonts, image PPI, margins, links, and bleed."""
     path = os.path.abspath(os.fspath(pdf_path))
     if not os.path.exists(path):
         raise FileNotFoundError(f"PDF not found: {path}")
+    pdfplumber = require("pdfplumber")
 
     min_outer = allow_margin_in if allow_margin_in is not None else outer_margin_in
     min_gutter = (
@@ -346,7 +388,20 @@ def preflight_pdf(
     )
     ppi_error_floor = allow_low_ppi if allow_low_ppi is not None else 150.0
     ppi_warn_floor = allow_low_ppi if allow_low_ppi is not None else 300.0
-    allowed_font_tokens = tuple(tok.lower() for tok in allow_fonts)
+
+    waivers: list[str] = []
+    if allow_low_ppi is not None:
+        waivers.append(f"image PPI floor lowered to {allow_low_ppi:g} (default: error under 150, warning under 300)")
+    if allow_margin_in is not None:
+        waivers.append(f"text safety margin lowered to {allow_margin_in:g}\" (default {outer_margin_in:g}\")")
+    if allow_gutter_in is not None:
+        waivers.append(f"gutter text margin lowered to {allow_gutter_in:g}\" (default {gutter_margin_in:g}\")")
+    if allow_fonts:
+        waivers.append(f"font check skipped for names containing: {', '.join(allow_fonts)}")
+    if allow_smask:
+        waivers.append("SMask transparency warning suppressed")
+    if allow_blank_pages:
+        waivers.append("blank pages allowed")
 
     with pdfplumber.open(path) as pdf:
         page_count = len(pdf.pages)
@@ -359,6 +414,8 @@ def preflight_pdf(
                 expected_pages=spec.pages if spec else None,
                 mediabox_in=None,
                 trimbox_in=None,
+                geometry_checked=spec is not None,
+                waivers=waivers,
             )
             rep.errors.append("PDF has 0 pages")
             return rep
@@ -388,7 +445,15 @@ def preflight_pdf(
             else:
                 raise ValueError(f"Unsupported PDF kind: {resolved_kind!r}")
 
-        p0_tb = p0.trimbox
+        if resolved_kind == "interior":
+            assumed_inset_in = spec.bleed_in if spec else 0.125
+        elif resolved_kind == "cover":
+            assumed_inset_in = spec.cover_wrap_in if spec else 0.125
+        else:
+            assumed_inset_in = 0.0
+        inset_pt = assumed_inset_in * 72.0
+
+        p0_tb = getattr(p0, "trimbox", None) or p0.mediabox
         p0_tb_in = (
             round((float(p0_tb[2]) - float(p0_tb[0])) / 72.0, 4),
             round((float(p0_tb[3]) - float(p0_tb[1])) / 72.0, 4),
@@ -401,6 +466,10 @@ def preflight_pdf(
             expected_pages=expected_pages,
             mediabox_in=(round(p0_w_in, 4), round(p0_h_in, 4)),
             trimbox_in=p0_tb_in,
+            geometry_checked=spec is not None,
+            assumed_trim_inset_in=assumed_inset_in,
+            font_check="expect-list" if expect_fonts else "denylist",
+            waivers=waivers,
         )
 
         if expected_pages is not None and page_count != expected_pages:
@@ -410,12 +479,11 @@ def preflight_pdf(
 
         min_m: dict[str, float] = {}
         eps = 1e-3
+        pages_with_trimbox = 0
 
         for idx, page in enumerate(pdf.pages, start=1):
-            pw = float(page.width)
-            ph = float(page.height)
-            w_in = pw / 72.0
-            h_in = ph / 72.0
+            w_in = float(page.width) / 72.0
+            h_in = float(page.height) / 72.0
 
             if expected_media is not None:
                 ew, eh = expected_media
@@ -431,10 +499,12 @@ def preflight_pdf(
                         f"Reader page {idx} MediaBox {w_in:.4f}\"x{h_in:.4f}\" matches neither single nor spread trim"
                     )
 
+            # pdfplumber gives page boxes and object positions in one top-left coordinate space.
             mb = tuple(float(v) for v in page.mediabox)
-            tb = tuple(float(v) for v in page.trimbox)
+            tb = tuple(float(v) for v in (getattr(page, "trimbox", None) or page.mediabox))
             has_distinct_trim = any(abs(tb[i] - mb[i]) > 0.5 for i in range(4))
             if has_distinct_trim:
+                pages_with_trimbox += 1
                 tb_w_in = (tb[2] - tb[0]) / 72.0
                 tb_h_in = (tb[3] - tb[1]) / 72.0
                 if expected_trim is not None:
@@ -443,42 +513,27 @@ def preflight_pdf(
                         report.errors.append(
                             f"Page {idx} TrimBox {tb_w_in:.4f}\"x{tb_h_in:.4f}\" exceeds ±{dim_tolerance_in}\" of {etw:.4f}\"x{eth:.4f}\""
                         )
-                tx0 = tb[0] - mb[0]
-                tx1 = tb[2] - mb[0]
-                ttop = mb[3] - tb[3]
-                tbot = mb[3] - tb[1]
+                tx0, ttop, tx1, tbot = tb
             else:
-                if resolved_kind == "interior":
-                    inset_pt = (spec.bleed_in if spec else 0.125) * 72.0
-                elif resolved_kind == "cover":
-                    inset_pt = (spec.cover_wrap_in if spec else 0.125) * 72.0
-                else:
-                    inset_pt = 0.0
-                tx0, ttop, tx1, tbot = inset_pt, inset_pt, pw - inset_pt, ph - inset_pt
+                tx0, ttop, tx1, tbot = mb[0] + inset_pt, mb[1] + inset_pt, mb[2] - inset_pt, mb[3] - inset_pt
 
-            # Print link annotations check.
             for annot in page.annots or []:
                 subtype = str(annot.get("data", {}).get("Subtype", annot.get("subtype", ""))).lstrip("/")
                 if subtype == "Link" or annot.get("uri"):
                     report.link_annotations += 1
 
-            # Visible-MediaBox text safety margins.
             visible_words = 0
             for word in page.extract_words() or []:
-                wx0 = float(word["x0"])
-                wx1 = float(word["x1"])
-                wtop = float(word["top"])
-                wbot = float(word["bottom"])
-                if wx1 <= 0.5 or wx0 >= pw - 0.5 or wbot <= 0.5 or wtop >= ph - 0.5:
+                if not _touches_page(word, mb):
                     report.offpage_clipped_words += 1
                     continue
                 visible_words += 1
 
                 margins = {
-                    "left": (wx0 - tx0) / 72.0,
-                    "right": (tx1 - wx1) / 72.0,
-                    "top": (wtop - ttop) / 72.0,
-                    "bottom": (tbot - wbot) / 72.0,
+                    "left": (float(word["x0"]) - tx0) / 72.0,
+                    "right": (tx1 - float(word["x1"])) / 72.0,
+                    "top": (float(word["top"]) - ttop) / 72.0,
+                    "bottom": (tbot - float(word["bottom"])) / 72.0,
                 }
                 for edge_name, val in margins.items():
                     if edge_name not in min_m or val < min_m[edge_name]:
@@ -519,26 +574,24 @@ def preflight_pdf(
                                 )
                             )
 
-            # Blank page detection checks visible text, images, and vector primitives.
-            has_visible_chars = any(
-                float(c["x1"]) > 0.5
-                and float(c["x0"]) < pw - 0.5
-                and float(c["bottom"]) > 0.5
-                and float(c["top"]) < ph - 0.5
-                for c in (page.chars or [])
-            )
+            # Fills that cover the whole page (a paper-colour background) and objects placed off
+            # the page do not count as marks.
             has_marks = (
                 visible_words > 0
-                or has_visible_chars
-                or bool(page.images)
-                or bool(page.lines)
-                or bool(page.rects)
-                or bool(page.curves)
+                or any(str(o.get("text", "")).strip() and _touches_page(o, mb) for o in (page.chars or []))
+                or any(_touches_page(o, mb) for o in (page.images or []))
+                or any(_touches_page(o, mb) for o in (page.lines or []))
+                or any(_touches_page(o, mb) and not _fills_page(o, mb) for o in (page.rects or []))
+                or any(_touches_page(o, mb) and not _fills_page(o, mb) for o in (page.curves or []))
             )
             if not has_marks:
                 report.blank_pages.append(idx)
 
         report.min_margins_in = min_m
+        if pages_with_trimbox == page_count:
+            report.trim_source = "trimbox"
+        elif pages_with_trimbox:
+            report.trim_source = "mixed"
 
     if report.margin_violations:
         worst = min(report.margin_violations, key=lambda v: v.margin_in)
@@ -558,22 +611,11 @@ def preflight_pdf(
         else:
             report.warnings.append(f"Reader PDF contains {report.link_annotations} link annotation(s)")
 
-    # Font audit via pdffonts.
     pdffonts = find_poppler_tool("pdffonts")
     font_proc = subprocess.run([pdffonts, path], capture_output=True, text=True, check=True)
     report.fonts = parse_pdffonts_output(font_proc.stdout)
-    for f in report.fonts:
-        if not f.embedded:
-            report.errors.append(f"Unembedded font: {f.name} ({f.font_type})")
-        base_low = f.base_name.lower()
-        is_allowed = any(tok in base_low for tok in allowed_font_tokens)
-        if not is_allowed:
-            for denied in DEFAULT_SYSTEM_FONT_DENYLIST:
-                if denied.lower() in base_low:
-                    report.errors.append(f"System font leak: {f.name} (matched {denied})")
-                    break
+    report.errors.extend(font_errors(report.fonts, allow_fonts=allow_fonts, expect_fonts=expect_fonts))
 
-    # Image PPI & SMask audit via pdfimages -list.
     pdfimages = find_poppler_tool("pdfimages")
     img_proc = subprocess.run([pdfimages, "-list", path], capture_output=True, text=True, check=True)
     img_rows = parse_pdfimages_output(img_proc.stdout)
@@ -612,25 +654,16 @@ def preflight_pdf(
             f"{report.smask_count} transparency SMask layer(s) present (verify POD press flattening)"
         )
 
-    # Optional raster bleed-rim continuity & TAC ink proxy check.
     if check_raster:
-        bleed_for_raster = 0.0
-        if resolved_kind == "interior":
-            bleed_for_raster = spec.bleed_in if spec else 0.125
-        elif resolved_kind == "cover":
-            bleed_for_raster = spec.cover_wrap_in if spec else 0.125
-        report.raster_pages = _audit_raster_pages(
-            path,
-            bleed_in=bleed_for_raster,
-            dpi=raster_dpi,
-        )
+        report.raster_checked = True
+        report.raster_pages = _audit_raster_pages(path, bleed_in=assumed_inset_in, dpi=raster_dpi)
         for rp in report.raster_pages:
             for issue in rp.bleed_rim_issues:
                 report.warnings.append(f"Page {rp.page} raster bleed: {issue}")
-            if rp.high_tac_pixel_pct > tac_warn_area_pct:
+            if rp.near_black_pct > near_black_warn_area_pct:
                 report.warnings.append(
-                    f"Page {rp.page} high dark-ink TAC proxy: {rp.high_tac_pixel_pct:.1f}% of pixels >=280% "
-                    f"(max {rp.max_tac_pct:.0f}%)"
+                    f"Page {rp.page} near-black coverage: {rp.near_black_pct:.1f}% of the page has every "
+                    f"RGB channel <= {NEAR_BLACK_MAX_CHANNEL}"
                 )
 
     return report
@@ -639,23 +672,52 @@ def preflight_pdf(
 def format_preflight_summary(report: PreflightReport, *, strict: bool = False) -> str:
     """Format a compact human-readable preflight report table."""
     status = "PASS" if report.passed(strict=strict) else "FAIL"
+    if not report.geometry_checked:
+        status += ", geometry not checked (no spec)"
+
+    pages_line = f"  Pages: {report.page_count}"
+    if report.expected_pages is not None:
+        pages_line += f" / {report.expected_pages}"
+    if report.mediabox_in:
+        pages_line += f"  |  MediaBox: {report.mediabox_in[0]:.4f}\"x{report.mediabox_in[1]:.4f}\""
+        if report.trim_source == "trimbox" and report.trimbox_in:
+            pages_line += f"  |  TrimBox: {report.trimbox_in[0]:.4f}\"x{report.trimbox_in[1]:.4f}\""
+        elif report.trim_source == "mixed":
+            pages_line += "  |  TrimBox: on some pages only"
+        elif report.kind != "reader":
+            pages_line += (
+                f"  |  Trim: assumed {report.assumed_trim_inset_in:g}\" inside MediaBox (no separate TrimBox)"
+            )
+
+    if report.font_check == "expect-list":
+        font_note = "checked against the expected families"
+    else:
+        font_note = "fallback check is a denylist heuristic (pass --expect-font to name the intended families)"
+
+    if report.raster_checked:
+        worst_dark = max((rp.near_black_pct for rp in report.raster_pages), default=0.0)
+        raster_line = (
+            f"  Raster: {len(report.raster_pages)} page(s) checked for unbled rims; "
+            f"max near-black coverage {worst_dark:.1f}%"
+        )
+    else:
+        raster_line = "  Raster: not run (--check-raster checks bleed rims and near-black coverage)"
+
     lines = [
         f"[{status}] {os.path.basename(report.pdf_path)} ({report.kind}"
         + (f", spec={report.spec_name}" if report.spec_name else "")
         + ")",
-        f"  Pages: {report.page_count}"
-        + (f" / {report.expected_pages}" if report.expected_pages is not None else "")
-        + (
-            f"  |  MediaBox: {report.mediabox_in[0]:.4f}\"x{report.mediabox_in[1]:.4f}\""
-            if report.mediabox_in
-            else ""
-        ),
-        f"  Fonts: {len(report.fonts)} embedded={sum(1 for f in report.fonts if f.embedded)}/{len(report.fonts)}",
+        pages_line,
+        f"  Fonts: {len(report.fonts)} embedded={sum(1 for f in report.fonts if f.embedded)}/{len(report.fonts)}"
+        f"  |  {font_note}",
         f"  Images: {report.image_count} (min_ppi={report.min_image_ppi}, <150={report.images_under_150_ppi}, <300={report.images_under_300_ppi}, smask={report.smask_count})",
         f"  Margins (in from trim): {report.min_margins_in or 'no visible text'}"
         + (f"  |  offpage_clipped={report.offpage_clipped_words}" if report.offpage_clipped_words else ""),
         f"  Blank pages: {len(report.blank_pages)}  |  Link annotations: {report.link_annotations}",
+        raster_line,
     ]
+    for waiver in report.waivers:
+        lines.append(f"  WAIVED: {waiver}")
     for err in report.errors:
         lines.append(f"  ERROR: {err}")
     for warn in report.warnings:

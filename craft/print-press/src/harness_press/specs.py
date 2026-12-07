@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-# Lulu Book Creation Guide hardcover casewrap spine lookup (max_pages, spine_in).
+# Lulu's published hardcover casewrap spine table as (last page count of the row, spine_in);
+# it covers 24-800 pages.
 _CASEWRAP_SPINE_TABLE: tuple[tuple[int, float], ...] = (
     (84, 0.25),
     (140, 0.50),
@@ -23,28 +24,26 @@ _CASEWRAP_SPINE_TABLE: tuple[tuple[int, float], ...] = (
     (500, 1.375),
     (528, 1.4375),
     (556, 1.50),
-    (584, 1.5625),
-    (612, 1.625),
-    (640, 1.6875),
-    (668, 1.75),
-    (696, 1.8125),
-    (724, 1.875),
-    (752, 1.9375),
-    (780, 2.00),
+    (582, 1.5625),
+    (610, 1.625),
+    (638, 1.6875),
+    (666, 1.75),
+    (694, 1.8125),
+    (722, 1.875),
+    (750, 1.9375),
+    (778, 2.00),
     (800, 2.0625),
 )
 
-# Pages-per-inch (PPI) for Lulu Perfect Bound paperback stocks.
+# Pages per inch Lulu publishes for perfect-bound spines: 444 for its 60# uncoated and 80# coated
+# book papers, 460 for the paper used in magazines and comic books.
 PERFECT_BOUND_STOCK_PPI: dict[str, float] = {
-    "80#": 444.0,
-    "80#-coated": 444.0,
-    "70#": 444.0,
-    "70#-coated": 444.0,
     "60#": 444.0,
     "60#-uncoated": 444.0,
     "60#-cream": 444.0,
-    "50#": 500.0,
-    "100#": 360.0,
+    "80#": 444.0,
+    "80#-coated": 444.0,
+    "magazine": 460.0,
 }
 
 
@@ -102,7 +101,7 @@ def _casewrap_spine_in(pages: int) -> float:
     for max_pages, spine in _CASEWRAP_SPINE_TABLE:
         if pages <= max_pages:
             return spine
-    return round(((pages / 444.0) + 0.25) * 16.0) / 16.0
+    raise ValueError(f"Lulu's casewrap spine table ends at 800 pages, got {pages}")
 
 
 def lulu_casewrap_spec(
@@ -177,7 +176,10 @@ def lulu_perfect_bound_spec(
     if ppi is None:
         key = stock.strip().lower()
         if key not in PERFECT_BOUND_STOCK_PPI:
-            raise ValueError(f"Unknown stock {stock!r}; known: {sorted(PERFECT_BOUND_STOCK_PPI)}")
+            raise ValueError(
+                f"no published Lulu pages-per-inch figure for stock {stock!r}; "
+                f"known stocks: {', '.join(sorted(PERFECT_BOUND_STOCK_PPI))} (or pass ppi=)"
+            )
         ppi = PERFECT_BOUND_STOCK_PPI[key]
 
     spine_w = (pages / ppi) + 0.06

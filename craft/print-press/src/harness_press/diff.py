@@ -13,6 +13,11 @@ from PIL import Image, ImageChops
 
 from .web_assets import find_poppler_tool
 
+# Two pixels per PDF point: a page sized in whole or half points rasterizes to whole pixels.
+# At 150 DPI an 8.75" page is 1312.5 px wide, and its half-covered last column and row show
+# sub-pixel differences under the page edge that no fully covered pixel does.
+DEFAULT_DIFF_DPI = 144
+
 
 @dataclass
 class PageDiff:
@@ -95,7 +100,7 @@ def diff_pdfs(
     baseline: str | os.PathLike[str],
     after: str | os.PathLike[str],
     *,
-    dpi: int = 150,
+    dpi: int = DEFAULT_DIFF_DPI,
     max_delta: int = 0,
     save_diffs_dir: str | os.PathLike[str] | None = None,
 ) -> DiffReport:

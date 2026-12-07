@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 
+from ._deps import require
 from .bubbles import uri
 from .specs import BookSpec, LULU_85X85_CW_32
 
@@ -362,7 +363,7 @@ def compile_pdf(
     base_url: str | os.PathLike[str] | None = None,
 ) -> int:
     """Render an HTML document to a print-ready PDF via WeasyPrint and return byte size."""
-    from weasyprint import HTML
+    HTML = require("weasyprint").HTML
 
     target = os.fspath(out_path)
     parent = os.path.dirname(os.path.abspath(target))

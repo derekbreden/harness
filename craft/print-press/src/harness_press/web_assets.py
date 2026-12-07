@@ -40,7 +40,7 @@ def _swap_dir_cleanly(staged_dir: str, target_dir: str) -> None:
         os.rename(target_dir, backup_dir)
     try:
         os.rename(staged_dir, target_dir)
-    except Exception:
+    except BaseException:
         if backup_dir and os.path.exists(backup_dir) and not os.path.exists(target_dir):
             os.rename(backup_dir, target_dir)
         raise
@@ -118,6 +118,9 @@ def build_book_web_assets(
         staged_thumbs = tempfile.mkdtemp(prefix=".stage_thumbs_", dir=out_root)
         staged_pages = tempfile.mkdtemp(prefix=".stage_pages_", dir=out_root)
         try:
+            # mkdtemp creates 0700 folders; these are renamed into the published tree as they are.
+            for staged in (staged_spreads, staged_thumbs, staged_pages):
+                os.chmod(staged, 0o755)
             for idx, fname in enumerate(rendered_spreads):
                 im = Image.open(os.path.join(tmpdir, fname)).convert("RGB")
                 w, h = im.size
@@ -176,7 +179,7 @@ def build_book_web_assets(
             _swap_dir_cleanly(staged_spreads, os.path.join(out_root, "spreads"))
             _swap_dir_cleanly(staged_thumbs, os.path.join(out_root, "thumbs"))
             _swap_dir_cleanly(staged_pages, os.path.join(out_root, "pages"))
-        except Exception:
+        except BaseException:
             for d in (staged_spreads, staged_thumbs, staged_pages):
                 if os.path.exists(d):
                     shutil.rmtree(d, ignore_errors=True)

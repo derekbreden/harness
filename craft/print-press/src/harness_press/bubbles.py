@@ -14,6 +14,8 @@ DEFAULT_SPEAKER_BORDERS: dict[str, str] = {
     "human": "#B85233",
 }
 
+_HTML_ENTITY = r"&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);"
+
 
 def uri(path_or_folder: str | os.PathLike[str], filename: str | None = None) -> str:
     """Resolve an existing local asset path to a file:// URI."""
@@ -33,16 +35,32 @@ def style_text(
 ) -> str:
     """Escape dialogue text, convert *italic* emphasis, and optionally spotlight keywords."""
     escaped = html_lib.escape(text)
-    if italic_markdown:
-        escaped = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", escaped)
-    for word in highlight_words:
-        escaped = re.sub(
-            rf"\b({re.escape(word)})\b",
-            rf'<strong class="{highlight_class}">\1</strong>',
-            escaped,
-            flags=re.IGNORECASE,
+    words = sorted({html_lib.escape(word) for word in highlight_words if word}, key=len, reverse=True)
+    word_re = (
+        re.compile(rf"(?P<entity>{_HTML_ENTITY})|\b(?P<word>{'|'.join(map(re.escape, words))})\b", re.IGNORECASE)
+        if words
+        else None
+    )
+
+    # Each stretch of text is matched once; entities and the tags written here are never rescanned.
+    def highlight(fragment: str) -> str:
+        if word_re is None:
+            return fragment
+        return word_re.sub(
+            lambda m: m.group("entity") or f'<strong class="{highlight_class}">{m.group("word")}</strong>',
+            fragment,
         )
-    return escaped
+
+    if not italic_markdown:
+        return highlight(escaped)
+    parts: list[str] = []
+    pos = 0
+    for match in re.finditer(r"\*([^*]+)\*", escaped):
+        parts.append(highlight(escaped[pos : match.start()]))
+        parts.append(f"<em>{highlight(match.group(1))}</em>")
+        pos = match.end()
+    parts.append(highlight(escaped[pos:]))
+    return "".join(parts)
 
 
 def _tail_svg(
