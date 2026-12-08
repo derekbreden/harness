@@ -280,7 +280,7 @@ def evaluate_phone_translation(
     return metrics, phone_sig, voice_phone, bed_phone
 
 
-def _panel_spectrogram(
+def panel_spectrogram(
     mono: np.ndarray,
     sr: int,
     max_cols: int,
@@ -363,7 +363,7 @@ def render_diagnostics_png(
     if mono is None:
         mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
     f_max = min(14000.0, sr / 2.0)
-    mag_db = 20.0 * np.log10(_panel_spectrogram(mono, sr, spec_w, f_max) + 1e-7)
+    mag_db = 20.0 * np.log10(panel_spectrogram(mono, sr, spec_w, f_max) + 1e-7)
     norm = np.clip((mag_db + 88.0) / 72.0, 0.0, 1.0)
     norm_img = Image.fromarray((norm[::-1, :] * 255).astype(np.uint8)).resize((spec_w, spec_h), Image.Resampling.BILINEAR)
     na = np.array(norm_img, dtype=np.float32) / 255.0

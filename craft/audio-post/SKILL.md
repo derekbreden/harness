@@ -7,6 +7,8 @@ description: ElevenLabs text-to-speech capture, phrase slicing, take audit, cons
 
 Shared audio toolkit (`~/Developer/harness/craft/audio-post/audio-post`) running on `video-python` + `ffmpeg`/`ffprobe`, plus `lockbox` and `modal-whisper` for capture.
 
+A script can use the same code as the CLI: run it with `video-python` and this module's `src` on `PYTHONPATH` (`PYTHONPATH=~/Developer/harness/craft/audio-post/src video-python your_script.py`), then `import harness_audio`. The shortbigwords film's audio scripts do.
+
 ## Where the defaults come from
 
 Every default is one film's spec, not a standard: the shortbigwords film master (`shortbigwords/film/master_audio.py`). A project with its own mastering spec passes its own targets on the command line and records them next to its pipeline.

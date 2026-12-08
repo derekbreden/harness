@@ -27,6 +27,7 @@ from harness_audio.dsp import (
     VOCAL_PRESETS,
     MasterTargetError,
     active_rms,
+    bandpass,
     apply_score_ducking,
     apply_studio_er,
     linear_master_24bit,
@@ -44,8 +45,9 @@ from harness_audio.slicer import (
     resolve_word_spans,
     slice_phrases,
     slice_to_dir,
+    trim_and_fade,
 )
-from harness_audio.verify import _panel_spectrogram, verify_audio
+from harness_audio.verify import panel_spectrogram, verify_audio
 
 
 def _synth_voice_tone(dur_s: float, f0: float = 150.0, amp: float = 0.14, sr: int = SR) -> np.ndarray:
@@ -341,6 +343,51 @@ def _offline_env() -> dict[str, str]:
     return env
 
 
+class TestLoaderKeepsLevels(unittest.TestCase):
+    def test_channel_conversion_does_not_change_level(self) -> None:
+        rng = np.random.default_rng(5)
+        left = (rng.standard_normal(SR // 2) * 0.1).astype(np.float32).astype(np.float64)
+        right = (rng.standard_normal(SR // 2) * 0.1).astype(np.float32).astype(np.float64)
+        with tempfile.TemporaryDirectory() as td:
+            mono_p = os.path.join(td, "mono.wav")
+            stereo_p = os.path.join(td, "stereo.wav")
+            write_wav_f32(mono_p, left)
+            write_wav_f32(stereo_p, np.stack([left, right], axis=1))
+
+            np.testing.assert_array_equal(load_audio_f64(mono_p, stereo=False), left)
+            as_stereo = load_audio_f64(mono_p, stereo=True)
+            np.testing.assert_array_equal(as_stereo[:, 0], left)
+            np.testing.assert_array_equal(as_stereo[:, 1], left)
+            np.testing.assert_array_equal(load_audio_f64(stereo_p, stereo=True), np.stack([left, right], axis=1))
+            np.testing.assert_array_equal(load_audio_f64(stereo_p, stereo=False), 0.5 * (left + right))
+
+
+class TestBandLimitIsTwoFilters(unittest.TestCase):
+    def test_band_limit_is_a_high_pass_then_a_low_pass(self) -> None:
+        from scipy.signal import butter, filtfilt
+
+        rng = np.random.default_rng(11)
+        x = rng.standard_normal((2 * SR, 2)) * 0.1
+        got = bandpass(x, 90.0, 3200.0, sr=SR, order=2)
+
+        # The shortbigwords film band-limits this way: one Butterworth per edge, each run both directions.
+        nyq = SR / 2.0
+        b, a = butter(2, 90.0 / nyq, btype="high")
+        ref = filtfilt(b, a, x, axis=0)
+        b, a = butter(2, 3200.0 / nyq, btype="low")
+        ref = filtfilt(b, a, ref, axis=0)
+        self.assertLess(float(np.max(np.abs(got - ref))), 1e-9)
+
+        # Each edge is its own filter, so a tone at either edge is 6 dB down and mid-band is untouched.
+        t = np.arange(2 * SR) / float(SR)
+        for hz, expected_db in ((90.0, -6.02), (3200.0, -6.02), (600.0, 0.0)):
+            tone = np.sin(2.0 * math.pi * hz * t)
+            out = bandpass(tone, 90.0, 3200.0, sr=SR, order=2)
+            mid = slice(SR // 2, 3 * SR // 2)
+            gain_db = 20.0 * math.log10(float(np.sqrt(np.mean(out[mid] ** 2)) / np.sqrt(np.mean(tone[mid] ** 2))))
+            self.assertAlmostEqual(gain_db, expected_db, delta=0.15, msg=f"{hz} Hz")
+
+
 class TestLoudnessMeter(unittest.TestCase):
     def test_meter_is_order_independent_and_matches_bs1770(self) -> None:
         # The same two passages in either order have one integrated loudness. A meter that
@@ -449,10 +496,10 @@ class TestVerifyInputsAndChannels(unittest.TestCase):
     def test_spectrogram_width_does_not_grow_with_duration(self) -> None:
         rng = np.random.default_rng(3)
         long_sig = rng.standard_normal(40 * SR) * 0.05
-        spec = _panel_spectrogram(long_sig, SR, max_cols=120, f_max=14000.0)
+        spec = panel_spectrogram(long_sig, SR, max_cols=120, f_max=14000.0)
         self.assertEqual(spec.shape[1], 120)
         self.assertTrue(np.isfinite(spec).all())
-        short = _panel_spectrogram(long_sig[: SR // 10], SR, max_cols=120, f_max=14000.0)
+        short = panel_spectrogram(long_sig[: SR // 10], SR, max_cols=120, f_max=14000.0)
         self.assertLessEqual(short.shape[1], 120)
 
     def test_cli_exit_codes_for_pass_warn_and_fail(self) -> None:
@@ -599,6 +646,51 @@ class TestSliceAuditFlow(unittest.TestCase):
             finally:
                 os.chdir(start_dir)
 
+    def test_kept_breath_leads_its_word_by_at_most_three_quarters_of_a_second(self) -> None:
+        # A breath 1.5 s ahead of the word, 49 dB under the word's peak: quiet enough to be trimmed
+        # from an ordinary phrase, loud enough to be kept when the phrase keeps its breath.
+        n = int(4.0 * SR)
+        take = np.zeros(n, dtype=np.float64)
+        t_breath = np.arange(int(0.20 * SR)) / float(SR)
+        take[int(0.50 * SR) : int(0.70 * SR)] = 0.0007 * np.sin(2.0 * math.pi * 400.0 * t_breath)
+        take[int(2.00 * SR) : int(2.60 * SR)] = _synth_voice_tone(0.60, f0=150.0, amp=0.2)
+
+        clip, c0, c1 = trim_and_fade(take, 0, n, keep_breath=True, first_word_start=2.00, sr=SR)
+        self.assertEqual(c0, int(2.00 * SR) - int(0.75 * SR))
+        self.assertEqual(len(clip), c1 - c0)
+        # Without a word time there is nothing to measure the lead against, so the breath stays.
+        _, c0_free, _ = trim_and_fade(take, 0, n, keep_breath=True, sr=SR)
+        self.assertLess(c0_free, int(0.50 * SR))
+        # A phrase that does not keep its breath starts 40 ms before the word.
+        _, c0_tight, _ = trim_and_fade(take, 0, n, keep_breath=False, sr=SR)
+        self.assertAlmostEqual(c0_tight / SR, 2.00 - 0.040, delta=0.01)
+
+    def test_slice_times_are_exact_and_the_manifest_rounds_them(self) -> None:
+        n = int(3.0 * SR)
+        take = np.zeros(n, dtype=np.float64)
+        take[int(0.301 * SR) : int(0.801 * SR)] = _synth_voice_tone(0.50, f0=160.0, amp=0.2)
+        take[int(1.601 * SR) : int(2.201 * SR)] = _synth_voice_tone(0.60, f0=165.0, amp=0.2)
+        words = [{"word": "Wait.", "start": 0.301, "end": 0.801}, {"word": "Listen.", "start": 1.601, "end": 2.201}]
+        specs = [{"id": "p1", "ws": 0, "we": 0, "text": "Wait."}, {"id": "p2", "ws": 1, "we": 1, "text": "Listen."}]
+
+        clips = slice_phrases(take, words, specs, sr=SR)
+        for c in clips.values():
+            self.assertEqual(c["dur"], len(c["clip"]) / float(SR))
+            self.assertEqual(round((c["src_end"] - c["src_start"]) * SR), len(c["clip"]))
+            self.assertEqual(c["word_offset"] * SR, round(c["word_offset"] * SR))
+
+        with tempfile.TemporaryDirectory() as td:
+            write_wav_f32(os.path.join(td, "take.wav"), take)
+            with open(os.path.join(td, "take.json"), "w") as f:
+                json.dump(words, f)
+            with open(os.path.join(td, "specs.json"), "w") as f:
+                json.dump(specs, f)
+            manifest = slice_to_dir(os.path.join(td, "take.wav"), os.path.join(td, "take.json"), os.path.join(td, "specs.json"), os.path.join(td, "clips"))
+            for entry in manifest["clips"]:
+                exact = clips[entry["id"]]
+                for key in ("dur", "src_start", "src_end", "word_offset", "speech_dur"):
+                    self.assertEqual(entry[key], round(exact[key], 4))
+
     def test_audit_reports_unknown_take_provenance(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             paths = []
@@ -700,6 +792,64 @@ class TestRecordIsExplicitAndBounded(unittest.TestCase):
                 prov = json.load(f)
             self.assertEqual([t["name"] for t in prov["takes"]], ["main_t1"])
             self.assertEqual(prov["takes_requested"], 2)
+
+    def test_capture_sends_the_script_and_records_the_cast_it_used(self) -> None:
+        import base64
+
+        sent: list[dict] = []
+
+        with tempfile.TemporaryDirectory() as td:
+            tone_wav = os.path.join(td, "tone.wav")
+            tone_mp3 = os.path.join(td, "tone.mp3")
+            write_wav_f32(tone_wav, _synth_voice_tone(1.0, f0=150.0, amp=0.2))
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", tone_wav, "-c:a", "libmp3lame", "-b:a", "128k", tone_mp3], check=True)
+            with open(tone_mp3, "rb") as f:
+                audio_b64 = base64.b64encode(f.read()).decode()
+
+            class StandInResponse:
+                headers = {"request-id": "req_test"}
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return False
+
+                def read(self):
+                    segs = [
+                        {"dialogue_input_index": i, "voice_id": "voice", "start_time_seconds": 0.3 * i, "end_time_seconds": 0.3 * i + 0.3}
+                        for i in range(3)
+                    ]
+                    return json.dumps({"audio_base64": audio_b64, "voice_segments": segs}).encode()
+
+            def stand_in_urlopen(req, timeout=None):
+                sent.append({"url": req.full_url, "body": json.loads(req.data.decode())})
+                return StandInResponse()
+
+            script = os.path.join(td, "script.json")
+            out_dir = os.path.join(td, "takes")
+            with open(script, "w") as f:
+                json.dump(self.SCRIPT, f)
+            env = {k: v for k, v in os.environ.items() if k != "HARNESS_AUDIO_NO_NETWORK"}
+            env["ELEVENLABS_API_KEY"] = "not-a-real-key"
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(
+                record_module.urllib.request, "urlopen", side_effect=stand_in_urlopen
+            ):
+                res = record_script(script, out_dir, takes=1, run_whisper=False)
+
+            self.assertEqual(len(sent), 1)
+            self.assertIn("/v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_192", sent[0]["url"])
+            self.assertEqual(sent[0]["body"]["model_id"], "eleven_v4")
+            self.assertEqual([i["text"] for i in sent[0]["body"]["inputs"]][1:], [t["text"] for t in self.SCRIPT["turns"]])
+            meta = res["takes"][0]
+            self.assertEqual(meta["name"], "main_t1")
+            self.assertEqual(meta["cast"], {"narrator": record_module.DEFAULT_CAST["narrator"]})
+            self.assertEqual([t["warmup"] for t in meta["turns"]], [True, False, False])
+            for ext in ("mp3", "wav", "meta.json"):
+                self.assertTrue(os.path.exists(os.path.join(out_dir, f"main_t1.{ext}")), ext)
+            with open(os.path.join(out_dir, "provenance.json")) as f:
+                self.assertEqual(json.load(f)["takes"][0]["sha256"]["wav"], meta["sha256"]["wav"])
+            self.assertNotIn("not-a-real-key", json.dumps(res))
 
     def test_network_kill_switch_refuses_a_real_capture(self) -> None:
         with tempfile.TemporaryDirectory() as td:

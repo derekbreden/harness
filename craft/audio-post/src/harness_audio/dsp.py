@@ -116,8 +116,16 @@ def probe_audio(path: str) -> dict[str, Any]:
 
 
 def load_audio_f64(path: str, sr: int = SR, stereo: bool = True) -> np.ndarray:
-    """Decode any audio or video container to float64 PCM at target sample rate."""
-    ac = 2 if stereo else 1
+    """Decode any audio or video container to float64 PCM at target sample rate.
+
+    A stereo file read as mono is the mean of its two channels, and a mono file read as
+    stereo carries the same samples on both, so levels do not move with the channel count.
+    (FFmpeg's own `-ac` conversion uses a 3 dB pan law in both directions.) Layouts wider
+    than stereo are downmixed by FFmpeg.
+    """
+    want = 2 if stereo else 1
+    src_ch = probe_audio(path)["channels"]
+    decode_ch = src_ch if src_ch in (1, 2) else want
     cmd = [
         "ffmpeg",
         "-v",
@@ -126,7 +134,7 @@ def load_audio_f64(path: str, sr: int = SR, stereo: bool = True) -> np.ndarray:
         path,
         "-vn",
         "-ac",
-        str(ac),
+        str(decode_ch),
         "-ar",
         str(sr),
         "-af",
@@ -137,10 +145,10 @@ def load_audio_f64(path: str, sr: int = SR, stereo: bool = True) -> np.ndarray:
     ]
     res = subprocess.run(cmd, capture_output=True, check=True)
     arr = np.frombuffer(res.stdout, dtype=np.float32).astype(np.float64)
-    if stereo:
-        n_frames = len(arr) // 2
-        return arr[: n_frames * 2].reshape(n_frames, 2)
-    return arr
+    if decode_ch == 2:
+        arr = arr[: (len(arr) // 2) * 2].reshape(-1, 2)
+        return arr if stereo else arr.mean(axis=1)
+    return np.stack([arr, arr], axis=1) if stereo else arr
 
 
 def write_wav_f32(path: str, arr: np.ndarray, sr: int = SR) -> None:
@@ -189,14 +197,15 @@ def write_wav_24bit(path: str, arr: np.ndarray, sr: int = SR) -> None:
 
 
 def bandpass(arr: np.ndarray, lo: float | None, hi: float | None, sr: int = SR, order: int = 2) -> np.ndarray:
-    """Zero-phase Butterworth highpass/lowpass/bandpass using numerically stable SOS sections."""
+    """Zero-phase Butterworth band-limit: a high-pass at `lo`, then a low-pass at `hi`, each of `order`.
+
+    Either edge may be omitted. The two edges are separate filters (not one band-pass design),
+    run forward and backward as numerically stable SOS sections, so each edge sits 6 dB down.
+    """
     nyq = sr / 2.0
     out = np.asarray(arr, dtype=np.float64).copy()
     if len(out) < max(16, order * 6):
         return out
-    if lo and lo > 0 and hi and hi < nyq:
-        sos = butter(order, [lo / nyq, hi / nyq], btype="bandpass", output="sos")
-        return sosfiltfilt(sos, out, axis=0)
     if lo and lo > 0:
         sos = butter(order, lo / nyq, btype="highpass", output="sos")
         out = sosfiltfilt(sos, out, axis=0)

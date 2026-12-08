@@ -230,6 +230,7 @@ def _record_single_stream(
         "request_id": req_id,
         "model_id": model_id,
         "output_format": output_format,
+        "cast": {spk: cast[spk] for spk in dict.fromkeys(t["speaker"] for t in turns)},
         "chars": sum(len(str(t["text"])) for t in turns),
         "mp3_path": mp3_path,
         "wav_path": wav_path,

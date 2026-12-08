@@ -226,6 +226,63 @@ def resolve_word_spans(words: list[dict[str, Any]], specs: list[dict[str, Any]])
     return resolved
 
 
+def trim_and_fade(
+    audio: np.ndarray,
+    c0: int,
+    c1: int,
+    *,
+    keep_breath: bool = False,
+    first_word_start: float | None = None,
+    sr: int = SR,
+) -> tuple[np.ndarray, int, int]:
+    """Cut audio[c0:c1] down to its speech and fade its edges; return (clip, c0, c1) in source samples.
+
+    The lead is trimmed to 40 ms before the first sample above -46 dB re the clip peak (55 ms and
+    -54 dB when a breath is kept) and the tail to 145 ms after the last sample above -56 dB.
+    With `keep_breath` and `first_word_start` (seconds in the source), a kept breath may lead
+    the first word by at most 0.75 s. Edges get 16 ms / 28 ms raised-cosine fades.
+    """
+    seg = audio[c0:c1].copy()
+    abs_seg = np.abs(seg)
+    peak = float(np.max(abs_seg) + 1e-9)
+    thresh_s = peak * (10.0 ** ((-54.0 if keep_breath else -46.0) / 20.0))
+    thresh_e = peak * (10.0 ** (-56.0 / 20.0))
+    above_s = np.where(abs_seg > thresh_s)[0]
+    above_e = np.where(abs_seg > thresh_e)[0]
+    if len(above_s) > 0 and len(above_e) > 0:
+        lead_pad = int((0.055 if keep_breath else 0.040) * sr)
+        tail_pad = int(0.145 * sr)
+        trim_s = max(0, int(above_s[0]) - lead_pad)
+        trim_e = min(len(seg), int(above_e[-1]) + tail_pad)
+        seg = seg[trim_s:trim_e]
+        c0 += trim_s
+        c1 = c0 + len(seg)
+    if keep_breath and first_word_start is not None:
+        max_lead = int(0.75 * sr)
+        w_samp = int(float(first_word_start) * sr) - c0
+        if w_samp > max_lead:
+            drop = w_samp - max_lead
+            seg = seg[drop:]
+            c0 += drop
+
+    fi = min(int(0.016 * sr), len(seg) // 5)
+    fo = min(int(0.028 * sr), len(seg) // 5)
+    if fi > 1:
+        seg[:fi] *= 0.5 * (1.0 - np.cos(np.pi * np.arange(fi) / fi))
+    if fo > 1:
+        seg[-fo:] *= 0.5 * (1.0 + np.cos(np.pi * np.arange(fo) / fo))
+    return seg, c0, c1
+
+
+def speech_extent(seg: np.ndarray, sr: int = SR) -> tuple[float, float] | None:
+    """Start and end, in seconds, of the audible speech in a clip (samples within 40 dB of its peak)."""
+    a_rel = np.abs(seg)
+    ab40 = np.where(a_rel > float(np.max(a_rel) + 1e-9) * (10.0 ** (-40.0 / 20.0)))[0] if len(seg) else []
+    if len(ab40) == 0:
+        return None
+    return int(ab40[0]) / float(sr), int(ab40[-1]) / float(sr)
+
+
 def slice_phrases(
     audio: np.ndarray,
     words: list[dict[str, Any]],
@@ -295,29 +352,14 @@ def slice_phrases(
         if c1 <= c0:
             c1 = min(n, c0 + int(0.1 * sr))
 
-        seg = mono[c0:c1].copy()
-        abs_seg = np.abs(seg)
-        peak = float(np.max(abs_seg) + 1e-9)
-        keep_b = bool(sp.get("keep_breath", False))
-        thresh_s = peak * (10.0 ** ((-54.0 if keep_b else -46.0) / 20.0))
-        thresh_e = peak * (10.0 ** (-56.0 / 20.0))
-        above_s = np.where(abs_seg > thresh_s)[0]
-        above_e = np.where(abs_seg > thresh_e)[0]
-        if len(above_s) > 0 and len(above_e) > 0:
-            lead_pad = int((0.055 if keep_b else 0.040) * sr)
-            tail_pad = int(0.145 * sr)
-            trim_s = max(0, int(above_s[0]) - lead_pad)
-            trim_e = min(len(seg), int(above_e[-1]) + tail_pad)
-            seg = seg[trim_s:trim_e]
-            c0 += trim_s
-            c1 = c0 + len(seg)
-
-        fi = min(int(0.016 * sr), len(seg) // 5)
-        fo = min(int(0.028 * sr), len(seg) // 5)
-        if fi > 1:
-            seg[:fi] *= 0.5 * (1.0 - np.cos(np.pi * np.arange(fi) / fi))
-        if fo > 1:
-            seg[-fo:] *= 0.5 * (1.0 + np.cos(np.pi * np.arange(fo) / fo))
+        seg, c0, c1 = trim_and_fade(
+            mono,
+            c0,
+            c1,
+            keep_breath=bool(sp.get("keep_breath", False)),
+            first_word_start=float(words[sp["ws"]]["start"]),
+            sr=sr,
+        )
 
         src_start = c0 / float(sr)
         rel_words = []
@@ -326,22 +368,22 @@ def slice_phrases(
             we_t = min(len(seg) / float(sr), max(ws_t + 0.04, float(words[wi]["end"]) - src_start))
             rel_words.append({"word": str(words[wi]["word"]).strip(), "start": round(ws_t, 4), "end": round(we_t, 4)})
 
-        a_rel = np.abs(seg)
-        ab40 = np.where(a_rel > float(np.max(a_rel) + 1e-9) * (10.0 ** (-40.0 / 20.0)))[0]
-        true_w_off = (int(ab40[0]) / float(sr)) if len(ab40) > 0 else max(0.0, float(words[sp["ws"]]["start"]) - src_start)
-        true_w_end = (int(ab40[-1]) / float(sr)) if len(ab40) > 0 else (len(seg) / float(sr))
+        extent = speech_extent(seg, sr=sr)
+        true_w_off = extent[0] if extent else max(0.0, float(words[sp["ws"]]["start"]) - src_start)
+        true_w_end = extent[1] if extent else (len(seg) / float(sr))
 
+        # Times are exact here so a caller can place clips to the sample; the manifest rounds them.
         out[sp["id"]] = {
             "id": sp["id"],
             "speaker": sp.get("speaker", "narrator"),
             "text": sp.get("canon", sp.get("text", "")),
             "take": take_name,
             "clip": seg,
-            "dur": round(len(seg) / float(sr), 4),
-            "src_start": round(src_start, 4),
-            "src_end": round(c1 / float(sr), 4),
-            "word_offset": round(true_w_off, 4),
-            "speech_dur": round(max(0.08, true_w_end - true_w_off), 4),
+            "dur": len(seg) / float(sr),
+            "src_start": src_start,
+            "src_end": c1 / float(sr),
+            "word_offset": true_w_off,
+            "speech_dur": max(0.08, true_w_end - true_w_off),
             "rel_words": rel_words,
             "raw_rms_db": round(measure_active_rms_db(seg, sr=sr), 2),
             "speed_ratio": 1.0,
@@ -420,6 +462,8 @@ def slice_to_dir(
         wav_path = os.path.join(out_dir, f"{pid}.wav")
         write_wav_f32(wav_path, c["clip"], sr=sr)
         entry = {k: v for k, v in c.items() if k != "clip"}
+        for key in ("dur", "src_start", "src_end", "word_offset", "speech_dur"):
+            entry[key] = round(entry[key], 4)
         # `path` opens from any working directory; `file` is relative to this manifest so the
         # folder can be moved.
         entry["path"] = os.path.abspath(wav_path)
