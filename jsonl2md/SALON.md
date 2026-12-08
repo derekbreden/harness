@@ -18,7 +18,7 @@ RUNTIME      STATUS   TITLE              REACH IT WITH                          
 claude       working  C14                SendMessage to: C14                      2026-12-04 18:24
 codex        -        Cold core          send "Cold core"                         2026-12-04 14:55
 opencode     idle     Fitted clearances  send "Fitted clearances"                 2026-12-04 15:53
-antigravity  working  Repo Overview      (read-only: export-antigravity-session)  2026-12-04 19:39
+antigravity  working  Repo Overview      (no relay route; read: export-antigravity-session)  2026-12-04 19:39
 ```
 
 **Reading** any runtime exports clean spoken-text Markdown, with `--tail K` and `--compact [N]`:
@@ -37,7 +37,7 @@ antigravity  working  Repo Overview      (read-only: export-antigravity-session)
 | Claude session on this machine | Native peer socket (`~/.claude/sessions/<pid>.json`) | Enqueues input and wakes an idle session |
 | Codex task | Desktop app IPC router (`~/.codex/ipc/ipc.sock`) | Steers an active turn or starts an idle turn |
 | OpenCode session | Running background service (`opencode-cli api session.prompt`) | Steers an active turn or wakes an idle session |
-| Antigravity conversation | Read-only (no live send API) | Fails cleanly; read with `export-antigravity-session` |
+| Antigravity conversation | No relay route | Fails cleanly; read with `export-antigravity-session`. Antigravity conversations message each other with their own `send_message` tool |
 
 A title present in more than one runtime fails loud; pass
 `--kind claude|codex|opencode|antigravity` or a stable id to disambiguate.
@@ -82,8 +82,8 @@ Incremental Claude reads:
 - Every pull is a snapshot at read time; re-run `/relay` or `delta` to refresh.
 - `send` requires the target runtime to be running (Claude peer socket, Codex desktop IPC, or
   OpenCode background service). It fails loud if unavailable and queues nothing.
-- Antigravity conversations are read-only for `send`: `ConversationService` exposes no
-  send-to-existing-conversation method.
+- `send` has no route into Antigravity conversations. From inside Antigravity, the app's own
+  `send_message` tool reaches any conversation by id.
 
 ## Commands and skill
 

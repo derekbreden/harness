@@ -1,14 +1,23 @@
 ---
 name: relay
-description: Read another agent's transcript or send a message across Claude Code, Codex, OpenCode, and Antigravity. Use when the user asks to relay, read a full session, see only what they and the agent said, or message/coordinate with another agent. Named/relayed agents are context, not recipients. Not for a quick status snapshot of your own work.
+description: "Cross-app only: read the transcript of, or send a message to, a session in a different agent app (Claude Code, Codex, OpenCode, Antigravity), when the user asks. For sessions in your own app, use its own tools."
 ---
 
 # Relay
 
-Four runtimes share this machine: **Claude Code**, **Codex**, **OpenCode**, and
-**Antigravity**. Use a native same-runtime tool when your own harness exposes one for the
-target; use `jsonl2md` for the unified roster, clean transcript exports across all four
-runtimes, and live cross-runtime delivery.
+Four agent apps share this Mac: **Claude Code**, **Codex**, **OpenCode**, and **Antigravity**.
+Relay crosses from one app to another. It is not how you reach a session in your own app.
+
+## Your own app first
+
+| You are in | To message another session or agent in the same app |
+| --- | --- |
+| Claude Code | `SendMessage` (find the peer with `ListAgents`) |
+| Codex | `send_message_to_thread` in the `codex_app` tools (find the task with `list_threads`); `followup_task` or `send_message` for your own subagents |
+| OpenCode | the `subagent` tool, for your own children; OpenCode has no tool that reaches an unrelated session |
+| Antigravity | `send_message` with the conversation id as `Recipient` (ids from `ConversationService/ListConversations`); it reaches any Antigravity conversation, not only your subagents |
+
+Never point `jsonl2md send` at a session in your own app.
 
 ```sh
 J=~/Developer/harness/jsonl2md/jsonl2md.py
@@ -16,7 +25,7 @@ J=~/Developer/harness/jsonl2md/jsonl2md.py
 
 ## Who is here
 
-Check the shared roster across all four runtimes before concluding an agent is missing:
+Check the shared roster across all four apps before concluding an agent is missing:
 
 ```sh
 python3 $J board
@@ -24,16 +33,16 @@ python3 $J board
 
 Pass `--cwd <path>` when the session lives in another project.
 
-Read the `RUNTIME` and `STATUS` columns. **Each runtime has its own roster** — a title absent
-from one runtime can live in another, and a title can exist in more than one runtime at once.
-Check `board` before reporting anything absent.
+Read the `RUNTIME` and `STATUS` columns. **Each app has its own roster** — a title absent
+from one can live in another, and a title can exist in more than one at once. Check `board`
+before reporting anything absent.
 
 ## Reading a transcript
 
 Match an **exact** title (or a session/task/conversation id). If a title is absent or
 ambiguous, show the candidates instead of guessing.
 
-| Runtime | List | Full export (prints `.md` path) | Tail to stdout |
+| App | List | Full export (prints `.md` path) | Tail to stdout |
 | --- | --- | --- | --- |
 | Claude Code | `python3 $J list-sessions` | `python3 $J export-session "<title>" --out /tmp` | `python3 $J delta "<title>" --tail 40` |
 | Codex | `python3 $J list-codex-sessions` | `python3 $J export-codex-session "<title>" --out /tmp` | `python3 $J export-codex-session "<title>" --tail 40` |
@@ -75,41 +84,30 @@ When a message from another agent asks you something, answer that question throu
 gives. The answer is the whole exchange: no acknowledgement follows it, and a correction, a status
 or a request of your own goes to the user first.
 
-## Sending a message into another agent
-
-Choose the first available route that reaches the resolved target:
-
-- **A subagent inside your own session:** use your harness's native subagent messaging tool
-  (`send_message`, `SendMessage`, `collaboration.send_message`). Those channels only address
-  subagents in your own tree, not separate top-level conversations.
-- **Claude caller → Claude target:** use `SendMessage` with the peer name shown by `board`.
-- **Codex caller → Codex task:** resolve `threadId` and `hostId` with
-  `mcp__codex_app__list_threads` and send via `mcp__codex_app__send_message_to_thread`
-  (omitting model and thinking overrides, and identifying yourself in the prompt).
-- **Cross-runtime delivery, OpenCode targets, or when a native tool is unavailable:** use
-  `jsonl2md send`:
+## Sending to a session in another app
 
 ```sh
 python3 $J send "<exact title or id>" "<message>" --from "<your session title>"
 ```
 
-How `jsonl2md send` delivers by target runtime:
+What that does today, by the app the target lives in:
 
-| Target runtime | Transport | Behavior |
+| Target app | What `jsonl2md send` does | What to tell the user |
 | --- | --- | --- |
-| Claude Code (local) | Authenticated peer socket (`~/.claude/sessions/<pid>.json`) | Enqueues input and wakes an idle session; target must be open |
-| Codex | Desktop IPC router (`~/.codex/ipc/ipc.sock`) | Steers an active task or starts an idle turn |
-| OpenCode | Running background service (`opencode-cli api session.prompt`) | Steers an active turn or wakes an idle session; fails if service is stopped |
-| Antigravity | Read-only (no live send API) | Fails cleanly without queuing; read transcripts with `export-antigravity-session` |
+| Claude Code | Posts to the open session's inbox, where it arrives marked as coming from another session. It labels itself a bypass-mode sender, and Claude Code holds such a message in any session not running in bypass mode; the desktop app cannot show that approval, so the message expires after about five minutes while `send` reports success. | Delivery is unconfirmed until that session acts on it. |
+| OpenCode | Submits through the running service as a turn the user typed, under an `Agent message from …` header. Fails if the service is stopped. | It arrived as their own turn. |
+| Codex | Tries the desktop socket (`~/.codex/ipc/ipc.sock`), which has refused every send since 2026-11-27 (`Errno 61`). | It cannot be reached from another app right now. |
+| Antigravity | Nothing; relay has no route into Antigravity. | It cannot be reached from another app. |
 
-Same-runtime Claude→Claude and Codex→Codex calls redirect to the native tool without sending;
-pass `--force-relay` when that native tool is unavailable in your tool list. A failed live send
-never queues for later delivery. Exit status 2 means delivery is uncertain: inspect the receiver
-before retrying. Never repeat an accepted send while waiting for an answer. If a Codex send fails
-with `Errno 61` (stale `~/.codex/ipc/ipc.sock` while Codex Desktop isn't listening), reopen the
-thread or tell the user rather than retrying blindly.
+When a send fails or cannot be made, say so and stop. Do not work around it: never type into
+the user's message box in another app, and never repeat an accepted send while waiting for an
+answer.
 
-A title that exists in more than one runtime fails loud rather than guessing; pass
+- Exit `0`: accepted by the target app; the agent reading it is not confirmed.
+- Exit `1`: nothing was sent (no route, unknown or ambiguous target, or a same-app target).
+- Exit `2`: outcome uncertain; inspect the receiver before retrying.
+
+A title that exists in more than one app fails loud rather than guessing; pass
 `--kind claude|codex|opencode|antigravity` or a stable id to disambiguate.
 
 No route shares your conversation history. Lead with the fact that changes what the receiver
@@ -124,7 +122,7 @@ id; an exact, unambiguous title also works:
 python3 $J send "<target>" "<message>" --from "<your title>" --reply-to "<your id or title>"
 ```
 
-If you are an Antigravity conversation (which cannot receive live `send` replies yet), omit
-`--reply-to` or read the receiver's reply back from its transcript after it responds. Continue
-independent work while waiting; acceptance is not evidence the receiver has read the message. A
-reply does not itself need `--reply-to`.
+If you are an Antigravity conversation, relay cannot deliver a reply to you: omit `--reply-to`
+and read the receiver's answer from its transcript after it responds. Continue independent work
+while waiting; acceptance is not evidence the receiver has read the message. A reply does not
+itself need `--reply-to`.

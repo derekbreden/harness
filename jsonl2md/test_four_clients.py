@@ -358,7 +358,7 @@ class FourClientFixtureTests(unittest.TestCase):
             oc_row = [r for r in rows if r["runtime"] == "opencode"][0]
             agy_row = [r for r in rows if r["runtime"] == "antigravity"][0]
             self.assertEqual(oc_row["reach"], 'send "Shared Title"')
-            self.assertIn("read-only", agy_row["reach"])
+            self.assertIn("no relay route", agy_row["reach"])
 
     def test_recent_prompts_includes_opencode_and_antigravity(self):
         with self.isolated_env(), \

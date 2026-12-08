@@ -84,10 +84,9 @@ and OpenCode targets use [`live_relay.py`](live_relay.py):
   already-running background service (`opencode-cli service status`), steering an active turn
   or waking an idle session. Fails immediately if the service is stopped — never starts a
   second core.
-- **Antigravity:** read-only. Antigravity's `ConversationService` has no
-  send-to-existing-conversation API, so `send` resolves the conversation cleanly (including
-  cross-runtime collision checks) and exits 1 with an explicit error pointing to
-  `export-antigravity-session`.
+- **Antigravity:** no relay route. `send` resolves the conversation (including cross-runtime
+  collision checks) and exits 1, pointing an Antigravity caller at its own `send_message` tool
+  and any other caller at `export-antigravity-session`.
 
 Pass `--kind claude|codex|opencode|antigravity` when a title exists in more than one runtime.
 `--force-relay` selects the live script path when a redirected native tool is unavailable.
@@ -132,7 +131,7 @@ RUNTIME      STATUS   TITLE                                  REACH IT WITH      
 claude       working  3mf                                    SendMessage to: 3mf                      2026-12-04 18:40
 codex        -        Cold core                              send "Cold core"                         2026-12-04 14:55
 opencode     idle     Fitted clearances                      send "Fitted clearances"                 2026-12-04 15:53
-antigravity  working  New Repository Overview And Status     (read-only: export-antigravity-session)  2026-12-04 19:39
+antigravity  working  New Repository Overview And Status     (no relay route; read: export-antigravity-session)  2026-12-04 19:39
 ```
 
 `situation` gives the deeper Claude-specific view joining title, `SendMessage` address, live
@@ -213,6 +212,36 @@ For Claude Code sessions, `delta` emits only turns added since the last `--commi
 | `watch "<title>"` | stream new turns live (Ctrl-C to stop) |
 
 See [SALON.md](SALON.md) for the `/relay` workflow these commands back.
+
+## How each app receives a message from another agent
+
+Each app keeps "the user typed this" apart from "another agent sent this". Measured 2026-12-07
+on the Claude desktop CLI 2.1.335, Codex.app 26.1201, OpenCode 2.4.2, and Antigravity 2.38.0;
+re-check after an app update. `send` uses the first of these doors today and none of the others.
+
+| App | Its own door for an agent message | What the receiving model sees |
+| --- | --- | --- |
+| Claude Code | The per-session inbox socket named by `messagingSocketPath` in `~/.claude/sessions/<pid>.json` (CLI 2.1.224 or later; `~/.local/bin/claude` 2.1.146 has none) | `Another Claude session sent a message:` around `<cross-session-message from-name=… from-mode=…>` |
+| OpenCode | `opencode-cli api session.synthetic` with `text`, a `description`, an idempotent `id` (`msg_…`), and `delivery` `queue` or `steer` | The text as input the user did not type; the transcript shows the description as its own row |
+| Antigravity | `~/.gemini/antigravity/bin/agentapi send-message <conversation-id> <text>` (RPC `SendAgentMessage`), the same route as the in-app `send_message` tool | A `<SYSTEM_MESSAGE>` block: `[Message] timestamp=… sender=… content=…` |
+| Codex | App-server `turn/start` with `toolOutput` shaped like the in-app `send_message_to_thread` result | A `function_call_output` holding `<codex_delegation><source_thread_id>…</source_thread_id><input>…</input></codex_delegation>` |
+
+- **Claude Code** holds a message whose sender claims `from-mode="bypass"` in any session not
+  running in bypass mode. The desktop app cannot show that approval, so the message is dropped
+  after about five minutes. `send` claims bypass on every message. A sender that claims no mode
+  is delivered to a session in auto, default, or acceptEdits mode.
+- **OpenCode** `session.prompt`, which `send` calls, is the user's typing route: the message is
+  stored as the user's own turn and un-archives an archived session.
+- **Antigravity** `agentapi` needs `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`. The app
+  gives both to a sidecar under `~/.gemini/config/sidecars/` once it is enabled in Automations;
+  they are also in `~/.gemini/antigravity/daemon/hub_<port>.json`, which is undocumented.
+  `--as-user` posts as the user and is not for agent messages. Delivery across projects is
+  refused.
+- **Codex** desktop runs its app-server as a private child process, so nothing outside the app
+  reaches that door unless Codex is started with `CODEX_APP_SERVER_USE_LOCAL_DAEMON=1`. The
+  `~/.codex/ipc/ipc.sock` router that `send` calls has refused every send since 2026-11-27, and
+  its method names are absent from the 26.1201 bundle. `codex queue --thread` writes a
+  user-role row that an idle desktop thread does not pick up.
 
 ## Install
 

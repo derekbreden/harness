@@ -2308,8 +2308,9 @@ def cmd_board(args):
     for s in agy_sessions:
         if dropped_by(exclude, s["id"], s["title"]):
             continue
-        rows.append(("antigravity", s["id"], s["status"], s["title"],
-                     "(read-only: export-antigravity-session)",
+        agy_reach = (f'your send_message tool, Recipient={s["id"]}' if caller_is_antigravity()
+                     else "(no relay route; read: export-antigravity-session)")
+        rows.append(("antigravity", s["id"], s["status"], s["title"], agy_reach,
                      _ms_stamp(s.get("last_modified_ms") or s.get("last_modified_time"))))
 
     if args.json:
@@ -2574,6 +2575,12 @@ def caller_is_codex():
     whose tool list does not expose native task messaging.
     """
     return bool(os.environ.get("CODEX_THREAD_ID")) and not caller_has_peer_channel()
+
+
+def caller_is_antigravity():
+    """An Antigravity conversation's shell; its own send_message tool reaches Antigravity peers."""
+    return (bool(os.environ.get("ANTIGRAVITY_CONVERSATION_ID"))
+            and not caller_has_peer_channel() and not caller_is_codex())
 
 
 def _antigravity_root(aid):
@@ -2891,14 +2898,20 @@ def _send_opencode(args, target):
 
 
 def _send_antigravity(args, target):
-    """Antigravity's ConversationService has no send-to-existing-conversation API."""
+    """Relay has no route into Antigravity; Antigravity conversations message each other natively."""
+    if caller_is_antigravity():
+        sys.stderr.write(
+            f"[relay] {target['label']!r} is an Antigravity conversation and so are you.\n"
+            f"[relay] Use your own send_message tool: Recipient={target['id']}\n"
+            f"[relay] Nothing was sent.\n"
+        )
+        return 1
     read_cmd = f"jsonl2md.py export-antigravity-session {shlex.quote(target['label'])}"
     return _delivery_failed(
         target,
         DeliveryError(
-            "live send to Antigravity conversations is not supported yet "
-            "(Antigravity's ConversationService has no send-to-existing-conversation API). "
-            f"Read its transcript with: {read_cmd}"
+            "relay has no route into Antigravity conversations; tell the user it cannot be "
+            f"reached from another app. Read its transcript with: {read_cmd}"
         ),
     )
 
@@ -3136,6 +3149,8 @@ def cmd_selftest(args):
         ("Claude forced live send", {"CLAUDECODE": "1"}, "claude", True, 0, 0, 1, 0),
         ("shell to OpenCode sends live", {}, "opencode", False, 0, 0, 0, 1),
         ("Antigravity live send refused cleanly", {}, "antigravity", False, 1, 0, 0, 0),
+        ("Antigravity to Antigravity redirects", {"ANTIGRAVITY_CONVERSATION_ID": "caller"},
+         "antigravity", False, 1, 0, 0, 0),
     ]
     for name, runtime_env, kind, force, want_rc, want_codex, want_claude, want_oc in routing_cases:
         target = {"kind": kind, "id": "target-id", "label": "Target"}
@@ -3164,7 +3179,9 @@ def cmd_selftest(args):
             if kind == "codex" and want_rc == 1:
                 check(name + ": native address", '\"threadId\": \"target-id\"' in output.getvalue(), True)
             if kind == "antigravity":
-                check(name + ": explains unsupported", "not supported yet" in output.getvalue(), True)
+                expect = ("send_message" if runtime_env.get("ANTIGRAVITY_CONVERSATION_ID")
+                          else "no route into Antigravity")
+                check(name + ": names the route", expect in output.getvalue(), True)
 
     # Antigravity + OpenCode speech cleaning and synthetic DB/transcript fixtures.
     check("Antigravity extracts USER_REQUEST",

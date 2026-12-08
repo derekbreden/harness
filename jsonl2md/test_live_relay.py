@@ -314,7 +314,7 @@ class DeliveryPolicyTests(unittest.TestCase):
         target = {"kind": "antigravity", "id": "agy-1", "label": "AGY Target"}
         rc, output = self.send(resolve_any_target=lambda *a: target)
         self.assertEqual(rc, 1)
-        self.assertIn("not supported yet", output)
+        self.assertIn("no route into Antigravity", output)
         self.assertIn("export-antigravity-session", output)
         self.assertIn("Nothing was queued", output)
 
