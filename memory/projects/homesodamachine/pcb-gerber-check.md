@@ -1,6 +1,6 @@
 ---
 name: pcb-gerber-check
-description: "Checking a board's fab bundle with `gerber-check --netlist` (`harness/craft/pcb-gerber-check/`): results on `leak-stick`, `reed-stick`, and the Oct 19 `pcba` build, what the tscircuit exporter writes, and which local venvs have shapely"
+description: "Checking a board's fab bundle with `gerber-check --netlist` (`harness/craft/pcb-gerber-check/`): results on `leak-stick`, `reed-stick`, and `pcba`, what the two built `pcba` batches lack, what the tscircuit exporter writes, and which local venvs have shapely"
 metadata:
   type: reference
   model: Claude Code, claude-fable-5-2, max effort
@@ -22,8 +22,8 @@ Exit `0` means every check ran and passed; `1` a gate failed; `3` a check was no
 - **Results, run 2026-12-07 on the packs then on disk:**
   - `leak-stick` (zip built 2026-11-29; `leak-stick.tsx` changed 2026-11-30): `PASS`. 15 copper groups = 12 nets + 3 fiducials; 41 pads, 0 shorts, 0 opens; min clearance `0.3462 mm`; via ring `0.1499 mm`.
   - `reed-stick` (zip built 2026-11-28): `PASS`. 8 copper groups = 5 nets + 3 fiducials; 18 pads, 0 shorts, 0 opens; min clearance `0.3959 mm`.
-  - `pcba` (zip built **2026-10-19**, older than four later commits that touch the pcba sources; re-render before relying on it): 0 shorts and 0 opens across 446 pads on 103 nets; min clearance `0.1500 mm`; via ring `0.0999 mm`; component-hole ring `0.1994 mm`. `FAIL` at the default `--min-npth-mm 0.20`: the two Ø0.75 mm NPTH holes at (−61.094, 13.600) and (−61.094, 19.400) sit `0.1974 mm` from the pours on `In1_Cu`, `In2_Cu` and `B_Cu` (a 0.20 mm keep-out polygonized by the exporter; `F_Cu` is `0.243 mm`). `PASS` with `--min-npth-mm 0.19`.
-  - `pcba`'s 176 copper groups = 103 nets + 52 single-pin pads + 3 fiducials + 4 plated mounting holes + 11 ESP32 (`U1`) ground pads joined to GND only inside the module (pins 15, 38 and the nine centre pads; only pin 1 has a via) + 1 floating V12 pour strip (1.5 × 15.4 mm at x ≈ −30.8) + 2 copper slivers.
+  - `pcba` (source `51eb16d1d`, rendered 2026-12-08): `PASS`. 0 shorts and 0 opens across 446 pads on 103 nets; 171 vias; min clearance `0.1500 mm`; via ring `0.0999 mm`; component-hole ring `0.1994 mm`; NPTH-to-copper `0.2100 mm`. Its 154 copper groups = 103 nets + 44 single-pin pads + 3 fiducials + 4 plated mounting holes.
+  - Both built `pcba` batches (ordered 2026-07-15 and 2026-08-03, 10 boards each) predate `628fc10cb` and `51eb16d1d`: on those boards the ESP32 (`U1`) ground pads 15, 38 and the nine centre pads have no via, the DS3231 (`U6`) N.C. pins 5–12 are unconnected though its data sheet says to ground them, and the two Ø0.75 mm NPTH holes at (−61.094, 13.600) and (−61.094, 19.400) sit `0.1974 mm` from the pours on `In1_Cu`, `In2_Cu` and `B_Cu`.
 - **Board quirks:** the paste layer flashes the fiducials as well as the pads. The bottom silkscreen is a mirrored copy of the top legend, written on purpose by `hardware/pcb/pcba/render-board.ts`.
 - **Local venvs, checked 2026-12-07:** `tools/cad-venv/bin/python3` has shapely, numpy, scipy and PIL. `tools/pcb-venv` has numpy, PIL and matplotlib, without shapely or scipy. `gerbv` is not installed.
 - **Pre-order checklist:** `~/Developer/harness/craft/pcb-gerber-check/references/review-checklist.md` (7 sections).

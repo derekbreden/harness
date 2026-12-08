@@ -77,6 +77,6 @@ Amazon Prime is the default because a Prime listing usually has both. Any other 
 - [Silicone printer for the funnel](silicone-printer-for-funnel.md) — his 2026-11-28 ask; no Silicone 40A printer fits the 215 × 190 mm funnel flat; Form 4 $2,625, Form Studio 1 $699, Form 4L $7,125 (no Silicone 40A)
 - [Concerns told 2026-11-28](concerns-told-2026-11-28.md) — four told; wet tests landed, two unanswered
 - [Interactive 3D artifact recipe](interactive-3d-artifact-recipe.md) — scene-asset meshes, Blender thinning, base64 .txt for the host
-- [Checking a board's Gerbers](pcb-gerber-check.md) — `gerber-check --netlist` on `out/<board>.gerbers.zip`; copper groups are not nets; sticks pass, the Oct 19 `pcba` build fails only NPTH `0.1974 mm`; which venvs have shapely
+- [Checking a board's Gerbers](pcb-gerber-check.md) — `gerber-check --netlist` on `out/<board>.gerbers.zip`; copper groups are not nets; all three boards pass at `51eb16d1d`; what the two built `pcba` batches lack; which venvs have shapely
 - [Apple App Store Connect API](apple-appstoreconnect-api.md) — Admin API key (`9F3Z5BJBXL`) in `~/.appstoreconnect/private_keys/` + metadata in `~/.config/homesodamachine/appstoreconnect.json` for `xcrun altool`, `xcodebuild`, and REST API
 - [Modal Blender cloud renders](modal-blender-render.md) — `hsm-marketing` defaults to Modal `L40S` (`hsm-blender` in `derekbreden`, `bpy==5.1.2`, GPU snapshots) via `~/.local/share/hsm/modal-venv` + lockbox `modal-token-id`/`modal`
