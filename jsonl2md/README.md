@@ -2,7 +2,7 @@
 
 Export clean spoken-text Markdown transcripts, view a unified project board, and deliver live
 cross-runtime messages across **Claude Code**, **Codex**, **OpenCode**, and **Antigravity**
-(plus Claude.ai desktop chats).
+(plus Claude.ai desktop chats and Chrome web chats).
 
 This is a personal macOS tool shared on GitHub as a reference implementation for a multi-client
 local agent setup. Read the next section before assuming it fits your environment.
@@ -16,6 +16,8 @@ You'll get value from this if **all** of the following are true:
 - You want plain Markdown transcripts of:
   - **Claude Code sessions** (user-titled desktop sessions and active VSCode-extension sessions),
   - **Main Claude.ai chats** from the Claude.app sidebar (recent N),
+  - **Chrome web chats** from Claude.ai, Gemini (`gemini.google.com`), or ChatGPT (`chatgpt.com`)
+    captured through the `browse` CLI in temporary background tabs,
   - **Codex desktop tasks** (user-titled, non-archived),
   - **OpenCode sessions** (titled, non-archived, top-level), or
   - **Antigravity conversations** (titled, non-archived, top-level).
@@ -33,12 +35,13 @@ You will *not* get value from this if:
 
 ## What it does
 
-Five transcript sources, each with a list verb and an export verb, plus a standalone renderer:
+Six transcript sources, each with a list verb and an export verb, plus a standalone renderer:
 
 | Source | List | Export |
 | --- | --- | --- |
 | Claude Code sessions (local and VSCode) | `list-sessions` | `export-session "<title>"` |
 | Claude.ai chats (desktop app sidebar) | `list-chats` | `export-chat "<name>"` |
+| Chrome web chats (Claude.ai, Gemini, ChatGPT) | `list-chrome-chats` | `export-chrome-chat "<url-or-title>"` |
 | Codex desktop tasks | `list-codex-sessions` | `export-codex-session "<title>"` |
 | OpenCode sessions | `list-opencode-sessions` | `export-opencode-session "<title>"` |
 | Antigravity conversations | `list-antigravity-sessions` | `export-antigravity-session "<title>"` |
@@ -58,10 +61,11 @@ Plus project-wide and cross-runtime verbs:
 - `selftest` — runs the in-file regression checks without touching live sessions.
 
 `export-session`, `export-codex-session`, `export-opencode-session`,
-`export-antigravity-session`, and `export-chat` all accept `--all` and `--out <dir>`.
-The Codex, OpenCode, and Antigravity export verbs also support `--tail K` (emit the last K
-turns to stdout) and `--compact [N]`. OpenCode and Antigravity list/export verbs also accept
-`--all-projects`.
+`export-antigravity-session`, `export-chat`, and `export-chrome-chat` all accept `--all` and
+`--out <dir>` (`export-chrome-chat` also accepts `--out -` for stdout and `--from-turn K` to
+start at the K-th user turn). The Codex, OpenCode, Antigravity, and Chrome export verbs also
+support `--tail K` (emit the last K turns to stdout) and `--compact [N]`. OpenCode and
+Antigravity list/export verbs also accept `--all-projects`.
 
 Run `./jsonl2md.py` with no arguments to see the full help and example commands.
 
@@ -173,10 +177,11 @@ python3 -m unittest discover -s jsonl2md -p 'test_*.py'   # from the repository 
 ```
 
 `selftest` checks speech filtering, exclusion, Antigravity and OpenCode fixture listing and
-rendering, four-client `board`, and mocked four-client `send` routing. The `unittest` suite
-(`test_live_relay.py`, `test_four_clients.py`) exercises Codex IPC, Claude peer sockets, and
-OpenCode CLI delivery against isolated fakes, and synthetic SQLite/JSONL fixtures across all
-four runtimes. Neither suite contacts a real agent.
+rendering, Chrome web-chat URL parsing and turn cleaning, four-client `board`, and mocked
+four-client `send` routing. The `unittest` suite (`test_live_relay.py`, `test_four_clients.py`,
+`test_chrome_chats.py`) exercises Codex IPC, Claude peer sockets, OpenCode CLI delivery,
+synthetic SQLite/JSONL fixtures across all four runtimes, and mocked `browse` CLI capture
+against isolated fakes. Neither suite contacts a real agent or browser.
 
 ### Reading everything at once: `--compact`
 
@@ -294,6 +299,12 @@ cache on macOS). The repo's top-level `install.sh` symlinks `jsonl2md`, `/relay`
 ./jsonl2md.py list-chats --limit 50
 ./jsonl2md.py export-chat "Go to Market Strategy"
 
+# Chrome web chats (Claude.ai, Gemini, ChatGPT via `browse`)
+./jsonl2md.py list-chrome-chats --site gemini --limit 20
+./jsonl2md.py export-chrome-chat "https://gemini.google.com/app/<id>" --out /tmp
+./jsonl2md.py export-chrome-chat "https://claude.ai/chat/<uuid>" --tail 6
+./jsonl2md.py export-chrome-chat "My Thread Title" --site gemini --from-turn 3 --out -
+
 # Standalone: any Claude Code .jsonl file
 ./jsonl2md.py render path/to/session.jsonl > out.md
 cat session.jsonl | ./jsonl2md.py render > out.md
@@ -347,6 +358,19 @@ cat session.jsonl | ./jsonl2md.py render > out.md
 - Reads encrypted cookies from `~/Library/Application Support/Claude/Cookies`, decrypts them
   with the macOS Keychain key (`Claude Safe Storage` / `Claude Key`), and queries
   `https://claude.ai/api/organizations/<lastActiveOrg>/chat_conversations`.
+
+**Chrome web chats (`chrome_chats.py`):**
+
+- Drives your connected Chrome session through the `browse` CLI (`browse status`,
+  `browse tabs`, `browse execute`, configurable via `BROWSE_BIN`).
+- Opens a temporary background tab in its own `jsonl2md-chrome` group (never touching your
+  open tabs) and always closes it in a `finally` block.
+- Supports `claude.ai/chat/<id>` (loads earlier messages and expands collapsed turns),
+  `gemini.google.com/app/<id>` (scrolls through and expands virtualized turns), and
+  `chatgpt.com/c/<id>` (supports both classic `[data-message-author-role]` and virtualized
+  `[data-turn-key]` threads).
+- Accepts a full URL directly (fastest — opens one tab), or an exact title / unique id prefix
+  resolved via `list-chrome-chats --site <claude|gemini|chatgpt|all>`.
 
 ## Output format
 

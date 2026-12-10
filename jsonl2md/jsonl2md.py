@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""jsonl2md - export clean Claude, Codex, OpenCode, and Antigravity conversations as markdown.
+"""jsonl2md - export clean Claude, Codex, OpenCode, Antigravity, and Chrome web conversations as markdown.
 
-Five sources, each with a list verb and an export verb, plus a standalone renderer:
+Six sources, each with a list verb and an export verb, plus a standalone renderer:
 
   Claude Code sessions (a project on disk):
     list-sessions          List titled desktop sessions and VSCode-extension
@@ -21,6 +21,11 @@ Five sources, each with a list verb and an export verb, plus a standalone render
     list-chats             List the top --limit chats in sidebar order.
     export-chat <name>     Export one chat to .md (filename = chat name).
     export-chat --all      Export every chat in the top --limit window.
+
+  Chrome web chats (claude.ai, gemini.google.com, chatgpt.com via `browse`):
+    list-chrome-chats            List recent chats in Chrome (--site claude|gemini|chatgpt|all).
+    export-chrome-chat <target>  Export by full URL, exact title, or id prefix to .md.
+    export-chrome-chat --all     Export the top --limit chats for --site.
 
   Codex desktop tasks (current project):
     list-codex-sessions          List user-titled, non-archived tasks.
@@ -56,6 +61,8 @@ OpenCode sessions are read from ~/.local/share/opencode/opencode.db.
 Antigravity conversations are read from ~/.gemini/antigravity/conversation_summaries.db
 and ~/.gemini/antigravity/brain/<id>/.system_generated/logs/transcript_full.jsonl.
 Chats are fetched from claude.ai using cookies decrypted from the desktop app's cookie store.
+Chrome web chats (claude.ai, gemini.google.com, chatgpt.com) are captured through the `browse`
+CLI in temporary background tabs that close automatically after each call.
 """
 
 import argparse
@@ -75,6 +82,10 @@ from datetime import datetime, timezone
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
+from chrome_chats import (ChromeError, SITES as CHROME_SITES, detect_site,
+                          fetch_chrome_chat, list_chrome_chats,
+                          normalize_extracted_turns, parse_execute_output,
+                          resolve_chrome_target, slice_from_turn)
 from live_relay import (DeliveryError, opencode_service_url, send_claude, send_codex,
                         send_opencode)
 
@@ -2430,6 +2441,85 @@ def cmd_export_chat(args):
         print(md_path)
 
 
+def cmd_list_chrome_chats(args):
+    try:
+        rows = list_chrome_chats(site=args.site, limit=args.limit, browser=args.browser)
+    except ChromeError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        return 0
+    s_width = max(len(r["site"]) for r in rows)
+    t_width = max(len(r["title"]) for r in rows)
+    for r in rows:
+        print(f'{r["site"]:<{s_width}}  {r["title"]:<{t_width}}  {r["url"]}')
+    return 0
+
+
+def cmd_export_chrome_chat(args):
+    try:
+        if args.all:
+            targets = list_chrome_chats(site=args.site, limit=args.limit, browser=args.browser)
+        elif args.target:
+            targets = [
+                resolve_chrome_target(
+                    args.target,
+                    site=args.site,
+                    limit=args.limit,
+                    browser=args.browser,
+                )
+            ]
+        else:
+            print("export-chrome-chat: provide a URL, exact title, id prefix, or --all", file=sys.stderr)
+            return 2
+    except ChromeError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+    to_stdout = bool(args.tail) or args.out == "-"
+    if not to_stdout:
+        os.makedirs(args.out, exist_ok=True)
+
+    had_error = False
+    for item in targets:
+        try:
+            chat = fetch_chrome_chat(
+                item["url"],
+                site=item["site"],
+                browser=args.browser,
+                timeout_s=args.timeout,
+            )
+        except ChromeError as exc:
+            print(exc, file=sys.stderr)
+            had_error = True
+            continue
+        turns = chat["turns"]
+        if args.from_turn:
+            turns = slice_from_turn(turns, args.from_turn)
+        if not turns:
+            print(
+                f"No user/assistant dialogue found for {item.get('title') or item['url']!r}.",
+                file=sys.stderr,
+            )
+            had_error = True
+            continue
+        if args.tail:
+            turns = turns[-args.tail:]
+        md = render_blocks(turns, args.compact)
+        if to_stdout:
+            sys.stdout.write(md)
+            continue
+        title = item.get("title") or chat.get("title") or item.get("id") or f"{item['site']}-chat"
+        md_path = os.path.join(args.out, safe_name(title) + ".md")
+        with open(md_path, "w") as f:
+            f.write(md)
+        print(md_path)
+    return 1 if had_error else 0
+
+
 def cmd_render(args):
     if args.path:
         try:
@@ -3006,6 +3096,12 @@ examples:
   jsonl2md.py export-chat "Go to Market Strategy"
   jsonl2md.py export-chat --all --limit 10 --out ./chat-exports
 
+  # Chrome web chats (Claude.ai, Gemini, ChatGPT via `browse` in a background tab)
+  jsonl2md.py list-chrome-chats --site gemini --limit 20
+  jsonl2md.py export-chrome-chat "https://gemini.google.com/app/<id>" --out /tmp
+  jsonl2md.py export-chrome-chat "https://claude.ai/chat/<uuid>" --tail 6
+  jsonl2md.py export-chrome-chat "My Thread Title" --site gemini --from-turn 3 --out -
+
   # Share only what's new since you last shared (the Salon delta flow)
   jsonl2md.py delta "PCB clean"            # preview new turns; cursor untouched
   jsonl2md.py delta "PCB clean" --commit   # same, and mark them shared
@@ -3371,6 +3467,32 @@ def cmd_selftest(args):
     finally:
         os.unlink(tf_path)
 
+    # Chrome web chat URL detection, execute parsing, cleaning, and turn slicing (offline).
+    check("Chrome URL detection (gemini /u/0)",
+          detect_site("https://gemini.google.com/u/0/app/abc123def"),
+          ("gemini", "https://gemini.google.com/u/0/app/abc123def", "abc123def"))
+    check("Chrome URL detection (claude)",
+          detect_site("https://claude.ai/chat/11111111-2222-3333-4444-555555555555"),
+          ("claude", "https://claude.ai/chat/11111111-2222-3333-4444-555555555555", "11111111-2222-3333-4444-555555555555"))
+    check("Chrome URL detection (chatgpt)",
+          detect_site("https://chatgpt.com/c/6a000000-0000-0000-0000-000000000001"),
+          ("chatgpt", "https://chatgpt.com/c/6a000000-0000-0000-0000-000000000001", "6a000000-0000-0000-0000-000000000001"))
+    check("browse execute output strips tab prefix",
+          parse_execute_output('tab: 42\n\n{"ok": true}\n'),
+          {"ok": True})
+    chrome_turns = normalize_extracted_turns("gemini", [
+        {"role": "user", "text": "Quoted line\nYou said Quoted…\n\nActual question"},
+        {"role": "assistant", "text": "Gemini said\n\nActual answer"},
+        {"role": "user", "text": "You said Follow up\n\nFollow up"},
+        {"role": "assistant", "text": "Gemini said\n\nSecond answer"},
+    ])
+    check("Gemini cleaner preserves quote and strips SR chrome",
+          chrome_turns[:2],
+          [("user", "> [Quote] Quoted line\n\nActual question"), ("assistant", "Actual answer")])
+    check("slice_from_turn starts at requested 1-indexed user turn",
+          slice_from_turn(chrome_turns, 2),
+          [("user", "Follow up"), ("assistant", "Second answer")])
+
     for f in failed:
         sys.stderr.write("FAIL " + f + "\n")
     print(f"{len(cases) - len(failed)}/{len(cases)}")
@@ -3400,7 +3522,7 @@ def main():
     )
     sub = ap.add_subparsers(
         dest="cmd",
-        metavar="{search,list-codex-sessions,export-codex-session,list-opencode-sessions,export-opencode-session,list-antigravity-sessions,export-antigravity-session,list-sessions,situation,board,recent-prompts,export-session,list-chats,export-chat,render,delta,watch,send,whoami,selftest}",
+        metavar="{search,list-codex-sessions,export-codex-session,list-opencode-sessions,export-opencode-session,list-antigravity-sessions,export-antigravity-session,list-sessions,situation,board,recent-prompts,export-session,list-chats,export-chat,list-chrome-chats,export-chrome-chat,render,delta,watch,send,whoami,selftest}",
     )
 
     p_search = sub.add_parser(
@@ -3630,6 +3752,51 @@ def main():
     p_ec.add_argument("--out", default=".",
                      help="output directory (default: current dir)")
     p_ec.set_defaults(func=cmd_export_chat)
+
+    p_lcc = sub.add_parser(
+        "list-chrome-chats",
+        help="list recent Claude.ai, Gemini, or ChatGPT web chats from Chrome via `browse`",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_lcc.add_argument("--site", choices=("all", *CHROME_SITES), default="all",
+                       help="which web chat host to list (default: all)")
+    p_lcc.add_argument("--limit", type=int, default=30,
+                       help="maximum chats per site (default: 30)")
+    p_lcc.add_argument("--browser", default=None,
+                       help="connected `browse` browser id or name (default: browse's default)")
+    p_lcc.add_argument("--json", action="store_true",
+                       help="emit results as JSON")
+    p_lcc.set_defaults(func=cmd_list_chrome_chats)
+
+    p_ecc = sub.add_parser(
+        "export-chrome-chat",
+        help="export Claude.ai, Gemini, or ChatGPT web chat(s) from Chrome via `browse` to .md",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_ecc.add_argument("target", nargs="?",
+                       help="full chat URL, exact title, or chat id prefix; omit when using --all")
+    p_ecc.add_argument("--site", choices=("all", *CHROME_SITES), default="all",
+                       help="site to search when targeting by title/id or --all (auto-detected for URLs)")
+    p_ecc.add_argument("--all", action="store_true",
+                       help="export every chat in the top --limit window for --site")
+    p_ecc.add_argument("--limit", type=int, default=30,
+                       help="how many recent chats per site to consider (default: 30)")
+    p_ecc.add_argument("--from-turn", type=int, default=0, metavar="K",
+                       help="start exporting at the K-th user turn (1-indexed)")
+    p_ecc.add_argument("--tail", type=int, metavar="K",
+                       help="emit only the last K turns to stdout instead of writing a file")
+    p_ecc.add_argument("--compact", nargs="?", type=int, const=6, default=0, metavar="N",
+                       help="coalesce each run of consecutive assistant turns and cut its middle, "
+                            "keeping N lines at either end (default 6); your own turns are never cut")
+    p_ecc.add_argument("--out", default=".",
+                       help="output directory, or '-' for stdout (default: current dir)")
+    p_ecc.add_argument("--browser", default=None,
+                       help="connected `browse` browser id or name (default: browse's default)")
+    p_ecc.add_argument("--timeout", type=int, default=90, metavar="S",
+                       help="per-chat extraction timeout in seconds (default: 90)")
+    p_ecc.set_defaults(func=cmd_export_chrome_chat)
 
     p_ren = sub.add_parser("render", help="render a JSONL file or stdin to markdown on stdout")
     p_ren.add_argument("path", nargs="?",
