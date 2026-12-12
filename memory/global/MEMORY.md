@@ -14,7 +14,7 @@ Notes live in `~/Developer/harness/memory/global/`.
 - [OpenCode API returns keys](opencode-api-returns-keys.md) — `opencode-cli api model.list` puts each provider's key in `settings.apiKey`; print ids and variant ids only
 - [OpenCode Desktop is patched](opencode-desktop-patched.md) — ad-hoc-signed 2.4.2 with Archive in Side tabs menus; restore original before updating
 - [Prime means the logo](amazon-prime-logo-check.md) — "FREE delivery for Prime members" isn't Prime; verify `✓prime` logo or `#desktop_buybox i.a-icon-prime`
-- [Rust on this Mac](rust-on-this-mac.md) — Homebrew rustup at `/opt/homebrew/opt/rustup/bin` (off PATH), brew cmake, 104-byte Unix socket limit
+- [Rust on this Mac](rust-on-this-mac.md) — Homebrew rustup at `/opt/homebrew/opt/rustup/bin` (off PATH), brew cmake, 104-byte Unix socket limit; a second checkout sharing `target` overwrites the first's workspace build units
 - [USB boards on this Mac](usb-boards-on-this-mac.md) — `system_profiler SPUSBDataType` is empty; use `SPUSBHostDataType` and `ioreg` `Port-USB-C`
 - [Video & audio venv](video-venv.md) — shared `video-python` on PATH (`harness/tools/video-venv/`, `~/.local/share/harness/video-venv`: Pillow, SciPy, NumPy, Requests; Whisper moved to Modal `modal-whisper`)
 - [Voice narration](voice-narration.md) — ElevenLabs `Eleven v4` with `Roger` (`1L0ubPimgT4w6tFx3EmH`) standard (`Jack John` upbeat alt); re-record whole script per speaker as a single take (never splice isolated pickups across calls); Fish Audio and Voice Changer STS ruled out
