@@ -15,7 +15,8 @@ into ~/.codex/sessions gets its file back on the next run.
 
 An Antigravity conversation archived in ~/.gemini/antigravity/conversation_summaries.db
 (and its child subagents) moves .jsonl, .log, and output.txt files of 64 KB or
-more under ~/.gemini/antigravity/brain/<uuid>/.system_generated/ into "Agent
+more under ~/.gemini/antigravity/brain/<uuid>/.system_generated/, plus non-transcript
+files of 256 KB or more under .system_generated/ and scratch/, into "Agent
 transcripts/antigravity/brain" once all files there have gone --hours without a
 write, leaving symlinks in place. Unarchived conversations get their files back
 on the next run.
@@ -60,6 +61,7 @@ ANTIGRAVITY = Path.home() / ".gemini" / "antigravity"
 ANTIGRAVITY_MIRROR = ICLOUD / "antigravity" / "brain"
 LOCK = Path.home() / ".config" / "transcript-offload" / "lock"
 MIN_BYTES = 64 * 1024
+MEDIA_MIN_BYTES = 256 * 1024
 SF_DATALESS = 0x40000000  # st_flags bit of a file whose data lives only in iCloud
 SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 INDEX_DIR = Path(__file__).resolve().parent.parent / "transcript-index"
@@ -277,7 +279,7 @@ def antigravity_unarchived():
 
 
 def antigravity(args, cutoff, stamp):
-    """Offload idle logs and step outputs of archived Antigravity conversations; restore unarchived ones."""
+    """Offload idle logs, media, and scratch files of archived Antigravity conversations; restore unarchived ones."""
     brain = ANTIGRAVITY / "brain"
     if not brain.is_dir():
         return 0
@@ -288,14 +290,17 @@ def antigravity(args, cutoff, stamp):
     for entry in sorted(brain.iterdir()):
         if not entry.is_dir() or not SESSION.fullmatch(entry.name):
             continue
-        sysgen = entry / ".system_generated"
-        if not sysgen.is_dir():
-            continue
+        roots = [entry / ".system_generated", entry / "scratch"]
         files = []
-        for dirpath, _, names in os.walk(sysgen):
-            for name in names:
-                if name != ".DS_Store":
-                    files.append(Path(dirpath) / name)
+        for root in roots:
+            if not root.is_dir() or root.is_symlink():
+                continue
+            for dirpath, _, names in os.walk(root):
+                for name in names:
+                    if name != ".DS_Store":
+                        files.append(Path(dirpath) / name)
+        if not files:
+            continue
         if entry.name in shown:
             for f in files:
                 if not (f.is_symlink() and Path(os.readlink(f)).is_relative_to(ANTIGRAVITY_MIRROR)):
@@ -312,17 +317,29 @@ def antigravity(args, cutoff, stamp):
         newest = max(map(last_write, files), default=0)
         if newest >= cutoff:
             continue
-        todo = [
-            f for f in files
-            if not f.is_symlink() and f.is_file()
-            and (f.suffix == ".jsonl" or f.name == "output.txt" or f.suffix == ".log")
-            and f.stat().st_size >= MIN_BYTES
-        ]
-        for f in todo:
-            size = f.stat().st_size
+        todo = []
+        for f in files:
+            if f.is_symlink() or not f.is_file():
+                continue
+            try:
+                size = f.lstat().st_size
+            except OSError:
+                continue
+            in_sysgen = f.relative_to(entry).parts[0] == ".system_generated"
+            is_transcript = in_sysgen and (
+                f.suffix == ".jsonl" or f.name == "output.txt" or f.suffix == ".log"
+            )
+            thresh = MIN_BYTES if is_transcript else MEDIA_MIN_BYTES
+            if size >= thresh:
+                todo.append((f, size, is_transcript))
+        for f, size, is_transcript in todo:
             if args.apply:
                 try:
-                    offload(f, ANTIGRAVITY_MIRROR / f.relative_to(brain), runtime="antigravity")
+                    offload(
+                        f,
+                        ANTIGRAVITY_MIRROR / f.relative_to(brain),
+                        runtime="antigravity" if is_transcript else None,
+                    )
                 except OSError as e:
                     print(f"  failed  {f}: {e}")
                     failed += 1

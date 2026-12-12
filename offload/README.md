@@ -18,9 +18,10 @@ unarchived into `~/.codex/sessions` gets its file back on the next run.
 An Antigravity conversation archived in
 `~/.gemini/antigravity/conversation_summaries.db` (along with its child
 subagents) moves its `.jsonl` logs, `.log` files, and `output.txt` step outputs
-of 64 KB or more under `~/.gemini/antigravity/brain/<uuid>/.system_generated/`
-to `iCloud Drive/Agent transcripts/antigravity/brain/` once all files in that
-directory have gone a day without a write, leaving a symlink in each file's
+of 64 KB or more under `~/.gemini/antigravity/brain/<uuid>/.system_generated/`,
+plus non-transcript files of 256 KB or more under `.system_generated/` and
+`scratch/`, to `iCloud Drive/Agent transcripts/antigravity/brain/` once all
+files there have gone a day without a write, leaving a symlink in each file's
 place. An unarchived conversation gets its files back on the next run.
 
 OpenCode keeps its session history in one live SQLite database

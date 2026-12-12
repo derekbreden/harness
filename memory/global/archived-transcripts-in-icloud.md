@@ -10,7 +10,7 @@ The hourly LaunchAgent `com.derekbredensteiner.transcript-offload` (`~/Developer
 
 - **Claude Code:** desktop app archives inactive sessions after 1 day; `.jsonl` and `tool-results/*` files ≥64 KB move to `Agent transcripts/claude/projects/<project>/`. Older Claude subagent files (1,036 files from May–Oct 2026) exist only under `Agent transcripts/` because Claude Code pruned their local symlinks. The desktop app reads only regular files; unarchived sessions restore on the next run.
 - **Codex:** rollouts ≥64 KB in `~/.codex/archived_sessions/` move to `Agent transcripts/codex/archived_sessions/`. Unarchiving into `~/.codex/sessions/` restores the file on the next run. September 2026 visualizations sit behind a symlink at `Agent transcripts/codex/visualizations/2026/09`.
-- **Antigravity:** archived conversations (and child subagents) move `.jsonl`/`.log`/`output.txt` ≥64 KB under `~/.gemini/antigravity/brain/<uuid>/.system_generated/` to `Agent transcripts/antigravity/brain/`. OpenCode keeps its history in one live SQLite database (`~/.local/share/opencode/opencode.db`) and is not symlink-offloaded.
+- **Antigravity:** archived conversations (and child subagents) move `.jsonl`/`.log`/`output.txt` ≥64 KB under `~/.gemini/antigravity/brain/<uuid>/.system_generated/`, plus media/other files ≥256 KB under `.system_generated/` and `scratch/`, to `Agent transcripts/antigravity/brain/`. OpenCode keeps its history in one live SQLite database (`~/.local/share/opencode/opencode.db`) and is not symlink-offloaded.
 
 To bring an unarchived session back immediately (`-k` restarts an active run; log at `~/.config/transcript-offload/offload.log`):
 
