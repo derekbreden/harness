@@ -15,11 +15,12 @@ into ~/.codex/sessions gets its file back on the next run.
 
 An Antigravity conversation archived in ~/.gemini/antigravity/conversation_summaries.db
 (and its child subagents) moves .jsonl, .log, and output.txt files of 64 KB or
-more under ~/.gemini/antigravity/brain/<uuid>/.system_generated/, plus non-transcript
-files of 256 KB or more under .system_generated/ and scratch/, into "Agent
-transcripts/antigravity/brain" once all files there have gone --hours without a
-write, leaving symlinks in place. Unarchived conversations get their files back
-on the next run.
+more under ~/.gemini/antigravity/brain/<uuid>/.system_generated/, non-transcript
+files of 256 KB or more under .system_generated/ and scratch/, and idle
+checkpointed ~/.gemini/antigravity/conversations/<uuid>.db files of 64 KB or
+more (with no non-empty -wal sidecar) into "Agent transcripts/antigravity/"
+once idle for --hours, leaving symlinks in place. Unarchived conversations get
+their files back on the next run.
 
 OpenCode stores sessions in a single live SQLite database
 (~/.local/share/opencode/opencode.db) and is not symlink-offloaded.
@@ -59,6 +60,7 @@ CODEX = Path.home() / ".codex"
 CODEX_MIRROR = ICLOUD / "codex" / "archived_sessions"
 ANTIGRAVITY = Path.home() / ".gemini" / "antigravity"
 ANTIGRAVITY_MIRROR = ICLOUD / "antigravity" / "brain"
+ANTIGRAVITY_CONV_MIRROR = ICLOUD / "antigravity" / "conversations"
 LOCK = Path.home() / ".config" / "transcript-offload" / "lock"
 MIN_BYTES = 64 * 1024
 MEDIA_MIN_BYTES = 256 * 1024
@@ -346,9 +348,55 @@ def antigravity(args, cutoff, stamp):
                     continue
             moved += 1
             moved_bytes += size
+    convs = ANTIGRAVITY / "conversations"
+    conv_moved = conv_bytes = conv_restored = 0
+    if convs.is_dir():
+        for f in sorted(convs.iterdir()):
+            if f.suffix != ".db" or not SESSION.fullmatch(f.stem):
+                continue
+            if f.stem in shown:
+                if not (f.is_symlink() and Path(os.readlink(f)).is_relative_to(ANTIGRAVITY_CONV_MIRROR)):
+                    continue
+                if args.apply:
+                    try:
+                        restore(f)
+                    except OSError as e:
+                        print(f"  failed  {f}: {e}")
+                        failed += 1
+                        continue
+                conv_restored += 1
+                continue
+            if f.is_symlink() or not f.is_file():
+                continue
+            try:
+                st = f.lstat()
+            except OSError:
+                continue
+            if st.st_size < MIN_BYTES or st.st_mtime >= cutoff:
+                continue
+            wal = convs / f"{f.name}-wal"
+            shm = convs / f"{f.name}-shm"
+            try:
+                if wal.exists() and not wal.is_symlink() and wal.lstat().st_size > 0:
+                    continue
+            except OSError:
+                continue
+            if args.apply:
+                try:
+                    for sidecar in (wal, shm):
+                        if sidecar.exists() and not sidecar.is_symlink():
+                            sidecar.unlink()
+                    offload(f, ANTIGRAVITY_CONV_MIRROR / f.name, runtime=None)
+                except OSError as e:
+                    print(f"  failed  {f}: {e}")
+                    failed += 1
+                    continue
+            conv_moved += 1
+            conv_bytes += st.st_size
     print(f"{stamp} :: antigravity archived sessions {'moved' if args.apply else 'would move'} "
-          f"{moved_bytes / 1e9:.2f} GB in {moved} file(s); "
-          f"{'restored' if args.apply else 'would restore'} {restored} unarchived")
+          f"{(moved_bytes + conv_bytes) / 1e9:.2f} GB in {moved + conv_moved} file(s) "
+          f"({conv_bytes / 1e9:.2f} GB in {conv_moved} db); "
+          f"{'restored' if args.apply else 'would restore'} {restored + conv_restored} unarchived")
     return failed
 
 

@@ -63,6 +63,7 @@ HOME_NORM="${HOME%/}"
 CLAUDE_PROJ="$HOME_NORM/.claude/projects"
 CODEX_ARCH="$HOME_NORM/.codex/archived_sessions"
 AGY_BRAIN="$HOME_NORM/.gemini/antigravity/brain"
+AGY_CONVS="$HOME_NORM/.gemini/antigravity/conversations"
 
 # Normalize a candidate path without touching or hydrating files.
 normalize_path() {
@@ -294,12 +295,12 @@ for raw in ${target_paths[@]+"${target_paths[@]}"}; do
 
   # 3. Offloaded transcript symlink farms.
   case "$norm" in
-    "$CLAUDE_PROJ"|"$CLAUDE_PROJ/"*|"$CODEX_ARCH"|"$CODEX_ARCH/"*|"$AGY_BRAIN"|"$AGY_BRAIN/"*)
+    "$CLAUDE_PROJ"|"$CLAUDE_PROJ/"*|"$CODEX_ARCH"|"$CODEX_ARCH/"*|"$AGY_BRAIN"|"$AGY_BRAIN/"*|"$AGY_CONVS"|"$AGY_CONVS/"*)
       if [ "$follows_symlinks" -eq 1 ]; then
         refuse "following symlinks under '$raw' downloads gigabytes of offloaded iCloud transcripts."
       fi
       # Block recursive text grep/rg on the top-level transcript farm roots themselves.
-      if [ "$norm" = "$CLAUDE_PROJ" ] || [ "$norm" = "$CODEX_ARCH" ] || [ "$norm" = "$AGY_BRAIN" ]; then
+      if [ "$norm" = "$CLAUDE_PROJ" ] || [ "$norm" = "$CODEX_ARCH" ] || [ "$norm" = "$AGY_BRAIN" ] || [ "$norm" = "$AGY_CONVS" ]; then
         case "$name" in
           rg|grep|ugrep|ag)
             refuse "searching offloaded transcript directory '$raw' misses evicted files or triggers iCloud downloads."

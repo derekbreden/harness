@@ -19,10 +19,14 @@ An Antigravity conversation archived in
 `~/.gemini/antigravity/conversation_summaries.db` (along with its child
 subagents) moves its `.jsonl` logs, `.log` files, and `output.txt` step outputs
 of 64 KB or more under `~/.gemini/antigravity/brain/<uuid>/.system_generated/`,
-plus non-transcript files of 256 KB or more under `.system_generated/` and
-`scratch/`, to `iCloud Drive/Agent transcripts/antigravity/brain/` once all
-files there have gone a day without a write, leaving a symlink in each file's
-place. An unarchived conversation gets its files back on the next run.
+non-transcript files of 256 KB or more under `.system_generated/` and
+`scratch/`, and idle checkpointed `~/.gemini/antigravity/conversations/<uuid>.db`
+files of 64 KB or more (skipping any with a non-empty `-wal` sidecar) to
+`iCloud Drive/Agent transcripts/antigravity/` once idle for a day, leaving a
+symlink in each file's place. An unarchived conversation gets its files back on
+the next run. (For offloaded `.db` files, unarchive and let the restore run
+before reopening the chat in Antigravity so SQLite does not create `-wal`/`-shm`
+sidecars against iCloud Drive.)
 
 OpenCode keeps its session history in one live SQLite database
 (`~/.local/share/opencode/opencode.db`), which is not symlink-offloaded.

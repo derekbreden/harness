@@ -35,9 +35,9 @@ OpenCode's `opencode/shell-tools/bin/{find,grep}` wrappers prepend their own
     and no `-L`).
   - Any recursive search targeting `Mobile Documents` (iCloud Drive).
   - Any symlink-following search (`-L`, `--follow`, `-R`, `-S`, `--dereference-recursive`)
-    inside `~/.claude/projects`, `~/.codex/archived_sessions`, or
-    `~/.gemini/antigravity/brain`, and any recursive text search on those three
-    root directories.
+    inside `~/.claude/projects`, `~/.codex/archived_sessions`,
+    `~/.gemini/antigravity/brain`, or `~/.gemini/antigravity/conversations`, and
+    any recursive text search on those four root directories.
 - **Allows:**
   - Normal searches inside any project checkout (including searching *for* the
     text `"Mobile Documents"` — pattern arguments are distinguished from path

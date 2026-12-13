@@ -54,6 +54,8 @@ expect_block "rg -L on ~/.claude/projects" "$WG" --check rg -L "needle" "$HOME/.
 expect_block "rg on ~/.claude/projects root" "$WG" --check rg "needle" "$HOME/.claude/projects"
 expect_block "grep -R on ~/.codex/archived_sessions" "$WG" --check grep -R "needle" "$HOME/.codex/archived_sessions"
 expect_block "find -L on ~/.gemini/antigravity/brain" "$WG" --check find -L "$HOME/.gemini/antigravity/brain"
+expect_block "find -L on ~/.gemini/antigravity/conversations" "$WG" --check find -L "$HOME/.gemini/antigravity/conversations"
+expect_block "rg on ~/.gemini/antigravity/conversations root" "$WG" --check rg "needle" "$HOME/.gemini/antigravity/conversations"
 
 # Legitimate searches allowed
 expect_allow "rg searching FOR 'Mobile Documents' inside repo" "$WG" --check rg "Mobile Documents" "$HOME/Developer/harness"
