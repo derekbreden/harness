@@ -37,6 +37,20 @@ LLM looking up files.
   superseded code, files, caches, and tools, and commit/push — without asking
   permission or handing minor details back to him.
 
+## Substance over shortcuts
+
+- **Don't literally print the requirement**: when asked to make sure a user
+  knows or understands something, don't lazily slap on a header, subtitle,
+  banner, or explainer text that states it — and don't leak internal prompt or
+  spec terms (like "Stage") into user-facing copy. Make it clear through the
+  design itself.
+- **Don't hide shortcuts behind polish**: visual sheen and strong first
+  impressions are not a substitute for solving the real problem; tackle the core
+  constraint instead of papering over a shortcut.
+- **No self-flattery or sales pitches**: skip praising your own work; state
+  plainly what works, what shortcuts were taken, and what is still weak or
+  unverified.
+
 ## Shared checkouts and publishing
 
 - Work directly on `main` and keep current with `origin/main`.
