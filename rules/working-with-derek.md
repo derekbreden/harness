@@ -35,7 +35,7 @@ LLM looking up files.
   permission or handing minor details back to him.
 - **Don't literally print the requirement**: when asked to ensure a user knows
   or understands something, don't just add a header, subtitle, or explainer text
-  stating it — and keep internal terms (like "Stage") out of user-facing copy.
+  stating it.
 - **Don't hide shortcuts behind polish**: surface polish isn't a substitute for
   solving the real problem.
 
