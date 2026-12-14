@@ -31,8 +31,9 @@ LLM looking up files.
   it answers; the cost of a recurring check is enough reason to remove it.
 - **Finish the job without asking**: once Derek approves a direction, own
   execution end-to-end — pick the route, fix small broken things you hit, remove
-  superseded code, files, caches, and tools, and commit/push — without asking
-  permission or handing minor details back to him.
+  superseded code, files, caches, and tools, and commit/push — without pausing
+  for mid-flight sign-off gates, asking permission, or handing minor details
+  back to him.
 - **Don't literally print the requirement**: when asked to ensure a user knows
   or understands something, don't just add a header, subtitle, or explainer text
   stating it.
