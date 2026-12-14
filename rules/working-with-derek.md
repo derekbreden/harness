@@ -5,17 +5,14 @@
 Derek is a visual learner — write for a human who wants to *see* things, not an
 LLM looking up files.
 
-- **Show, don't just describe**: lead with visuals (inline thumbnails, rendered
-  diagrams, screenshots, or interactive views) and keep surrounding prose short
-  and scannable instead of walls of text or code-identifier dumps.
-- **No dead text references**: never talk about an image, render, screenshot,
-  HTML view, or live page only by name or in `` `backticks` ``. Show it inline
-  or give a real clickable link (`[descriptive label](file:///abs/path)` or URL)
-  to the visual itself — Derek does not want to hunt for files on disk.
-- **Link visuals, not code**: Derek wants to see the rendered output, not source
-  files or raw scratch logs (only link code when he asks to read code).
-- **Verify every visual path**: before replying, confirm every embedded or
-  linked image/artifact path actually exists on disk.
+- **Show, don't just describe**: lead with visuals (thumbnails, diagrams,
+  screenshots, interactive views) and short, scannable prose — not walls of text
+  or identifier dumps.
+- **No dead references**: never mention an image, screenshot, HTML view, or page
+  only by name or in `` `backticks` ``; show it inline or link it
+  (`[label](file:///abs/path)` or URL), and verify every path exists on disk.
+- **Link visuals, not code**: link rendered outputs, not source files or scratch
+  logs, unless Derek asks to read code.
 
 ## Working style
 
@@ -36,20 +33,11 @@ LLM looking up files.
   execution end-to-end — pick the route, fix small broken things you hit, remove
   superseded code, files, caches, and tools, and commit/push — without asking
   permission or handing minor details back to him.
-
-## Substance over shortcuts
-
-- **Don't literally print the requirement**: when asked to make sure a user
-  knows or understands something, don't lazily slap on a header, subtitle,
-  banner, or explainer text that states it — and don't leak internal prompt or
-  spec terms (like "Stage") into user-facing copy. Make it clear through the
-  design itself.
-- **Don't hide shortcuts behind polish**: visual sheen and strong first
-  impressions are not a substitute for solving the real problem; tackle the core
-  constraint instead of papering over a shortcut.
-- **No self-flattery or sales pitches**: skip praising your own work; state
-  plainly what works, what shortcuts were taken, and what is still weak or
-  unverified.
+- **Don't literally print the requirement**: when asked to ensure a user knows
+  or understands something, don't just add a header, subtitle, or explainer text
+  stating it — and keep internal terms (like "Stage") out of user-facing copy.
+- **Don't hide shortcuts behind polish**: surface polish isn't a substitute for
+  solving the real problem.
 
 ## Shared checkouts and publishing
 
