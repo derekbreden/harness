@@ -48,6 +48,10 @@ LLM looking up files.
   never hand Git coordination back to Derek.
 - Never amend, rebase, or rewrite a commit after it is pushed or its SHA is
   stamped into a physical or published artifact — make a follow-up commit.
+- **It's just us**: there are no external users or visitors to protect — don't
+  pause, guard backwards compatibility, or burn cycles policing in-flight pages.
+  Still design sites as customer-facing, because the site is how Derek sees and
+  judges the real work underneath.
 
 ## Code and documentation
 
