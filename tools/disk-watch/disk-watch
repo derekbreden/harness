@@ -569,53 +569,79 @@ def stale_folders(roots, now, repo, opened, commands):
                 yield path
 
 
-def inventory():
-    """Read local disk usage without following links into iCloud or mounted device filesystems."""
+def inventory(record=False):
+    from disk_inventory import MIB, archive_status, duplicates, local_roots, local_usage
+
     apps = harnesses()
     print(f"disk     {gib(free_bytes())} GiB free on Data")
     print("agents  ", "unknown" if apps is None else ", ".join(sorted(apps)) or "none detected")
+    temporary = {TEMP}
+    user_temp = run("getconf", "DARWIN_USER_TEMP_DIR").strip()
+    if user_temp:
+        temporary.add(Path(user_temp).resolve())
+    module = module_cache()
+    cache = module.parent.parent if module else None
+    roots = local_roots(HOME, temporary, cache)
+    sizes, stores, partial, scanned = local_usage(roots, HOME, temporary, cache)
+    print(f"scope    {scanned} local locations · excludes cloud, links and other volumes")
+    if partial:
+        print("partial  " + ", ".join(short(path) for path in sorted(partial)))
+
     opened = open_paths()
     commands = "\n".join(cmd for pid, _, cmd in processes() if pid != os.getpid())
-    unknown = not opened or not commands
-    if unknown:
-        print("activity unavailable, skip automatic whole-folder cleanup")
-    in_use = " · open file or process reference" if not unknown else " · activity unknown"
-    for path in projects():
-        size = du(path, missing=None)
-        if size is None:
-            print(f"project  {path.name} · size unavailable")
+    now = time.time()
+    if not opened or not commands:
+        print("activity unavailable")
+    baseline = HISTORY.with_name("inventory.json")
+    try:
+        old = json.loads(baseline.read_text())
+        if not isinstance(old.get("sizes"), dict) or type(old.get("t")) is not int:
+            raise ValueError
+        print(f"changes  since {time.strftime('%a %H:%M', time.localtime(old['t']))}")
+    except (OSError, ValueError, AttributeError, OverflowError):
+        old = {"sizes": {}}
+        print("changes  previous inventory unavailable")
+    current = {}
+    for path, (kind, size, latest) in sorted(sizes.items()):
+        key = hashlib.sha256(os.fsencode(path)).hexdigest()
+        current[key] = size
+        previous = old["sizes"].get(key)
+        details = []
+        if previous is None and old["sizes"] and size >= 8 * MIB:
+            details.append("new in inventory")
+        elif type(previous) is int and abs(size - previous) >= 8 * MIB:
+            details.append(f"{(size - previous) / MIB:+.0f} MiB")
+        if kind == "project" and path / ".git" in stores:
+            count = git_activity(path)[1]
+            details.append(f"{count} {'commit' if count == 1 else 'commits'} in 1 h")
+        if kind != "local":
+            details.append(f"newest {max(0, int(now - latest)) // 60} min ago")
+        if opened and commands and references(path, opened, commands):
+            details.append("open file or process reference")
+        label = f"{size / MIB:.1f} MiB" if size < GIB else f"{size / GIB:.2f} GiB"
+        print(f"{kind:8} {label} {short(path)}" + "".join(" · " + item for item in details))
+
+    complete = found = 0
+    for path in sorted(stores):
+        result = duplicates(path)
+        if result is None:
+            print(f"git      {short(path)} · duplicate check unavailable")
             continue
-        active = references(path, opened, commands)
-        commits = git_activity(path)[1] if (path / ".git").exists() else 0
-        if active or commits or size >= GIB / 4:
-            outputs = [f"{name} {gib(n)}" for name in ("target", ".build", "out", "dist", "node_modules")
-                       if owned(path / name) and (n := du(path / name)) >= GIB / 10]
-            print(f"project  {path.name} {gib(size)} GiB · {commits} commits in 1 h"
-                  + (in_use if active else "")
-                  + (" · " + ", ".join(outputs) if outputs else ""))
-    stores = [HOME / name for name in (
-        ".codex", ".codex/sessions", ".codex/archived_sessions", ".codex/visualizations", ".codex/worktrees",
-        ".codex/thread_history_1.sqlite", ".claude/projects", ".gemini/antigravity/brain",
-        ".gemini/antigravity/conversations", ".gemini/antigravity-cli", ".local/share/opencode",
-        "Library/Application Support/Claude", "Library/Application Support/Codex",
-        ".cargo", ".rustup", ".cache", ".npm", ".platformio", "Library/Developer", ".local",
-        ".local/share/transcript-index", "Library/Caches",
-        "Library/Caches/Homebrew", "Library/Caches/Google", "Library/Caches/Codex",
-        "Library/Caches/com.google.antigravity")]
-    for path in [*stores, SCRATCH, module_cache(), UPDATER, Path("/Applications"), Path("/opt/homebrew")]:
-        if path and (owned(path) or path == Path("/Applications")):
-            size = du(path, missing=None)
-            label = "unavailable" if size is None else f"{gib(size)} GiB"
-            print(f"local    {label} {short(path)}")
-    user_temp = run("getconf", "DARWIN_USER_TEMP_DIR").strip()
-    for parent in [TEMP] + ([Path(user_temp).resolve()] if user_temp else []):
-        dirs = [str(p) for p in parent.iterdir() if p != SCRATCH and p.is_dir() and owned(p)]
-        for start in range(0, len(dirs), 128):
-            for line in run("du", "-skx", *dirs[start:start + 128], timeout=120).splitlines():
-                size, _, name = line.partition("\t")
-                if size.isdigit() and name in dirs and int(size) * 1024 >= GIB / 4:
-                    print(f"temp     {gib(int(size) * 1024)} GiB {short(Path(name))}"
-                          + (in_use if references(name, opened, commands) else ""))
+        count, size, shared = result
+        complete += 1
+        if count:
+            found += count
+            where = "alternate storage, keep" if shared else "verify pack before cleanup"
+            print(f"git      {short(path)} · {count} loose copies · {size / 1024:.0f} KiB · {where}")
+    print(f"git      {complete}/{len(stores)} object stores checked · {found} loose copies of packed objects")
+    for line in archive_status(HOME, run, now):
+        print("archive ", line)
+    if record:
+        import tempfile
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", dir=baseline.parent, delete=False) as stream:
+            json.dump({"t": int(now), "sizes": current}, stream)
+        os.replace(stream.name, baseline)
 
 
 # History and report --------------------------------------------------------------
@@ -653,6 +679,7 @@ def main():
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--free", action="store_true", help="remove what is safe to remove")
     mode.add_argument("--audit", action="store_true", help="inventory projects, temporary work and agent stores")
+    ap.add_argument("--record", action="store_true", help="with --audit, save sizes for the next comparison")
     ap.add_argument("--dry-run", action="store_true", help="with --free, list what would go")
     ap.add_argument("--floor", type=float, default=30, help="GiB free below which build units go (30)")
     ap.add_argument("--target", type=float, default=40, help="GiB free to stop at (40)")
@@ -661,8 +688,10 @@ def main():
     ap.add_argument("--repo", type=Path, default=HOME / "Developer/bomcad", help="repository whose commits to report")
     args = ap.parse_args()
     if args.audit:
-        inventory()
+        inventory(args.record)
         return
+    if args.record:
+        ap.error("--record requires --audit")
 
     now = time.time()
     free_before = free_bytes()

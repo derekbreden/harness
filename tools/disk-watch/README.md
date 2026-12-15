@@ -6,19 +6,39 @@ Keeps this Mac's disk from filling while agents build. Free disk is the swap cei
 ```sh
 disk-watch                    # measure, record one history row, print a short check-in
 disk-watch --audit            # read-only Mac inventory, without a history row
+disk-watch --audit --record   # save sizes for the next hourly comparison
 disk-watch --free             # also remove what is safe to remove
 disk-watch --free --dry-run   # list what --free would remove
 ```
 
 ## Mac inventory
 
-The hourly check uses `--audit` to compare applications, Homebrew, project sizes, recent commits, open
-paths, temporary work, caches and local storage for Claude, Codex, Antigravity
-and OpenCode. It checks each local project under `~/Developer`, showing those
-with activity or at least 256 MiB on disk. It also reports owned temporary
-folders that large in the shared and per-user temporary directories. Nested
-figures overlap. A process reference can be a background service. Confirm
-current work in the harness before acting on any size.
+The hourly check runs `disk-watch --audit --record`. It measures local folders
+in the home directory, selected Library folders, shared storage, applications,
+installed tools and temporary files. It includes storage for Claude, Codex,
+Antigravity and OpenCode even while they are closed. It skips cloud roots,
+dataless files, links and other volumes, and lists locations with incomplete
+access. It counts hard links once per root. Nested figures overlap.
+
+Every project in `~/Developer` gets a size and activity check. The scan also
+finds nested checkouts, build outputs, dependencies and caches across those
+locations. It reports most nested folders from 8 MiB and temporary workspaces
+from 64 MiB. It flags new entries and changes of at least 8 MiB. With `--record`
+it saves the time, hashed paths and sizes in a private local file at
+`~/.local/state/disk-watch/inventory.json`. A process reference can be a
+background service. Confirm current work before acting on a size.
+
+Git's dry run identifies loose copies of packed objects. The check reports
+the count and disk blocks in single-link files. An alternate object store
+may hold the only packed copy. Keep those loose files. Verify the local pack
+and the repository state before any manual cleanup. The watcher leaves Git
+objects, dependencies, print assets and recordings alone.
+
+For Home Soda Machine the scan includes printer imports, active recording
+staging and the status of the printer archive, timelapse cleanup and Canon
+offload. It reads selected counters from local logs without opening cloud
+recordings. The hourly check also runs `repo-tools cache-gc` in the checkout
+in preview mode. Its own scheduled cleanup handles expired files.
 
 The [hourly transcript archive](../../offload/README.md) handles chat history.
 The cleaner leaves live databases, conversation archives and the search index
@@ -67,7 +87,7 @@ ownership are excluded from removal.
 - **Freed bytes** count only files with no other hard link. Cargo hard-links finished binaries
   into the profile folder, so summing folder sizes overstates what a delete frees.
 
-Each run appends one JSON line to `~/.local/state/disk-watch/history.jsonl`; the report's
-sparkline shows the last 12 runs.
+Regular measurements and cleanup runs append one JSON line to
+`~/.local/state/disk-watch/history.jsonl`. The sparkline shows the last 12 runs.
 
 Tests: `python3 test_disk_watch.py`.
