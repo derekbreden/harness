@@ -1,15 +1,13 @@
 ---
 name: ux-cadence-in-flight
-description: "How to pick up bomcad's UX loop when Claude Code's usage ran out on 2026-12-15: each job's state, the uncommitted web app work, where reports and builders' notes are, releases, and how to keep readers off the builders' model family"
+description: "Bomcad UX work on 2026-12-15 through 2.2.7, where the independent reader evidence lives, how to repeat it and what remains open."
 metadata:
   type: project
-  model: Claude Code, claude-opus-5-5, max effort
+  model: Codex, gpt-6.3-astra, max effort
 ---
 
-State on 2026-12-15 at about 01:00 CST, written by the Claude Code session that held the loop
-("Antigravity usage and UX cadence") as Claude usage ran out and Derek moved the loop to another
-harness on this Mac. The standard and the method are in the repo: `bars/ux/` (`README.md`,
-`journey.md`, `personas.md`), linked from `AGENTS.md`, which also says releases are routine.
+On 2026-12-15 Derek asked Codex to take over the UX loop from Claude Code. The standard and the
+method live in `AGENTS.md` and `bars/ux/` in `~/Developer/bomcad`.
 
 **Derek's words that set the bar** (Antigravity Manager, 2026-12-14 13:43 CST): "I want: - a high bar
 for UX - UX includes the site - UX includes the app - UX includes the site to app discovery and
@@ -20,47 +18,50 @@ keep iterating here - and keep releasing as we go - there are no users of this, 
 path to worry about". On the Windows publisher (2026-12-15): "We'll be keeping my name, we need to put
 derekbreden.com somewhere on here, making it like a derek bredensteiner production".
 
-**Where each job stands.** All ran as Claude Code sessions in the shared checkout `~/Developer/bomcad`
-on `main`. The builders' notes are in
-`~/Library/Application Support/Claude/side-session-notes/local_aaaf48d6-e9c9-4bbc-97dc-277489a8b56c/`.
+**State on 2026-12-15.** The web and site work in the Claude handoff is committed. Codex and its
+builders worked on main. The site follows a sample order through sales, planning and engineering in
+[the product tour](https://bomcad.com/erp/). [2.2.7](https://github.com/derekbreden/bomcad/releases/tag/v2.2.7)
+(`cc1109a`) is published. Local checks matched the downloads to the checksum file, verified update
+signatures and Mac notarization, and found both Linux architectures in the public Docker image.
+The signed Apple silicon server reproduced the split order CSV and printed list.
+The Windows publisher stays Derek Bredensteiner. For releases, use `scripts/version.py`, build and
+commit `web/app/dist`, then tag the commit that includes the bundle. The release jobs publish the
+installers, update manifest and Docker images. GitHub cancelled several Apple silicon jobs when
+hosted runners were unavailable. The annotations identify those jobs. Retrying the affected jobs
+after each run finished let all three releases publish.
 
-- **Holding the bar** (the session writing this): routes readers' reports to builders as evidence,
-  pushes release tags.
-- **Building the web app and site** (`ux-app-site`, notes `web-and-site-builder.md` and
-  `site-words-for-other-owners.md`): about 134 files of unfinished work sit uncommitted in the shared
-  tree (`web/app/src/`, `web/app/e2e/`, `docs/`, `scripts/build-site.py`): phone layouts and list
-  work across Operations and Books, and the derekbreden.com credit. It was asked to write in its
-  notes file what each change is for and what is left. Finish it (typecheck, tests, rebuild
-  `web/app/dist`) and push.
-- **Building engines and printed documents** (`ux-engines`, notes `engines-documents-findings.md`):
-  every printed document now comes only from its saved record. Next piece: about 320 raw program
-  values (Rust debug placeholders) still in engine messages a person can read.
-- **Release** (`ux-release`, notes `release-builder.md`): `v2.1.0` (`3b01b61`) and `v2.1.1`
-  (`d575339`) are published, signed and notarized, with the Docker image public for amd64 and arm64.
-  On `main` since 2.1.1: `92fa243` (one tool sets the version everywhere; a tag the product disagrees
-  with is refused) and `febb56d` (Derek named as maker in the apps). Test build 49479485167 was
-  checking those. Download links use stable names (`releases/latest/download/Bomcad-mac.dmg`,
-  `Bomcad-windows-setup.exe`, `Bomcad-windows.msi`), so the site needs no edit per release.
-- **Reading** (`ux-reading`): GPT readers through the Codex CLI ([[blind-codex-readers]]). Copy and
-  craft reads of `b51a0a6` are done, copied to `journeys/b51a0a6/` in the notes folder above. The
-  full cold journey on `d575339` (v2.1.1) was running; its reports and a `STATUS.md` saying what
-  finished are in `/private/tmp/claude-501/s/210792259322/scratchpad/journeys/d575339/`, which a
-  reboot clears, so copy it into the notes folder first.
-- **Earlier evidence:** the third Antigravity journey (Gemini readers, `b51a0a6`):
-  `~/.gemini/antigravity/brain/edb69a29-e851-4068-b0e1-531f6fed1b1b/full_journey_r3_cold_ux_findings.md`.
-  All four personas would download; Jerry rated it solid, Austin, Shari and Kelly usable but rough.
+**Local evidence.** The folder below survives reboots. Keep the reader transcripts and their
+screenshots there.
 
-**Picking it up in another harness:**
+`~/Library/Application Support/Claude/side-session-notes/local_aaaf48d6-e9c9-4bbc-97dc-277489a8b56c/journeys/`
 
-1. Read `AGENTS.md` and `bars/ux/README.md`, and take the holder job.
-2. Finish or commit the uncommitted web app and site work from `web-and-site-builder.md` before
-   anything else lands on top of it.
-3. Readers never share the builders' model family. If GPT (Codex) builds, readers are Claude once its
-   usage resets, or Gemini in Antigravity within its weekly limit. If Gemini builds, readers can be
-   GPT through `codex exec`.
-4. Releases: set the version with the tool from `92fa243`, push, tag `vX.Y.Z` on that commit and push
-   the tag. The run publishes only if every build passes; then check the release page and image.
-   Claude's builder sessions were blocked from pushing tags; the holder pushed them.
-5. The Windows publisher stays "Derek Bredensteiner".
+- `b51a0a6/` and `d575339/` hold the earlier evidence, including the four 2.1.1 reader reports.
+- `reader-tools/README.md` describes how to start a fresh journey against a local copy of the site
+  and a blank server using the embedded web app. Each role gets a new browser and company. The
+  reader receives the README capability list only after submitting the main report.
+- Keep builders and readers on different model families. GPT built this set. Claude Sonnet via
+  Antigravity read as Austin, Jerry, Kelly and Shari for `2.1.2-candidate`, `v2.2.1`, `v2.2.2`,
+  `v2.2.3`, `v2.2.5` and `v2.2.6`. See `journey-*/report.md`, `report-8.md` and `reader-folder/`.
+  External downloads were outside those browsers. Installer checks were separate.
+- All four 2.2.6 readers chose to download and rated the experience “usable but rough.”
+  On 2.2.7 one fresh Sales reader chose to download and called the work she tried “solid.”
+  She found the shortage, logged an escalation, reopened it and produced a quote. She did not
+  try the split export. `v2.2.7/verification/` holds the separate split order, print and export
+  checks. `v2.2.7/release/` holds package checks.
 
-Related: [[bars-for-agent-swarms]], [[archived-transcripts-in-icloud]].
+**Open questions from the work.** The full UX bar remains open. Read the actual reports before
+choosing work. A purchase order can offer Expedite while Planning shows no demand for that receipt.
+The farm sample’s $2,400 co-op amount includes $1,450 cash and $950 qualified equity in Money In →
+Farm registers → Co-op patronage. Jerry could not trace that from Schedule F or tell that depreciation
+was unposted. Kelly could approve her own engineering change as local administrator. The quote list
+can record Mark sent. The reader looked for a way to send a quote from the drawer, and the quote
+count was stale in the configurator. Keep approval policy and outbound delivery separate from display
+issues. Check what costs assume when no machining process is assigned.
+
+The 2.2.6 copy and craft reads are samples. The copy capture includes browser messages and sample
+data entered by readers. Check the product before attributing those words to Bomcad. Dense phone
+views, engineering history labels and the remaining raw program values in engine messages still
+warrant a look. A full side-by-side craft comparison and an independent repeat across every role
+remain open.
+
+Related: [[blind-codex-readers]], [[bars-for-agent-swarms]], [[archived-transcripts-in-icloud]].
