@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""Keep this Mac's disk from filling while agents build.
+
+`disk-watch` measures free disk, memory and swap, Claude Code scratch folders
+and Rust build folders, appends one row to the history, and prints a short
+check-in. `disk-watch --free` also removes what is safe to remove:
+
+1. always: scratch folders of archived Claude Code sessions; Rust build units
+   whose package or version is gone from the workspace's Cargo.lock; and
+   superseded builds of local crates and their incremental caches;
+2. below --floor: superseded builds of registry crates, least recently built
+   first, until --target is reached;
+3. still below --floor: whole build folders nothing has touched for a day.
+
+A build is superseded when a newer build of the same target exists. Local
+crates re-hash whenever a dependency list below them changes, so on a busy
+workspace each commit leaves a full set of dead builds behind. The newest
+build of every target, anything built within --min-idle, and anything named in
+a running process are kept. A Rust build folder is left alone while cargo or
+rustc is running in it, unless free space is below --critical.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from collections import defaultdict
+from pathlib import Path
+
+HOME = Path.home()
+GIB = 1 << 30
+DATA_VOLUME = "/System/Volumes/Data"
+HISTORY = HOME / ".local/state/disk-watch/history.jsonl"
+SCRATCH = Path("/private/tmp/claude-501")
+SESSIONS = HOME / "Library/Application Support/Claude/claude-code-sessions"
+TARGET_GLOBS = ("Developer/*/target", "Developer/*/*/target", "Developer/*/*/*/src-tauri/target")
+STALE_GLOBS = ("Developer/*/app/Packages/*/.build", "Developer/*/app/build/DerivedData")
+STALE_AFTER = 24 * 3600
+HEX16 = re.compile(r"^[0-9a-f]{16}$")
+SPARK = "▁▂▃▄▅▆▇█"
+
+
+def run(*cmd, timeout=30):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def gib(n):
+    return f"{n / GIB:.1f}"
+
+
+def short(path):
+    s = str(path)
+    home = str(HOME)
+    return "~" + s[len(home):] if s.startswith(home) else s
+
+
+def free_bytes():
+    st = os.statvfs(DATA_VOLUME)
+    return st.f_bavail * st.f_frsize
+
+
+def finder_available():
+    js = ('ObjC.import("Foundation"); const k=$.NSURLVolumeAvailableCapacityForImportantUsageKey;'
+          ' const d=$.NSURL.fileURLWithPath("/").resourceValuesForKeysError($([k]), null);'
+          ' ObjC.unwrap(d.objectForKey(k)).toString()')
+    out = run("osascript", "-l", "JavaScript", "-e", js).strip()
+    return int(out) if out.isdigit() else None
+
+
+def used_percent():
+    st = os.statvfs(DATA_VOLUME)
+    used = st.f_blocks - st.f_bfree
+    return round(100 * used / (used + st.f_bavail))
+
+
+def tree_size(path):
+    """Bytes freed by deleting path: blocks of files not hard-linked elsewhere."""
+    total = 0
+    for dirpath, _, files in os.walk(path):
+        for name in files:
+            try:
+                st = os.lstat(os.path.join(dirpath, name))
+            except OSError:
+                continue
+            if st.st_nlink == 1:
+                total += st.st_blocks * 512
+    return total
+
+
+def du(path):
+    out = run("du", "-sk", str(path), timeout=120).split()
+    return int(out[0]) * 1024 if out and out[0].isdigit() else 0
+
+
+def newest_mtime(path):
+    newest = 0.0
+    for dirpath, _, files in os.walk(path):
+        for name in files:
+            try:
+                newest = max(newest, os.lstat(os.path.join(dirpath, name)).st_mtime)
+            except OSError:
+                pass
+    return newest
+
+
+def remove(path):
+    try:
+        shutil.rmtree(path)
+        return True
+    except OSError as err:
+        print(f"  could not remove {short(path)}: {err}", file=sys.stderr)
+        return False
+
+
+# Memory and processes ------------------------------------------------------
+
+def memory():
+    swap = run("sysctl", "-n", "vm.swapusage")
+    used = re.search(r"used = ([\d.]+)M", swap)
+    total = re.search(r"total = ([\d.]+)M", swap)
+    level = run("sysctl", "-n", "kern.memorystatus_level").strip()
+    pressure = run("sysctl", "-n", "kern.memorystatus_vm_pressure_level").strip()
+    return {
+        "swap_used": float(used.group(1)) * (1 << 20) if used else None,
+        "swap_total": float(total.group(1)) * (1 << 20) if total else None,
+        "mem_free_pct": int(level) if level.isdigit() else None,
+        "pressure": {"1": "normal", "2": "warning", "4": "critical"}.get(pressure, pressure or "?"),
+    }
+
+
+def processes():
+    rows = []
+    for line in run("ps", "-axo", "pid=,rss=,command=").splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append((int(parts[0]), int(parts[1]) * 1024, parts[2]))
+    return rows
+
+
+def family(command):
+    if "/claude-code" in command and command.split(" --", 1)[0].endswith("/claude"):
+        return "Claude Code"
+    if command.startswith("/Applications/Claude.app"):
+        return "Claude app"
+    if "Google Chrome" in command or "Chromium" in command or "chrome-headless" in command:
+        return "Chrome"
+    if re.search(r"/(cargo|rustc|ld|clang)\b", command.split(" ", 1)[0]):
+        return "Rust builds"
+    if re.search(r"\bbomcad(-\w+)? serve\b", command):
+        return "bomcad servers"
+    if "Antigravity" in command or "Codex" in command:
+        return "other agents"
+    return None
+
+
+def memory_users(rows):
+    by = defaultdict(lambda: [0, 0])
+    for _, rss, command in rows:
+        fam = family(command)
+        if fam:
+            by[fam][0] += rss
+            by[fam][1] += 1
+    return sorted(((f, b, n) for f, (b, n) in by.items()), key=lambda x: -x[1])
+
+
+# Claude Code scratch folders ------------------------------------------------
+
+def short_scratch_id(cli_session_id):
+    return str(int(hashlib.sha256(cli_session_id.encode()).hexdigest()[:16], 16) % 10**12).zfill(12)
+
+
+def session_records():
+    records = {}
+    for f in SESSIONS.glob("*/*/local_*.json"):
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        info = {"title": d.get("title") or "untitled", "archived": bool(d.get("isArchived"))}
+        for key in ("cliSessionId", "lastAssistantCliSessionId"):
+            cli = d.get(key)
+            if cli:
+                records[cli] = info
+                records[short_scratch_id(cli)] = info
+    return records
+
+
+def scratch_folders(records):
+    """Each session's scratch folder: /private/tmp/claude-501/s/<id> or <cwd>/<session uuid>."""
+    found = []
+    short_root = SCRATCH / "s"
+    if short_root.is_dir():
+        found += [p for p in short_root.iterdir() if p.is_dir()]
+    if SCRATCH.is_dir():
+        for cwd in SCRATCH.iterdir():
+            if cwd.name.startswith("-") and cwd.is_dir():
+                found += [p for p in cwd.iterdir() if p.is_dir() and len(p.name) == 36]
+    out = []
+    for p in found:
+        info = records.get(p.name)
+        out.append({"path": p, "title": info["title"] if info else None,
+                    "archived": bool(info and info["archived"]), "size": du(p)})
+    return sorted(out, key=lambda f: -f["size"])
+
+
+# Rust build folders -----------------------------------------------------------
+
+class Unit:
+    __slots__ = ("kind", "root", "key", "path", "last", "dead", "local", "size")
+
+    def __init__(self, kind, root, key, path, last, dead=False, local=False):
+        self.kind, self.root, self.key, self.path = kind, root, key, path
+        self.last, self.dead, self.local, self.size = last, dead, local, 0
+
+    @property
+    def token(self):
+        """What a running compiler names when it uses this unit."""
+        return self.path.name if self.kind == "unit" else None
+
+
+def is_target(path):
+    return (path / "CACHEDIR.TAG").exists() or any(
+        (path / profile / sub).is_dir() for profile in ("debug", "release") for sub in ("build", "incremental"))
+
+
+def target_roots():
+    roots = set()
+    for pattern in TARGET_GLOBS:
+        roots.update(p for p in HOME.glob(pattern) if is_target(p))
+    for pattern in ("s/*/scratchpad/*", "s/*/scratchpad/*/*", "-*/*/scratchpad/*", "-*/*/scratchpad/*/*"):
+        roots.update(p for p in SCRATCH.glob(pattern) if p.is_dir() and is_target(p))
+    return sorted(roots)
+
+
+def lockfile(root):
+    lock = root.parent / "Cargo.lock"
+    if not lock.exists():
+        return None
+    try:
+        packages = tomllib.loads(lock.read_text()).get("package", [])
+    except (OSError, ValueError):
+        return None
+    return {(p["name"], p.get("version")) for p in packages} | {(p["name"], None) for p in packages}
+
+
+def unit_identity(unit_dir):
+    """The target a build unit compiles (named in its fingerprint) and when it last built."""
+    fp = unit_dir / "fingerprint"
+    try:
+        entries = list(os.scandir(fp))
+    except OSError:
+        return None, 0.0
+    names = sorted(e.name for e in entries if not e.name.startswith(("dep-", "output-", "invoked"))
+                   and not e.name.endswith(".json"))
+    last = max((e.stat(follow_symlinks=False).st_mtime for e in entries), default=0.0)
+    return tuple(names), last
+
+
+def sources(unit_dir, package):
+    """(local, registry version) from the unit's dep-info: where its sources live."""
+    try:
+        dep_info = next(p for p in (unit_dir / "out").iterdir() if p.suffix == ".d")
+        with dep_info.open("rb") as f:
+            head = f.read(65536).decode(errors="ignore")
+    except (OSError, StopIteration):
+        return False, None
+    m = re.search(r"/registry/src/[^/]+/" + re.escape(package) + r"-(\d[^/]*)/", head)
+    local = "/.cargo/registry/" not in head and "/.cargo/git/" not in head
+    return local, (m.group(1) if m else None)
+
+
+def scan_root(root):
+    lock = lockfile(root)
+    units = []
+    profiles = [p for p in root.glob("*") if p.is_dir()] + [p for p in root.glob("*/*") if p.is_dir()]
+    for profile in profiles:
+        build = profile / "build"
+        if build.is_dir():
+            for package in build.iterdir():
+                if not package.is_dir():
+                    continue
+                for unit_dir in package.iterdir():
+                    if not HEX16.match(unit_dir.name):
+                        continue
+                    names, last = unit_identity(unit_dir)
+                    if not names:
+                        continue
+                    local, version = sources(unit_dir, package.name)
+                    dead = lock is not None and (package.name, version) not in lock
+                    units.append(Unit("unit", root, (str(profile), package.name, names), unit_dir, last,
+                                      dead, local))
+        incremental = profile / "incremental"
+        if incremental.is_dir():
+            for cache in incremental.iterdir():
+                crate, _, _ = cache.name.rpartition("-")
+                if crate and cache.is_dir():
+                    units.append(Unit("incr", root, (str(profile), "incremental", crate), cache,
+                                      cache.stat().st_mtime, local=True))
+    for u in units:
+        u.size = tree_size(u.path)
+    return units
+
+
+def plan(units, now, running, min_idle):
+    """Garbage (always safe to remove) and superseded registry builds, least recently built first."""
+    groups = defaultdict(list)
+    for u in units:
+        groups[(u.root, u.key)].append(u)
+    garbage, superseded = [], []
+    for group in groups.values():
+        group.sort(key=lambda u: u.last, reverse=True)
+        for i, u in enumerate(group):
+            if now - u.last < min_idle or (u.token and u.token in running):
+                continue
+            if u.dead or (i > 0 and u.local):
+                garbage.append(u)
+            elif i > 0:
+                superseded.append(u)
+    superseded.sort(key=lambda u: u.last)
+    return garbage, superseded
+
+
+def wait_for_idle(roots, wait):
+    """Rust build folders still in use after waiting up to `wait` seconds for a quiet moment."""
+    busy = busy_roots(roots, processes())
+    deadline = time.time() + wait
+    while busy and time.time() < deadline:
+        time.sleep(10)
+        busy = busy_roots(busy, processes())
+    return busy
+
+
+def busy_roots(roots, rows):
+    """Rust build folders a running cargo or rustc is using."""
+    busy = set()
+    for pid, _, command in rows:
+        exe = command.split(" ", 1)[0]
+        if not re.search(r"(^|/)(cargo|rustc|clippy-driver)$", exe):
+            continue
+        env = run("ps", "eww", "-o", "command=", "-p", str(pid))
+        cwd = next((line[1:] for line in run("lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn").splitlines()
+                    if line.startswith("n")), "")
+        explicit = re.search(r"CARGO_TARGET_DIR=(\S+)", env)
+        for root in roots:
+            if str(root) in env:
+                busy.add(root)
+            elif not explicit and cwd and (cwd + "/").startswith(str(root.parent) + "/"):
+                busy.add(root)
+    return busy
+
+
+def stale_folders(roots, units, now, live_scratch):
+    """Whole build folders nothing has written to for a day."""
+    newest = defaultdict(float)
+    for u in units:
+        newest[u.root] = max(newest[u.root], u.last)
+    out = []
+    for root in roots:
+        if any(str(root).startswith(str(s) + "/") for s in live_scratch):
+            continue
+        last = max(newest[root], max((e.stat().st_mtime for e in os.scandir(root)), default=0.0))
+        if now - last > STALE_AFTER:
+            out.append((root, last))
+    for pattern in STALE_GLOBS:
+        for p in HOME.glob(pattern):
+            last = newest_mtime(p)
+            if now - last > STALE_AFTER:
+                out.append((p, last))
+    return out
+
+
+# History and report --------------------------------------------------------------
+
+def history(limit=12):
+    try:
+        lines = HISTORY.read_text().splitlines()[-limit:]
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            pass
+    return rows
+
+
+def sparkline(values):
+    if not values:
+        return ""
+    lo, hi = min(values), max(values)
+    span = (hi - lo) or 1
+    return "".join(SPARK[min(len(SPARK) - 1, int((v - lo) / span * len(SPARK)))] for v in values)
+
+
+def git_activity(repo):
+    last = run("git", "-C", str(repo), "log", "-1", "--format=%h|%cr|%s").strip()
+    count = len(run("git", "-C", str(repo), "log", "--since=1.hour", "--format=%h").split())
+    return last.split("|", 2) if last.count("|") >= 2 else None, count
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--free", action="store_true", help="remove what is safe to remove")
+    ap.add_argument("--dry-run", action="store_true", help="with --free, list what would go")
+    ap.add_argument("--floor", type=float, default=30, help="GiB free below which build units go (30)")
+    ap.add_argument("--target", type=float, default=40, help="GiB free to stop at (40)")
+    ap.add_argument("--critical", type=float, default=10, help="GiB free below which busy folders are pruned too (10)")
+    ap.add_argument("--min-idle", type=float, default=30, help="minutes a build must sit unbuilt (30)")
+    ap.add_argument("--wait", type=float, default=300, help="seconds to wait for busy Rust folders (300)")
+    ap.add_argument("--repo", type=Path, default=HOME / "Developer/bomcad", help="repository whose commits to report")
+    args = ap.parse_args()
+
+    now = time.time()
+    free_before = free_bytes()
+    rows = processes()
+    running = "\n".join(c for _, _, c in rows)
+    records = session_records()
+    scratch = scratch_folders(records)
+    roots = target_roots()
+    units = [u for root in roots for u in scan_root(root)]
+    garbage, superseded = plan(units, now, running, args.min_idle * 60)
+    freed = defaultdict(int)
+    removed = set()
+    notes = []
+
+    def take(path, size, why):
+        if args.dry_run or remove(path):
+            freed[why] += size
+            removed.add(path)
+            return True
+        return False
+
+    def projected():
+        """Free space, counting what a dry run would have removed."""
+        return free_bytes() + (sum(freed.values()) if args.dry_run else 0)
+
+    if args.free:
+        for f in scratch:
+            if f["archived"] and f["size"] and take(f["path"], f["size"], "archived scratch") \
+                    and f["size"] >= GIB / 10:
+                notes.append(f"{gib(f['size'])} GiB scratch of archived “{f['title']}”")
+        floor, target = args.floor * GIB, args.target * GIB
+        critical = projected() < args.critical * GIB
+        work = {u.root for u in garbage} | ({u.root for u in superseded} if projected() < floor else set())
+        busy = set() if critical else wait_for_idle(work, 0 if args.dry_run else args.wait)
+        for u in garbage:
+            if u.root not in busy:
+                take(u.path, u.size, "dead builds")
+        if busy:
+            notes.append("deferred while cargo runs in " + ", ".join(short(r) for r in sorted(busy)))
+        if projected() < floor:
+            expect = projected()
+            for u in superseded:
+                if expect >= target:
+                    break
+                if u.root not in busy and u.size >= (1 << 20) and take(u.path, u.size, "superseded builds"):
+                    expect += u.size
+            if expect < floor:
+                live = [f["path"] for f in scratch if not f["archived"]]
+                for path, last in stale_folders(roots, units, now, live):
+                    if expect >= target:
+                        break
+                    size = du(path)
+                    if take(path, size, "day-idle build folders"):
+                        expect += size
+                        notes.append(f"{gib(size)} GiB {short(path)} (idle {(now - last) / 3600:.0f} h)")
+
+    free_after = free_bytes()
+    mem = memory()
+    finder = finder_available()
+    past = history()
+    row = {"t": int(now), "free": free_after, "free_before": free_before, "finder": finder,
+           "swap_used": mem["swap_used"], "mem_free_pct": mem["mem_free_pct"],
+           "freed": dict(freed), "dry_run": args.dry_run}
+    if not args.dry_run:
+        HISTORY.parent.mkdir(parents=True, exist_ok=True)
+        with HISTORY.open("a") as h:
+            h.write(json.dumps(row) + "\n")
+        past.append(row)
+
+    spark_values = [r["free"] / GIB for r in past[-12:]]
+    finder_text = f" (Finder {finder / 1e9:.1f} GB)" if finder else ""
+    print(f"disk-watch {time.strftime('%a %H:%M')}" + ("  (dry run)" if args.dry_run else ""))
+    print(f"disk     {gib(free_after)} GiB free{finder_text} · {used_percent()}% used"
+          + (f" · last {len(spark_values)} {sparkline(spark_values)}" if len(spark_values) > 1 else ""))
+    users = ", ".join(f"{fam} {gib(b)}" + (f" ×{n}" if n > 1 else "")
+                      for fam, b, n in memory_users(rows)[:4] if b >= GIB / 10)
+    if mem["swap_used"] is not None:
+        print(f"memory   swap {gib(mem['swap_used'])} of {gib(mem['swap_total'])} GiB · {mem['mem_free_pct']}% free"
+              f" · pressure {mem['pressure']} · {users}")
+    kept = [f for f in scratch if f["path"] not in removed]
+    if removed:
+        for f in kept:
+            if f["size"] >= GIB:
+                f["size"] = du(f["path"])
+    big = sorted((f for f in kept if f["size"] >= GIB), key=lambda f: -f["size"])
+    print(f"scratch  {gib(sum(f['size'] for f in kept))} GiB of Claude scratch"
+          + "".join(f" · {gib(f['size'])} “{f['title'] or f['path'].name}”"
+                    + (" (archived)" if f["archived"] else "") for f in big[:3]))
+    by_root = defaultdict(lambda: [0, 0])
+    for u in garbage:
+        if u.path not in removed:
+            by_root[u.root][0] += u.size
+    for u in superseded:
+        if u.path not in removed:
+            by_root[u.root][1] += u.size
+    for root in roots:
+        if root in removed or not root.exists():
+            continue
+        dead_left, spare = by_root[root]
+        print(f"rust     {short(root)} {gib(du(root))} GiB"
+              + (f" · dead {gib(dead_left)}" if dead_left >= GIB / 10 else "")
+              + (f" · spare registry builds {gib(spare)}" if spare >= GIB / 10 else ""))
+    if freed or args.free:
+        verb = "would free" if args.dry_run else "freed"
+        parts = [f"{k} {gib(v)}" for k, v in freed.items() if v]
+        real = "" if args.dry_run else f" · free {gib(free_before)} → {gib(free_after)} GiB"
+        print(f"{verb:8} " + (" · ".join(parts) if parts else "nothing needed") + real)
+    for note in notes:
+        print(f"         {note}")
+    last, count = git_activity(args.repo)
+    if last:
+        print(f"{args.repo.name:8} {last[0]} {last[1]} “{last[2][:70]}” · {count} commits in the last hour")
+
+
+if __name__ == "__main__":
+    main()

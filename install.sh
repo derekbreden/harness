@@ -83,10 +83,11 @@ for proj_dir in "$REPO"/memory/projects/*; do
 done
 
 # 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, lockbox,
-#    modal, video-venv, craft-mount, craft studio benches, and walkguard.
+#    modal, video-venv, craft-mount, craft studio benches, disk-watch, and walkguard.
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/harness"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
   "$REPO/tools/lockbox/lockbox" "$REPO/tools/walkguard/walkguard" \
+  "$REPO/tools/disk-watch/disk-watch" \
   "$REPO/tools/craft-mount/craft-mount" \
   "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
   "$REPO/tools/modal/modal-whisper" "$REPO/tools/modal/modal_whisper.py" \
@@ -103,6 +104,7 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
+ln -sfn "$REPO/tools/disk-watch/disk-watch" "$HOME/.local/bin/disk-watch"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
 ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
