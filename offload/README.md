@@ -33,9 +33,11 @@ OpenCode keeps its session history in one live SQLite database
 
 Before moving each transcript file into iCloud Drive, `transcript_offload.py`
 indexes its dialogue, metadata, compact tool ledger, and raw byte offsets into
-the local SQLite FTS5 database at `~/.local/share/transcript-index/index.db`
-(and runs a fast local sync of Codex, Antigravity, and OpenCode on `--apply`
-runs). Any iCloud copy under `Agent transcripts` (excluding `.DS_Store`) is
+the local SQLite FTS5 database at `~/.local/share/transcript-index/index.db`.
+Each `--apply` run also syncs local Claude Code, Codex, Antigravity desktop
+and CLI, and OpenCode conversations. [Transcript search](../transcript-index/README.md)
+checks for new local messages between runs. Any iCloud copy under
+`Agent transcripts` (excluding `.DS_Store`) is
 evicted from disk once iCloud reports it uploaded and it has gone a day without
 a write.
 

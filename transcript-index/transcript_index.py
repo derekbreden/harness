@@ -5,7 +5,7 @@ OpenCode, Markdown archives, and web chat exports.
 Raw multi-gigabyte transcripts stay cold in iCloud Drive while clean spoken
 dialogue, session metadata, compact tool ledgers (commands/files touched),
 speaker provenance flags, and exact raw byte offsets live in one local SQLite
-database (~/.local/share/transcript-index/index.db) for sub-50 ms search with
+database (~/.local/share/transcript-index/index.db) for full-text search with
 zero accidental iCloud downloads.
 
 Requires only the Python 3 standard library (plus `zstd` for .jsonl.zst and
@@ -42,6 +42,7 @@ CODEX_HOME = Path.home() / ".codex"
 ANTIGRAVITY_DIR = Path(
     os.environ.get("ANTIGRAVITY_APP_DATA_DIR", os.path.expanduser("~/.gemini/antigravity"))
 )
+ANTIGRAVITY_CLI_DIR = ANTIGRAVITY_DIR.with_name("antigravity-cli")
 OPENCODE_DB = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 LOCAL_MD_SAMPLES = Path.home() / "jsonl2md" / "samples"
 MAY_CHAT_DIRS = (
@@ -61,7 +62,7 @@ AGY_WRAPPER_RE = re.compile(
     r"<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|EPHEMERAL_MESSAGE)>.*?</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|EPHEMERAL_MESSAGE)>",
     re.S,
 )
-CODEX_MY_REQUEST_RE = re.compile(r"\n+##\s+My request(?:\s+for\s+Codex)?:\s*\n", re.S)
+CODEX_MY_REQUEST_RE = re.compile(r"\n+##\s+My request(?:\s+for\s+Codex)?:[ \t]*(?:\n|$)")
 CODEX_ATTACHED_NAME_RE = re.compile(r"^##\s+(.+?):\s+(?:/|~)", re.M)
 CODEX_FILE_MANIFEST_RE = re.compile(r"\n?#+ Files mentioned by the user:\n.*\Z", re.S)
 BASE64_DATA_URI_RE = re.compile(r"data:[^;\s\"']+;base64,[A-Za-z0-9+/=]{128,}")
@@ -84,6 +85,29 @@ CODEX_DROP_PREFIXES = (
     "<skill>",
     "<user_instructions>",
 )
+HUMAN_ORIGINS = ("human", "queue_op", "attachment")
+GENERATED_PREFIXES = (
+    "<heartbeat>", "<side-sessions-event>", "<scheduled-task ", "<task-notification>",
+    "<local-command-caveat>", "<local-command-stdout>", "[Cross-session delivery notice]",
+    "[Cross-session idle notice]", "[Request interrupted by user]", "[Request interrupted by user for tool use]",
+    "This session is being continued from a previous conversation that ran out of context.",
+    "<artifact-content-authored-by-others/>\nThe summarized conversation included Artifact content",
+)
+BRIEF_PREFIXES = (
+    "[Workflow harness — computed task]", "<fork-boilerplate>",
+    "Background (from the session that started this one):",
+)
+UI_CONTEXT_RE = re.compile(
+    r"^<(in-app-browser-context|artifact-view-context)\b[^>]*>.*?</\1>\s*(?:## My request:\s*)?", re.S
+)
+CLAUDE_REPLY_RE = re.compile(r"^<!-- reply(?: \d+)? -->\s*$")
+
+TURN_UPDATE_TRIGGER = """
+CREATE TRIGGER IF NOT EXISTS turns_au AFTER UPDATE OF text ON turns BEGIN
+    INSERT INTO turns_fts(turns_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    INSERT INTO turns_fts(rowid, text) VALUES (new.id, new.text);
+END;
+"""
 
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
@@ -155,10 +179,7 @@ CREATE TRIGGER IF NOT EXISTS turns_ad AFTER DELETE ON turns BEGIN
     INSERT INTO turns_fts(turns_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;
 
-CREATE TRIGGER IF NOT EXISTS turns_au AFTER UPDATE ON turns BEGIN
-    INSERT INTO turns_fts(turns_fts, rowid, text) VALUES ('delete', old.id, old.text);
-    INSERT INTO turns_fts(rowid, text) VALUES (new.id, new.text);
-END;
+""" + TURN_UPDATE_TRIGGER + """
 
 CREATE VIRTUAL TABLE IF NOT EXISTS sessions_fts USING fts5(
     title,
@@ -292,7 +313,59 @@ def open_db(db_path=DEFAULT_DB):
     con.execute("PRAGMA busy_timeout = 30000")
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA_SQL)
+    if con.execute("PRAGMA user_version").fetchone()[0] < 1:
+        _upgrade_user_turns(con)
     return con
+
+
+def _user_turn(text, origin, *, is_subagent=False):
+    """Use explicit client envelopes and session metadata, never writing style."""
+    if origin not in HUMAN_ORIGINS:
+        return text, origin
+    if text.startswith(("<agent-message ", "<realtime_delegation>", *RELAY_PREFIXES)):
+        return text, "relay"
+    if text.startswith(GENERATED_PREFIXES):
+        return text, "system"
+    if is_subagent or text.startswith(BRIEF_PREFIXES):
+        return text, "agent_brief"
+    if text.startswith("<send_user_message_question_reply>"):
+        try:
+            answers = json.loads(text.split(">", 1)[1].split("</send_user_message_question_reply>")[0])
+            body = "\n\n".join(a["answer"] for a in answers if a.get("answer")).strip()
+        except (ValueError, TypeError, AttributeError):
+            body = ""
+        return (body, origin) if body else (text, "system")
+    body = UI_CONTEXT_RE.sub("", text)
+    if body.startswith("<!-- reply"):
+        lines = body.splitlines()
+        if CLAUDE_REPLY_RE.fullmatch(lines[0]):
+            body = "\n".join(line for line in lines
+                             if not line.startswith(">") and not CLAUDE_REPLY_RE.fullmatch(line)).strip()
+    return (body, origin) if body else (text, "system")
+
+
+def _upgrade_user_turns(con):
+    """Repair already indexed messages in place, preserving raw offsets and turn numbers."""
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("PRAGMA user_version").fetchone()[0] >= 1:
+            return
+        con.execute("DROP TRIGGER turns_au")
+        con.execute(TURN_UPDATE_TRIGGER)
+        rows = con.execute("""
+            SELECT t.id, t.session_key, t.origin, t.text, s.is_subagent
+              FROM turns t JOIN sessions s USING(session_key)
+             WHERE t.role='user' AND t.origin IN ('human','queue_op','attachment')
+        """).fetchall()
+        for tid, key, origin, text, sub in rows:
+            cleaned, label = _user_turn(text, origin, is_subagent=sub)
+            if cleaned != text:
+                con.execute("UPDATE turns SET text=?, origin=? WHERE id=?", (cleaned, label, tid))
+                con.execute("UPDATE sessions SET user_chars=user_chars+? WHERE session_key=?",
+                            (len(cleaned) - len(text), key))
+            elif label != origin:
+                con.execute("UPDATE turns SET origin=? WHERE id=?", (label, tid))
+        con.execute("PRAGMA user_version = 1")
 
 
 def _source_current(con, source_key, raw_mtime, raw_size):
@@ -313,6 +386,13 @@ def _source_current(con, source_key, raw_mtime, raw_size):
 def upsert_session(con, source_key, session, turns):
     """Atomically replace one session's metadata + turns and record its source watermark."""
     skey = session["session_key"]
+    for turn in turns:
+        if turn["role"] == "user":
+            turn["text"], turn["origin"] = _user_turn(
+                turn["text"], turn["origin"], is_subagent=session.get("is_subagent")
+            )
+            if session.get("cli_input") and turn["origin"] in HUMAN_ORIGINS:
+                turn["origin"] = "cli_input"
     user_chars = sum(len(t["text"]) for t in turns if t["role"] == "user")
     asst_chars = sum(len(t["text"]) for t in turns if t["role"] == "assistant")
 
@@ -334,7 +414,7 @@ def upsert_session(con, source_key, session, turns):
         ON CONFLICT(session_key) DO UPDATE SET
             parent_id = COALESCE(excluded.parent_id, sessions.parent_id),
             is_subagent = excluded.is_subagent,
-            title = COALESCE(NULLIF(excluded.title, ''), sessions.title),
+            title = COALESCE(NULLIF(NULLIF(excluded.title, ''), excluded.session_id), sessions.title),
             project = COALESCE(NULLIF(excluded.project, ''), sessions.project),
             cwd = COALESCE(NULLIF(excluded.cwd, ''), sessions.cwd),
             git_branch = COALESCE(NULLIF(excluded.git_branch, ''), sessions.git_branch),
@@ -529,6 +609,7 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
 
     turns = []
     pending_qop_norm = None
+    queued_turn = None
     last_wrap_up = set()
     first_user_seen = False
 
@@ -580,13 +661,16 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
                     )
                 else:
                     continue
-                cleaned, origin = _clean_claude_user({}, raw_text, is_subagent=is_subagent)
+                cleaned, origin = _clean_claude_user(
+                    {}, raw_text, is_subagent=is_subagent, wrap_up_actions=last_wrap_up
+                )
                 if not cleaned:
                     continue
                 if origin == "human":
                     origin = "agent_brief" if (is_subagent and not first_user_seen) else "queue_op"
                 first_user_seen = True
                 pending_qop_norm = _norm(cleaned)
+                last_wrap_up = set()
                 turns.append({
                     "role": "user",
                     "origin": origin,
@@ -596,6 +680,7 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
                     "byte_offset": offset,
                     "byte_length": length,
                 })
+                queued_turn = turns[-1]
                 continue
 
             if otype == "user":
@@ -610,6 +695,13 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
                     )
                 else:
                     raw_text = ""
+                # Enqueue carries bare text. The delivery record identifies scheduled and synthetic inputs.
+                if (obj.get("turnOrigin") in ("scheduled", "host_synthetic", "auto_continuation")
+                        or obj.get("wakeupSource") == "schedule_wakeup"):
+                    if queued_turn and pending_qop_norm == _norm(raw_text):
+                        queued_turn["origin"] = "system"
+                        pending_qop_norm = None
+                    continue
                 cleaned, origin = _clean_claude_user(
                     obj, raw_text, is_subagent=is_subagent, wrap_up_actions=last_wrap_up
                 )
@@ -715,25 +807,30 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
     return session, turns
 
 
-def discover_claude_files():
+def discover_claude_files(*, local_only=False):
     """Find every unique Claude .jsonl across ~/.claude/projects AND iCloud Agent transcripts
     (catching the 1,036 orphaned subagents whose local symlinks were pruned).
     Returns list of dicts: {source_key, path, real_path, is_subagent, parent_id, project_dir, dataless, mtime, size}.
     """
     seen_real = {}
-    roots = [CLAUDE_PROJECTS, AGENT_TRANSCRIPTS / "claude" / "projects"]
+    roots = [CLAUDE_PROJECTS]
+    if not local_only:
+        roots.append(AGENT_TRANSCRIPTS / "claude" / "projects")
     for root in roots:
         if not root.is_dir():
             continue
         for proj_dir in sorted(root.iterdir()):
-            if not proj_dir.is_dir():
+            if proj_dir.is_symlink() or not proj_dir.is_dir():
                 continue
-            for dirpath, _, names in os.walk(proj_dir):
+            for dirpath, dirs, names in os.walk(proj_dir):
+                dirs[:] = [d for d in dirs if d not in ("tool-results", "memory")]
                 for name in names:
-                    if not name.endswith(".jsonl"):
+                    if not name.endswith(".jsonl") or name == "journal.jsonl":
                         continue
                     p = Path(dirpath) / name
                     try:
+                        if local_only and p.is_symlink():
+                            continue
                         real = os.path.realpath(p)
                         st = os.lstat(real)
                     except OSError:
@@ -763,6 +860,32 @@ def discover_claude_files():
                         "size": st.st_size,
                     }
     return list(seen_real.values())
+
+
+def ingest_claude(con, *, force=False, recent=False):
+    desktop_meta = None
+    indexed = skipped = dataless = failed = 0
+    for item in discover_claude_files(local_only=recent):
+        if item["dataless"]:
+            dataless += 1
+            continue
+        if not force and _source_current(con, item["source_key"], item["mtime"], item["size"]):
+            skipped += 1
+            continue
+        try:
+            if desktop_meta is None:
+                desktop_meta = load_claude_desktop_meta()
+            session, turns = parse_claude_jsonl(
+                item["path"], desktop_meta, is_subagent=item["is_subagent"],
+                parent_id=item["parent_id"], project_hint=item["project_dir"],
+            )
+            with con:
+                upsert_session(con, item["source_key"], session, turns)
+            indexed += 1
+        except Exception as exc:
+            failed += 1
+            sys.stderr.write(f"warn: claude {item['path']}: {exc}\n")
+    return {"indexed": indexed, "skipped": skipped, "dataless_pending": dataless, "failed": failed}
 
 
 # ---- Codex parser (local SQLite + single-file rollout) ----------------------
@@ -824,7 +947,20 @@ def _summarize_codex_item(itype, item):
     return ""
 
 
-def ingest_codex_sqlite(con, *, force=False):
+def _codex_parent(source):
+    if isinstance(source, str) and source.startswith("{"):
+        try:
+            source = json.loads(source)
+        except ValueError:
+            return None
+    if isinstance(source, dict):
+        agent = source.get("subagent")
+        if isinstance(agent, dict) and isinstance(agent.get("thread_spawn"), dict):
+            return agent["thread_spawn"].get("parent_thread_id")
+    return None
+
+
+def ingest_codex_sqlite(con, *, force=False, recent=False):
     """Incrementally index ALL Codex threads from local state_5.sqlite + thread_history_1.sqlite.
     Zero iCloud downloads!
     """
@@ -873,57 +1009,63 @@ def ingest_codex_sqlite(con, *, force=False):
     hcon.row_factory = sqlite3.Row
     indexed = skipped = 0
     try:
-        # Per-thread watermarks: item count + latest created_at_ms
-        counts = dict(
-            hcon.execute(
-                "SELECT thread_id, COUNT(*) FROM thread_items GROUP BY thread_id"
-            ).fetchall()
-        )
-        max_ts = dict(
-            hcon.execute(
-                "SELECT thread_id, MAX(created_at_ms) FROM thread_items GROUP BY thread_id"
-            ).fetchall()
-        )
-        # Turn byte offsets: (thread_id, turn_id) -> rollout_byte_offset
-        turn_offsets = {}
-        try:
-            for tid, turn_id, off in hcon.execute(
-                "SELECT thread_id, turn_id, rollout_byte_offset FROM thread_turns"
-            ):
-                turn_offsets[(tid, turn_id)] = off
-        except sqlite3.Error:
-            pass
+        # Checking the entire multi-GB item history on each search defeats the index.
+        # Reconcile all counts hourly, and check live, new and changed threads on lookup.
+        if recent and threads_meta and not force:
+            known = dict(con.execute(
+                "SELECT substr(source_key,7), raw_mtime FROM sources WHERE runtime='codex'"
+            ))
+            todo = {tid for tid, tm in threads_meta.items()
+                    if not tm["archived"] or tm["updated_at"] != known.get(tid)}
+            try:
+                todo.update(tid for tid, in hcon.execute(
+                    "SELECT thread_id FROM thread_history_projection_state"
+                ) if tid not in known)
+            except sqlite3.OperationalError:
+                pass
+            counts = {tid: hcon.execute("SELECT COUNT(*) FROM thread_items WHERE thread_id=?",
+                                        (tid,)).fetchone()[0] for tid in todo}
+        else:
+            counts = dict(hcon.execute("SELECT thread_id, COUNT(*) FROM thread_items GROUP BY thread_id"))
 
-        all_tids = sorted(set(counts.keys()) | set(threads_meta.keys()))
-        for tid in all_tids:
-            icount = counts.get(tid, 0)
+        # A prior parser could omit image-only inputs even at the correct item count.
+        missing_inputs = set()
+        if not recent and not force:
+            indexed_inputs = dict(con.execute("""
+                SELECT substr(session_key,7), COUNT(*) FROM turns
+                 WHERE role='user' AND session_key LIKE 'codex:%' GROUP BY session_key
+            """))
+            missing_inputs = {tid for tid, n in hcon.execute("""
+                SELECT thread_id, COUNT(*) FROM thread_items WHERE item_type='userMessage' GROUP BY thread_id
+            """) if n > indexed_inputs.get(tid, 0)}
+
+        for tid, icount in sorted(counts.items()):
             if icount == 0:
                 continue
             tm = threads_meta.get(tid, {})
-            updated = tm.get("updated_at") or ((max_ts.get(tid) or 0) / 1000.0)
+            updated = tm.get("updated_at")
+            if not updated:
+                updated = (hcon.execute(
+                    "SELECT MAX(created_at_ms) FROM thread_items WHERE thread_id=?", (tid,)
+                ).fetchone()[0] or 0) / 1000.0
             source_key = f"codex:{tid}"
-            if not force and _source_current(con, source_key, updated, icount):
+            if not force and tid not in missing_inputs and _source_current(con, source_key, updated, icount):
                 skipped += 1
                 continue
 
-            parent_id = parent_map.get(tid)
-            src = tm.get("source") or ""
-            if not parent_id and isinstance(src, str) and src.startswith("{"):
-                try:
-                    so = json.loads(src)
-                    parent_id = (
-                        so.get("subagent", {})
-                        .get("thread_spawn", {})
-                        .get("parent_thread_id")
-                    )
-                except ValueError:
-                    pass
+            parent_id = parent_map.get(tid) or _codex_parent(tm.get("source"))
             is_sub = bool(parent_id)
 
             rollout_path = tm.get("rollout_path") or ""
             if rollout_path and os.path.islink(rollout_path):
                 rollout_path = os.path.realpath(rollout_path)
 
+            try:
+                turn_offsets = dict(hcon.execute(
+                    "SELECT turn_id, rollout_byte_offset FROM thread_turns WHERE thread_id=?", (tid,)
+                ))
+            except sqlite3.OperationalError:
+                turn_offsets = {}
             rows = hcon.execute(
                 """
                 SELECT turn_id, item_type, created_at_ms, item_json
@@ -936,7 +1078,7 @@ def ingest_codex_sqlite(con, *, force=False):
                  ORDER BY rollout_ordinal ASC
                 """,
                 (tid,),
-            ).fetchall()
+            )
 
             turns = []
             pending_tools = []
@@ -971,7 +1113,7 @@ def ingest_codex_sqlite(con, *, force=False):
                         started_at = ts
                     if not ended_at or ts > ended_at:
                         ended_at = ts
-                off = turn_offsets.get((tid, row["turn_id"]))
+                off = turn_offsets.get(row["turn_id"])
                 try:
                     item = json.loads(row["item_json"])
                 except ValueError:
@@ -993,7 +1135,9 @@ def ingest_codex_sqlite(con, *, force=False):
                     cleaned, origin = _clean_codex_user(
                         raw_text, is_subagent=(is_sub and not first_user_seen)
                     )
-                    if has_img and cleaned and origin == "human":
+                    if has_img and not cleaned:
+                        cleaned, origin = "[Attached image]", "attachment"
+                    if has_img and origin == "human":
                         origin = "attachment"
                     if not cleaned:
                         continue
@@ -1073,6 +1217,7 @@ def parse_codex_rollout(path):
 
     m = UUID_RE.findall(os.path.basename(real))
     tid = m[-1] if m else Path(real).stem
+    parent_id = None
     cwd = ""
     model = ""
     started_at = ended_at = None
@@ -1136,6 +1281,7 @@ def parse_codex_rollout(path):
         if otype == "session_meta":
             tid = payload.get("id") or tid
             cwd = payload.get("cwd") or cwd
+            parent_id = _codex_parent(payload.get("source"))
             continue
         if otype == "turn_context":
             model = payload.get("model") or model
@@ -1154,7 +1300,9 @@ def parse_codex_rollout(path):
             ).strip()
             if role == "user":
                 flush_tools()
-                cleaned, origin = _clean_codex_user(raw_text)
+                cleaned, origin = _clean_codex_user(raw_text, is_subagent=bool(parent_id))
+                if not cleaned and any(isinstance(p, dict) and p.get("type") == "input_image" for p in parts):
+                    cleaned, origin = "[Attached image]", "attachment"
                 if cleaned:
                     turns.append({
                         "role": "user",
@@ -1189,8 +1337,8 @@ def parse_codex_rollout(path):
         "session_key": f"codex:{tid}",
         "runtime": "codex",
         "session_id": tid,
-        "parent_id": None,
-        "is_subagent": False,
+        "parent_id": parent_id,
+        "is_subagent": bool(parent_id),
         "title": tid,
         "project": _project_from_cwd(cwd),
         "cwd": cwd,
@@ -1252,12 +1400,11 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
     conv_id = conv_id or Path(path).stem
     meta = summary_meta or {}
     parent_id = meta.get("parent_conversation_id") or None
-    is_sub = bool(parent_id or (meta.get("nesting_depth") or 0) > 0)
+    is_sub = _agy_is_agent(meta)
 
     turns = []
     model = ""
     started_at = ended_at = None
-    first_user_seen = False
 
     with open(real, "rb") as fh:
         while True:
@@ -1295,9 +1442,8 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
                         origin = "attachment"
                 if not cleaned:
                     continue
-                if is_sub and not first_user_seen and origin == "human":
+                if is_sub and origin in HUMAN_ORIGINS:
                     origin = "agent_brief"
-                first_user_seen = True
                 turns.append({
                     "role": "user",
                     "origin": origin or "human",
@@ -1353,6 +1499,7 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
     session = {
         "session_key": f"antigravity:{conv_id}",
         "runtime": "antigravity",
+        "cli_input": Path(path).is_relative_to(ANTIGRAVITY_CLI_DIR),
         "session_id": conv_id,
         "parent_id": parent_id,
         "is_subagent": is_sub,
@@ -1371,143 +1518,186 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
     return session, turns
 
 
-def ingest_antigravity(con, *, force=False):
-    """Index all local Antigravity conversations (full JSONL when local, else local conversations_fts)."""
-    db_path = ANTIGRAVITY_DIR / "conversation_summaries.db"
-    brain_dir = ANTIGRAVITY_DIR / "brain"
-    summaries = {}
-    archived_ids = set()
-    fts_chunks = {}
+def _agy_is_agent(meta):
+    # Self-delegated jobs can have depth zero and no parent. An untitled chat
+    # alone is no evidence of delegation.
+    return bool(meta.get("agent_name") or meta.get("parent_conversation_id")
+                or (meta.get("nesting_depth") or 0) > 0)
 
-    if db_path.is_file():
-        acon = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
-        acon.row_factory = sqlite3.Row
+
+def _agy_summaries(root, cid=None):
+    db = root / "conversation_summaries.db"
+    if not db.is_file():
+        return {}
+    acon = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5.0)
+    acon.row_factory = sqlite3.Row
+    try:
+        columns = {r["name"] for r in acon.execute("PRAGMA table_info(conversation_summaries)")}
+        fields = ["conversation_id", "title", "workspace_uris", "last_modified_time",
+                  "last_user_input_time", "parent_conversation_id", "nesting_depth", "agent_name"]
+        sql = "SELECT " + ", ".join(k for k in fields if k in columns) + " FROM conversation_summaries"
+        if cid:
+            sql += " WHERE conversation_id=?"
+        summaries = {r["conversation_id"]: dict(r) for r in acon.execute(sql, (cid,) if cid else ())}
+        if cid:
+            return summaries
         try:
-            for r in acon.execute(
-                """
-                SELECT conversation_id, title, workspace_uris, last_modified_time,
-                       last_user_input_time, parent_conversation_id, nesting_depth
-                  FROM conversation_summaries
-                """
-            ):
-                summaries[r["conversation_id"]] = dict(r)
-            try:
-                for r in acon.execute(
-                    "SELECT conversation_id FROM conversations_fts WHERE archived = 1"
-                ):
-                    archived_ids.add(r[0])
-                for r in acon.execute(
-                    """
-                    SELECT conversation_id, chunk_index, last_modified_time, user_body, agent_body
-                      FROM conversations_fts
-                     WHERE chunk_index >= 0
-                     ORDER BY conversation_id, chunk_index ASC
-                    """
-                ):
-                    fts_chunks.setdefault(r["conversation_id"], []).append(dict(r))
-            except sqlite3.Error:
-                pass
-        finally:
-            acon.close()
-
-    # Propagate archived flag from root to child subagents
-    for cid, meta in summaries.items():
-        cur = cid
+            archived = {r[0] for r in acon.execute(
+                "SELECT conversation_id FROM conversations_fts WHERE archived=1"
+            )}
+        except sqlite3.OperationalError:
+            return summaries
+    finally:
+        acon.close()
+    for key, meta in summaries.items():
+        cur = key
         for _ in range(8):
-            p = (summaries.get(cur) or {}).get("parent_conversation_id")
-            if not p:
+            parent = summaries.get(cur, {}).get("parent_conversation_id")
+            if not parent:
                 break
-            cur = p
-        meta["archived"] = cur in archived_ids
+            cur = parent
+        meta["archived"] = cur in archived
+    return summaries
 
-    all_cids = set(summaries.keys())
-    if brain_dir.is_dir():
-        for entry in brain_dir.iterdir():
-            if entry.is_dir() and UUID_RE.fullmatch(entry.name):
-                all_cids.add(entry.name)
 
-    indexed = skipped = dataless_fallback = 0
-    for cid in sorted(all_cids):
-        meta = summaries.get(cid, {"conversation_id": cid, "archived": cid in archived_ids})
-        logs_dir = brain_dir / cid / ".system_generated" / "logs"
+def _agy_refresh_metadata(con, key, row, meta):
+    """A move or a later summary can change identity without changing a byte of JSONL."""
+    sub = int(_agy_is_agent(meta))
+    cwd = _agy_workspace_cwd(meta.get("workspace_uris")) or row["cwd"]
+    values = (meta.get("title") or row["title"], meta.get("parent_conversation_id") or None,
+              sub, cwd, _project_from_cwd(cwd) or row["project"], int(meta.get("archived", row["archived"])))
+    if values == tuple(row[k] for k in ("title", "parent_id", "is_subagent", "cwd", "project", "archived")):
+        return False
+    con.execute("""
+        UPDATE sessions SET title=?, parent_id=?, is_subagent=?, cwd=?, project=?, archived=?
+        WHERE session_key=?
+    """, (*values, key))
+    if sub != row["is_subagent"]:
+        con.execute("UPDATE sources SET is_subagent=? WHERE source_key=?", (sub, key))
+        if sub:
+            con.execute("""
+                UPDATE turns INDEXED BY idx_turns_session_seq SET origin='agent_brief'
+                WHERE session_key=? AND role='user' AND origin IN ('human','attachment','queue_op')
+            """, (key,))
+    return True
+
+
+def _agy_fts_chunks(db_path):
+    chunks = {}
+    if not db_path.is_file():
+        return chunks
+    acon = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    try:
+        for cid, u, a in acon.execute("""
+            SELECT conversation_id, user_body, agent_body FROM conversations_fts
+             WHERE chunk_index >= 0 ORDER BY conversation_id, chunk_index
+        """):
+            chunks.setdefault(cid, []).append((u or "", a or ""))
+    except sqlite3.OperationalError:
+        pass
+    finally:
+        acon.close()
+    return chunks
+
+
+def ingest_antigravity(con, *, force=False, recent=False):
+    # Some desktop summaries point at the CLI's independent storage. A separate
+    # CLI log can also exist before either client has written a summary.
+    summaries = {}
+    roots = {}
+    for root in dict.fromkeys((ANTIGRAVITY_DIR, ANTIGRAVITY_CLI_DIR)):
+        if not root.is_dir():
+            continue
+        local = _agy_summaries(root)
+        for cid, meta in local.items():
+            if cid not in summaries or meta.get("title"):
+                summaries[cid] = meta
+            roots.setdefault(cid, root)
+        brain = root / "brain"
+        if brain.is_dir():
+            for name in os.listdir(brain):
+                if UUID_RE.fullmatch(name):
+                    roots[name] = root
+    existing = {r["session_id"]: r for r in con.execute("""
+        SELECT session_id, title, parent_id, is_subagent, cwd, project, archived, raw_path
+          FROM sessions WHERE runtime='antigravity'
+    """)}
+    indexed = skipped = fallback = repaired = 0
+    fts = {}
+    for cid, root in roots.items():
+        key = f"antigravity:{cid}"
+        meta = summaries.get(cid, {})
+        row = existing.get(cid)
+        if row and meta and _agy_refresh_metadata(con, key, row, meta):
+            repaired += 1
+        logs = root / "brain" / cid / ".system_generated" / "logs"
+        # Never substitute a redacted log for an indexed full transcript.
+        previous = (row["raw_path"] or "") if row else ""
+        if recent and meta.get("archived") and previous.endswith(".jsonl"):
+            skipped += 1
+            continue
         chosen = None
-        for fname in ("transcript_full.jsonl", "transcript.jsonl"):
-            cand = logs_dir / fname
-            if cand.exists() and not is_dataless(cand):
-                chosen = cand
+        for name in ("transcript_full.jsonl", "transcript.jsonl"):
+            if name == "transcript.jsonl" and previous.endswith("/transcript_full.jsonl"):
+                break
+            path = logs / name
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            if not (getattr(st, "st_flags", 0) & SF_DATALESS):
+                chosen = path
                 break
         if chosen is not None:
-            st = safe_lstat(chosen)
-            if not st:
-                continue
-            source_key = f"antigravity:{cid}"
-            if not force and _source_current(con, source_key, st.st_mtime, st.st_size):
+            if not force and _source_current(con, key, st.st_mtime, st.st_size):
                 skipped += 1
                 continue
             session, turns = parse_antigravity_jsonl(chosen, conv_id=cid, summary_meta=meta)
-            upsert_session(con, source_key, session, turns)
-            indexed += 1
-            continue
-
-        # Raw JSONL is dataless or absent -> use local conversations_fts with ZERO iCloud I/O!
-        chunks = fts_chunks.get(cid)
-        if not chunks:
-            continue
-        source_key = f"antigravity:{cid}"
-        fts_size = sum(len(c["user_body"] or "") + len(c["agent_body"] or "") for c in chunks)
-        existing = con.execute(
-            "SELECT raw_path, raw_size FROM sources WHERE source_key = ?", (source_key,)
-        ).fetchone()
-        # Never downgrade a full JSONL index back to FTS fallback!
-        if existing and existing["raw_path"] and existing["raw_path"].endswith(".jsonl"):
-            skipped += 1
-            continue
-        if not force and existing and existing["raw_size"] == fts_size:
-            skipped += 1
-            continue
-
-        turns = []
-        raw_jsonl = logs_dir / "transcript_full.jsonl"
-        raw_path = os.path.realpath(raw_jsonl) if raw_jsonl.exists() else str(db_path)
-        ts = _iso_from_epoch(meta.get("last_modified_time"))
-        for c in chunks:
-            u = (c["user_body"] or "").strip()
-            a = (c["agent_body"] or "").strip()
-            if u:
-                turns.append({"role": "user", "origin": "human", "timestamp": ts, "text": u, "raw_path": raw_path})
-            if a:
-                turns.append({"role": "assistant", "origin": "assistant", "timestamp": ts, "text": a, "raw_path": raw_path})
-        cwd = _agy_workspace_cwd(meta.get("workspace_uris"))
-        session = {
-            "session_key": source_key,
-            "runtime": "antigravity",
-            "session_id": cid,
-            "parent_id": meta.get("parent_conversation_id") or None,
-            "is_subagent": bool(meta.get("parent_conversation_id")),
-            "title": (meta.get("title") or cid).strip(),
-            "project": _project_from_cwd(cwd),
-            "cwd": cwd,
-            "git_branch": "",
-            "model": "",
-            "started_at": _iso_from_epoch(meta.get("last_user_input_time")) or ts,
-            "ended_at": ts,
-            "archived": bool(meta.get("archived")),
-            "raw_path": raw_path,
-            "raw_mtime": 0.0,
-            "raw_size": fts_size,
-        }
-        upsert_session(con, source_key, session, turns)
+        else:
+            if previous.endswith(".jsonl"):
+                skipped += 1
+                continue
+            db = root / "conversation_summaries.db"
+            if db not in fts:
+                fts[db] = _agy_fts_chunks(db)
+            chunks = fts[db].get(cid)
+            if not chunks:
+                continue
+            size = sum(len(u) + len(a) for u, a in chunks)
+            if not force and _source_current(con, key, db.stat().st_mtime, size):
+                skipped += 1
+                continue
+            ts = _iso_from_epoch(meta.get("last_modified_time"))
+            turns = []
+            for user, assistant in chunks:
+                text, origin = _clean_agy_user(user)
+                if text:
+                    turns.append({"role": "user", "origin": origin, "timestamp": ts, "text": text})
+                if assistant.strip():
+                    turns.append({"role": "assistant", "origin": "assistant", "timestamp": ts,
+                                  "text": assistant.strip()})
+            cwd = _agy_workspace_cwd(meta.get("workspace_uris"))
+            session = {
+                "session_key": key, "runtime": "antigravity", "session_id": cid,
+                "cli_input": root == ANTIGRAVITY_CLI_DIR,
+                "parent_id": meta.get("parent_conversation_id") or None,
+                "is_subagent": _agy_is_agent(meta), "title": meta.get("title") or cid,
+                "project": _project_from_cwd(cwd), "cwd": cwd,
+                "started_at": _iso_from_epoch(meta.get("last_user_input_time")) or ts, "ended_at": ts,
+                "archived": bool(meta.get("archived")), "raw_path": str(db),
+                "raw_mtime": db.stat().st_mtime, "raw_size": size,
+            }
+            fallback += 1
+        upsert_session(con, key, session, turns)
         indexed += 1
-        dataless_fallback += 1
-
     con.commit()
-    return {"indexed": indexed, "skipped": skipped, "fts_fallback": dataless_fallback}
+    return {"indexed": indexed, "skipped": skipped, "fts_fallback": fallback, "metadata": repaired}
 
 
 # ---- OpenCode parser (local SQLite) -----------------------------------------
 
 
-def ingest_opencode(con, *, force=False):
+def ingest_opencode(con, *, force=False, recent=False):
     if not OPENCODE_DB.is_file():
         return {"indexed": 0, "skipped": 0}
     ocon = sqlite3.connect(f"file:{OPENCODE_DB}?mode=ro", uri=True, timeout=5.0)
@@ -1821,41 +2011,34 @@ def import_web_json(con, path, *, runtime="auto", project="web"):
 # ---- Commands ---------------------------------------------------------------
 
 
+def sync_local_index(con, *, runtime="all", force=False, recent=False):
+    """Keep manual, hourly and lookup-time ingestion on the same set of sources."""
+    summary = {}
+    for name, ingest in (("claude", ingest_claude), ("codex", ingest_codex_sqlite),
+                         ("antigravity", ingest_antigravity), ("opencode", ingest_opencode)):
+        if runtime not in ("all", name):
+            continue
+        key = "claude_local" if name == "claude" else name
+        try:
+            summary[key] = ingest(con, force=force, recent=recent)
+        except Exception as exc:
+            con.rollback()
+            summary[key] = {"failed": 1, "error": str(exc)}
+            sys.stderr.write(f"warn: index update failed for {name}: {exc}\n")
+    return summary
+
+
+def _refresh_lookup(con, args):
+    # An explicitly selected database is an independent snapshot or import.
+    if args.db == str(DEFAULT_DB) and not args.indexed_only:
+        sync_local_index(con, runtime=getattr(args, "runtime", None) or "all", recent=True)
+
+
 def cmd_update(args):
     con = open_db(args.db)
     try:
         rt = args.runtime
-        summary = {}
-        if rt in ("all", "codex"):
-            summary["codex"] = ingest_codex_sqlite(con, force=args.force)
-        if rt in ("all", "antigravity"):
-            summary["antigravity"] = ingest_antigravity(con, force=args.force)
-        if rt in ("all", "opencode"):
-            summary["opencode"] = ingest_opencode(con, force=args.force)
-        if rt in ("all", "claude"):
-            desktop_meta = load_claude_desktop_meta()
-            indexed = skipped = dataless = 0
-            for item in discover_claude_files():
-                if item["dataless"]:
-                    dataless += 1
-                    continue
-                if not args.force and _source_current(con, item["source_key"], item["mtime"], item["size"]):
-                    skipped += 1
-                    continue
-                try:
-                    session, turns = parse_claude_jsonl(
-                        item["path"],
-                        desktop_meta,
-                        is_subagent=item["is_subagent"],
-                        parent_id=item["parent_id"],
-                        project_hint=item["project_dir"],
-                    )
-                    upsert_session(con, item["source_key"], session, turns)
-                    indexed += 1
-                except Exception as exc:
-                    sys.stderr.write(f"warn: claude {item['path']}: {exc}\n")
-            con.commit()
-            summary["claude_local"] = {"indexed": indexed, "skipped": skipped, "dataless_pending": dataless}
+        summary = sync_local_index(con, runtime=rt, force=args.force)
         if rt in ("all", "samples") and LOCAL_MD_SAMPLES.is_dir():
             indexed = skipped = 0
             for p in sorted(LOCAL_MD_SAMPLES.glob("*.md")):
@@ -1879,7 +2062,7 @@ def cmd_update(args):
     else:
         for k, v in summary.items():
             print(f"{k:14s} {v}")
-    return 0
+    return int(any(v.get("failed") for v in summary.values()))
 
 
 def index_single_file(path, runtime, db_path=DEFAULT_DB, *, raw_path_override=None):
@@ -1890,7 +2073,7 @@ def index_single_file(path, runtime, db_path=DEFAULT_DB, *, raw_path_override=No
     try:
         p = Path(path)
         if runtime == "claude":
-            if not p.name.endswith(".jsonl"):
+            if not p.name.endswith(".jsonl") or p.name == "journal.jsonl":
                 return False
             desktop_meta = load_claude_desktop_meta()
             parts = p.parts
@@ -1912,7 +2095,17 @@ def index_single_file(path, runtime, db_path=DEFAULT_DB, *, raw_path_override=No
         elif runtime == "antigravity":
             if p.name not in ("transcript_full.jsonl", "transcript.jsonl"):
                 return False
-            session, turns = parse_antigravity_jsonl(str(p))
+            cid = next((part for part in reversed(p.parts) if UUID_RE.fullmatch(part)), None)
+            if p.name == "transcript.jsonl" and (
+                p.with_name("transcript_full.jsonl").exists() or con.execute(
+                    "SELECT 1 FROM sessions WHERE session_key=? AND raw_path LIKE '%/transcript_full.jsonl'",
+                    (f"antigravity:{cid}",)
+                ).fetchone()
+            ):
+                return False
+            root = ANTIGRAVITY_CLI_DIR if p.is_relative_to(ANTIGRAVITY_CLI_DIR) else ANTIGRAVITY_DIR
+            meta = _agy_summaries(root, cid).get(cid) if cid else None
+            session, turns = parse_antigravity_jsonl(str(p), conv_id=cid, summary_meta=meta)
         else:
             return False
         if raw_path_override:
@@ -2027,20 +2220,10 @@ def cmd_backfill_icloud(args):
         # Load Antigravity summaries once if needed
         agy_summaries = {}
         if any(x["kind"] == "antigravity" for x in queue):
-            adb = ANTIGRAVITY_DIR / "conversation_summaries.db"
-            if adb.is_file():
-                acon = sqlite3.connect(f"file:{adb}?mode=ro", uri=True, timeout=5.0)
-                acon.row_factory = sqlite3.Row
-                try:
-                    for r in acon.execute(
-                        "SELECT conversation_id, title, workspace_uris, last_modified_time, "
-                        "last_user_input_time, parent_conversation_id, nesting_depth FROM conversation_summaries"
-                    ):
-                        d = dict(r)
-                        d["archived"] = True
-                        agy_summaries[r["conversation_id"]] = d
-                finally:
-                    acon.close()
+            agy_summaries = _agy_summaries(ANTIGRAVITY_DIR)
+            for item in queue:
+                if item["kind"] == "antigravity":
+                    agy_summaries.setdefault(item["conv_id"], {})["archived"] = True
 
         # Partition into batches bounded by BOTH file count and total MB
         max_batch_bytes = int(args.max_batch_mb * 1024 * 1024)
@@ -2196,11 +2379,12 @@ def _escape_fts_query(raw):
 
 
 def cmd_search(args):
-    if not Path(args.db).is_file():
+    if not Path(args.db).is_file() and (args.db != str(DEFAULT_DB) or args.indexed_only):
         sys.stderr.write(f"Index not found at {args.db}. Run 'transcript-index update' first.\n")
         return 1
     con = open_db(args.db)
     try:
+        _refresh_lookup(con, args)
         where = []
         params = []
         if args.runtime:
@@ -2216,7 +2400,17 @@ def cmd_search(args):
             where.append("t.origin = ?")
             params.append(args.origin)
         if args.human_only:
-            where.append("t.role = 'user' AND t.origin IN ('human', 'queue_op', 'attachment')")
+            where.append("t.role = 'user' AND t.origin IN ('human', 'queue_op', 'attachment') AND s.is_subagent=0")
+            # Claude forks copy the parent's messages with the same precise timestamps.
+            # Keep the history in each session but return each original utterance once.
+            where.append("""(s.runtime <> 'claude' OR NOT EXISTS (
+                SELECT 1 FROM turns d INDEXED BY idx_turns_timestamp
+                  JOIN sessions ds ON ds.session_key=d.session_key
+                 WHERE d.timestamp=t.timestamp AND d.text=t.text AND d.role=t.role
+                   AND d.origin=t.origin AND ds.runtime=s.runtime AND ds.project=s.project
+                   AND ds.session_key<>s.session_key AND ds.is_subagent=0
+                   AND (ds.title LIKE 'btw:%', d.id) < (s.title LIKE 'btw:%', t.id)
+            ))""")
         if args.no_subagents:
             where.append("s.is_subagent = 0")
         if args.no_tools:
@@ -2315,6 +2509,7 @@ def _resolve_session(con, key_or_id):
 def cmd_show(args):
     con = open_db(args.db)
     try:
+        _refresh_lookup(con, args)
         sess = _resolve_session(con, args.session)
         if not sess:
             return 1
@@ -2404,11 +2599,12 @@ def cmd_drilldown(args):
 
 
 def cmd_stats(args):
-    if not Path(args.db).is_file():
+    if not Path(args.db).is_file() and (args.db != str(DEFAULT_DB) or args.indexed_only):
         print(f"No index database yet at {args.db}")
         return 0
     con = open_db(args.db)
     try:
+        _refresh_lookup(con, args)
         db_bytes = os.path.getsize(args.db)
         rows = con.execute(
             """
@@ -2475,7 +2671,8 @@ def main(argv=None):
     p_search.add_argument("--runtime", choices=["claude", "codex", "antigravity", "opencode", "markdown", "claude_web", "chatgpt"])
     p_search.add_argument("--project", help="filter by project name substring")
     p_search.add_argument("--role", choices=["user", "assistant", "tool_summary"])
-    p_search.add_argument("--origin", choices=["human", "queue_op", "attachment", "wrap_up_button", "agent_brief", "relay", "assistant", "tool"])
+    p_search.add_argument("--origin", choices=[*HUMAN_ORIGINS, "wrap_up_button", "agent_brief",
+                                               "relay", "system", "cli_input", "assistant", "tool"])
     p_search.add_argument("--human-only", action="store_true", help="only Derek's typed prompts (excludes wrap-up clicks, relays, agent briefs, assistant, tools)")
     p_search.add_argument("--no-subagents", action="store_true", help="exclude subagent sessions")
     p_search.add_argument("--no-tools", action="store_true", help="exclude tool_summary turns")
@@ -2535,6 +2732,10 @@ def main(argv=None):
     p_st = sub.add_parser("stats", help="show index size, session counts, and date coverage")
     p_st.add_argument("--json", action="store_true")
     p_st.set_defaults(func=cmd_stats)
+
+    for command in (p_search, p_show, p_st):
+        command.add_argument("--indexed-only", action="store_true",
+                             help="use the stored index without checking for new local messages")
 
     args = ap.parse_args(argv)
     if not args.cmd:

@@ -7,9 +7,8 @@ exports.
 Raw multi-gigabyte transcripts remain offloaded in `iCloud Drive/Agent transcripts/`.
 Clean spoken dialogue, session metadata, compact tool ledgers (commands and
 files touched without multi-MB stdout or base64 pixels), provenance flags, and
-exact raw byte offsets live locally in `~/.local/share/transcript-index/index.db`
-so searching months of history takes milliseconds and downloads zero bytes from
-iCloud.
+raw byte offsets live locally in `~/.local/share/transcript-index/index.db`.
+Search and session lookup leave offloaded files in iCloud.
 
 ## Quick usage
 
@@ -18,8 +17,9 @@ iCloud.
 transcript-index search "calibration curve"
 transcript-index search "Popper" --human-only --sort newest
 transcript-index search "bezel" --runtime codex --project homesodamachine --no-tools
+jsonl2md search '"plugin working"' --project bomcad --human-only
 
-# Inspect a matching session locally (zero iCloud I/O)
+# Inspect a matching session locally
 transcript-index show claude:<uuid> --around 14 --context 5
 
 # Drill into raw JSONL around one hit (hydrates ONLY that 1 file, then re-evicts)
@@ -41,22 +41,34 @@ transcript-index stats
 
 ## Provenance flags (`origin`)
 
-Every indexed turn records its `origin` so agents never confuse harness-injected
-text with Derek's own words:
+The `origin` field records how the message entered the conversation.
 
 - `human`: normal typed user message
 - `queue_op`: Claude Code `queue-operation` (`enqueue`) message (deduplicated against following identical `user` records)
 - `attachment`: user prompt carrying attached screenshots/files (preserving `## My request:` text)
 - `wrap_up_button`: click on a Claude `mcp__ccd_turn__wrap_up` button (agent-authored prose)
-- `agent_brief`: opening brief of a subagent or spawned helper thread
-- `relay`: `/relay` or `<cross-session-message>` / `<codex_delegation>` traffic
+- `agent_brief`: input to a delegated agent, including Antigravity jobs with an agent name and no parent
+- `relay`: cross-session traffic and agent handoffs
+- `system`: automated check-ins, continuation summaries, and client notices
+- `cli_input`: Antigravity CLI input, which can come from a person or a script
 - `assistant`: visible assistant prose
 - `tool`: compact per-turn tool ledger (commands run, file paths read/edited, URLs fetched)
 
-Pass `--human-only` to search strictly across `human`, `queue_op`, and `attachment`.
+Pass `--human-only` to search `human`, `queue_op`, and `attachment` in main sessions.
+Search collapses Claude messages inherited by forks when project, timestamp,
+origin and text match. Each session still retains its copy in `show`. For a
+CLI conversation use `--origin cli_input`. The project filter matches the
+recorded project name. Omit it when looking for a discussion in another workspace.
 
 ## Automatic updates
 
-`offload/transcript_offload.py` calls `index_single_file()` right before moving
-and evicting each local transcript file, and runs an incremental local sync on
-hourly `--apply` runs.
+`search`, `show` and `stats` refresh the default index from local sessions first.
+`jsonl2md search` uses the same path. A runtime filter limits the refresh to
+that app. Use `--indexed-only` for a query against the stored snapshot. A
+separate database passed with `--db` also skips automatic imports.
+
+The hourly offload job and `transcript-index update` reconcile Claude Code,
+Codex, Antigravity desktop and CLI, and OpenCode. A failure in one app produces
+a warning and the other apps still refresh. Before a transcript moves to iCloud,
+the offload job indexes its local contents. Antigravity summaries can repair
+titles and agent labels even when the full log is offline.

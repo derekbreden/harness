@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Unit tests for transcript_index.py (isolated temp DB and synthetic fixtures)."""
 
+from contextlib import closing, redirect_stderr, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -17,9 +19,151 @@ class TranscriptIndexTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="ti-test-")
         self.root = Path(self.tmp.name)
         self.db_path = self.root / "index.db"
+        self.enterContext(patch.multiple(
+            ti, DEFAULT_DB=self.db_path, CLAUDE_PROJECTS=self.root / "projects",
+            CLAUDE_APP_SESSIONS=self.root / "desktop", CODEX_HOME=self.root / "codex",
+            ANTIGRAVITY_DIR=self.root / "antigravity", ANTIGRAVITY_CLI_DIR=self.root / "cli",
+            AGENT_TRANSCRIPTS=self.root / "cloud", OPENCODE_DB=self.root / "opencode.db",
+            LOCAL_MD_SAMPLES=self.root / "samples",
+        ))
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def lookup(self, *args):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(ti.main([*args, "--json"]), 0)
+        return json.loads(out.getvalue())
+
+    def write_records(self, path, *records):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as fh:
+            for record in records:
+                fh.write(json.dumps(record) + "\n")
+
+    def test_hourly_sync_and_lookup_refresh_claude_and_deduplicate_forks(self):
+        project = ti.CLAUDE_PROJECTS / "-Users-x-Developer-widget"
+        first = {"type": "user", "message": {"content": "cobalt before"},
+                 "timestamp": "2026-01-01T01:00:00.123Z"}
+        self.write_records(project / "original.jsonl", first)
+        with closing(ti.open_db(self.db_path)) as con:
+            self.assertEqual(ti.sync_local_index(con)["claude_local"]["indexed"], 1)
+        self.write_records(project / "fork.jsonl", first)
+        self.write_records(project / "original.jsonl",
+                           {"type": "queue-operation", "operation": "enqueue", "content": "cobalt later"})
+        self.assertEqual(self.lookup("search", "later", "--indexed-only"), [])
+        hits = self.lookup("search", "cobalt", "--project", "widget", "--human-only")
+        self.assertEqual(sorted(r["snip"] for r in hits), ["[cobalt] before", "[cobalt] later"])
+        self.assertEqual(len(self.lookup("search", "cobalt")), 3)
+        self.assertEqual(len(self.lookup("show", "claude:original", "--human-only")["turns"]), 2)
+        with closing(ti.open_db(self.db_path)) as con:
+            self.assertEqual(ti.sync_local_index(con)["claude_local"]["skipped"], 2)
+
+    def test_claude_scheduled_and_wrap_up_queue_entries(self):
+        p = ti.CLAUDE_PROJECTS / "example" / "live.jsonl"
+        self.write_records(p,
+            {"type": "queue-operation", "operation": "enqueue", "content": "automated check"},
+            {"type": "user", "turnOrigin": "scheduled", "isMeta": True,
+             "message": {"content": "automated check"}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "name": "mcp__ccd_turn__wrap_up",
+                 "input": {"actions": [{"label": "Next check"}]}}]}},
+            {"type": "queue-operation", "operation": "enqueue", "content": "Next check"},
+            {"type": "user", "message": {"content": "Next check"}},
+            {"type": "queue-operation", "operation": "enqueue", "content": "Real check"})
+        self.assertEqual([r["snip"] for r in self.lookup("search", "check", "--human-only")],
+                         ["Real [check]"])
+        self.assertEqual({r["origin"] for r in self.lookup("search", "check")},
+                         {"system", "wrap_up_button", "queue_op"})
+
+    def test_offloaded_user_turn_migration_is_idempotent(self):
+        with closing(sqlite3.connect(self.db_path)) as con:
+            con.executescript(ti.SCHEMA_SQL)
+            con.execute("INSERT INTO sessions(session_key,runtime,session_id,user_chars) "
+                        "VALUES('codex:old','codex','old',999)")
+            messages = [
+                '<heartbeat>tick</heartbeat>', '<agent-message from="job">brief</agent-message>',
+                "This session is being continued from a previous conversation that ran out of context.",
+                '<send_user_message_question_reply>[{"question":"leak","answer":"teal"}]'
+                '</send_user_message_question_reply>',
+                '<in-app-browser-context>leak</in-app-browser-context>\n## My request:\nblue',
+                '<!-- reply 1 -->\n> leak\n\ngreen', 'You are helping with a real request.',
+            ]
+            con.executemany("INSERT INTO turns(session_key,seq,role,origin,text,byte_offset) "
+                            "VALUES('codex:old',?,'user','human',?,123)",
+                            enumerate(messages, 1))
+            con.commit()
+        for _ in range(2):
+            turns = self.lookup("show", "codex:old", "--human-only")["turns"]
+            self.assertEqual([t["text"] for t in turns], ["teal", "blue", "green", messages[-1]])
+            self.assertTrue(all(t["byte_offset"] == 123 for t in turns))
+            self.assertEqual(self.lookup("search", "leak", "--human-only"), [])
+            self.assertEqual(len(self.lookup("search", "tick")), 1)
+            self.assertEqual(len(self.lookup("search", "teal")), 1)
+
+    def test_codex_discovery_append_and_attachment_only(self):
+        ti.CODEX_HOME.mkdir()
+        with closing(sqlite3.connect(ti.CODEX_HOME / "state_5.sqlite")) as state:
+            state.execute("""CREATE TABLE threads(id, rollout_path, created_at, updated_at, source,
+                            cwd, title, name, model, reasoning_effort, git_branch, archived)""")
+            state.execute("INSERT INTO threads VALUES('a','',1,2,'vscode','/widget','Test','','','','',0)")
+            state.commit()
+        with closing(sqlite3.connect(ti.CODEX_HOME / "thread_history_1.sqlite")) as history:
+            history.execute("""CREATE TABLE thread_items(thread_id,turn_id,item_type,created_at_ms,
+                               item_json,rollout_ordinal)""")
+            for seq, text in enumerate((
+                "cobalt", "cobalt again", "# Files mentioned by the user:\n\n## delta.jpg: /tmp/delta.jpg\n## My request:\n"
+            ), 1):
+                item = {"content": [{"type": "text", "text": text}]}
+                history.execute("INSERT INTO thread_items VALUES('a',1,'userMessage',123,?,?)",
+                                (json.dumps(item), seq))
+                history.commit()
+                hits = self.lookup("search", "cobalt OR delta", "--human-only", "--project", "widget")
+                self.assertEqual(len(hits), seq)
+            self.assertEqual(self.lookup("search", "delta")[0]["origin"], "attachment")
+
+    def test_antigravity_identity_on_archive_repair_and_fts_fallback(self):
+        root = ti.ANTIGRAVITY_DIR
+        cid = "11111111-1111-1111-1111-111111111111"
+        full = root / "brain" / cid / ".system_generated" / "logs" / "transcript_full.jsonl"
+        short = full.with_name("transcript.jsonl")
+        self.write_records(full, {"type": "USER_INPUT", "content": "cobalt full"})
+        self.write_records(short, {"type": "USER_INPUT", "content": "cobalt abbreviated"})
+        self.assertTrue(ti.index_single_file(full, "antigravity", self.db_path))
+        self.assertFalse(ti.index_single_file(short, "antigravity", self.db_path))
+        self.assertEqual(len(self.lookup("search", "cobalt", "--human-only")), 1)
+        full.unlink()
+        with closing(sqlite3.connect(root / "conversation_summaries.db")) as db:
+            db.execute("""CREATE TABLE conversation_summaries(conversation_id,title,workspace_uris,
+                          parent_conversation_id,nesting_depth,agent_name)""")
+            db.executemany("INSERT INTO conversation_summaries VALUES(?,?,'file:///widget',?,?,?)",
+                           [(cid, "Archived", "", 0, "self"), ("child", "", cid, 1, "helper"),
+                            ("untitled", "", "", 0, "")])
+            db.execute("CREATE TABLE conversations_fts(conversation_id,chunk_index,archived,user_body,agent_body)")
+            db.executemany("INSERT INTO conversations_fts VALUES(?,0,1,?,'')",
+                           [(cid, "cobalt fallback"), ("child", "cobalt delegated"), ("untitled", "cobalt human")])
+            db.commit()
+        self.assertEqual([h["snip"] for h in self.lookup("search", "cobalt", "--human-only")],
+                         ["[cobalt] human"])
+        hits = self.lookup("search", "cobalt", "--origin", "agent_brief", "--project", "widget")
+        self.assertEqual(sorted(r["snip"] for r in hits), ["[cobalt] delegated", "[cobalt] full"])
+        self.assertTrue(all(r["is_subagent"] for r in hits))
+        self.assertEqual(len(self.lookup("search", "cobalt", "--no-subagents")), 1)
+        self.assertEqual(self.lookup("show", cid)["session"]["title"], "Archived")
+        self.write_records(full, {"type": "USER_INPUT", "content": "cobalt updated"})
+        self.assertTrue(ti.index_single_file(full, "antigravity", self.db_path, raw_path_override="offloaded.jsonl"))
+        self.assertEqual(self.lookup("show", cid, "--indexed-only")["turns"][0]["origin"], "agent_brief")
+
+    def test_cli_inputs_searchable_and_backend_failures_isolated(self):
+        cid = "22222222-1111-1111-1111-111111111111"
+        self.write_records(ti.ANTIGRAVITY_CLI_DIR / "brain" / cid / ".system_generated" /
+                           "logs" / "transcript_full.jsonl", {"type": "USER_INPUT", "content": "indigo"})
+        with patch.object(ti, "ingest_codex_sqlite", side_effect=sqlite3.OperationalError("busy")):
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.lookup("search", "indigo")[0]["origin"], "cli_input")
+            self.assertIn("busy", err.getvalue())
+        self.assertEqual(self.lookup("search", "indigo", "--human-only"), [])
 
     def test_claude_queue_op_wrap_up_subagent_and_tool_ledger(self):
         jsonl = self.root / "11111111-2222-3333-4444-555555555555.jsonl"

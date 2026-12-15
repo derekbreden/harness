@@ -102,9 +102,8 @@ def sync_local_index():
     try:
         con = ti.open_db()
         try:
-            ti.ingest_codex_sqlite(con)
-            ti.ingest_antigravity(con)
-            ti.ingest_opencode(con)
+            summary = ti.sync_local_index(con)
+            print(f"  index sync: {summary}")
         finally:
             con.close()
     except Exception as e:
