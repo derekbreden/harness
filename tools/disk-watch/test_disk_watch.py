@@ -8,6 +8,7 @@ import os
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -111,8 +112,98 @@ class PlanTest(unittest.TestCase):
         garbage, _ = self.plan(running=f"rustc --extern app={self.app_old}/out/libapp.rlib")
         self.assertNotIn(self.app_old, garbage)
 
+    def test_a_rebuild_during_the_wait_stays(self):
+        u = next(u for u in dw.scan_root(self.root) if u.path == self.app_old)
+        self.assertTrue(dw.unchanged(u))
+        (u.path / "fingerprint/invoked.timestamp").touch()
+        self.assertFalse(dw.unchanged(u))
+
+    def test_cargo_in_a_temporary_directory_uses_both_spellings(self):
+        root = Path("/private/tmp/repo-test/target")
+        with patch.object(dw, "run", return_value="CARGO_TARGET_DIR=/tmp/repo-test/target"):
+            self.assertEqual(dw.busy_roots({root}, [(1, 0, "cargo build")]), {root})
+
 
 class ScratchTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.workspace = Path(tmp.name).resolve()
+        self.pad = self.workspace / "scratchpad"
+        self.root = self.pad / "target-journey"
+        (self.root / "debug").mkdir(parents=True)
+        (self.root / ".rustc_info.json").touch()
+        (self.root / "debug/.cargo-lock").touch()
+        self.binary = self.pad / "bin/bomcad-before"
+        self.binary.parent.mkdir()
+        self.binary.write_bytes(bytes.fromhex("cffaedfe"))
+        self.binary.chmod(0o755)
+        self.item = {"path": self.workspace, "title": "reader", "archived": False}
+
+    def candidates(self, *, apps=frozenset({"Codex"}), opened=frozenset({"/dev/null"}),
+                   commands="codex", age=4):
+        return dict(dw.scratch_cleanup([self.item], time.time() + 3600 * age, apps, opened, commands))
+
+    def test_unarchived_is_not_running(self):
+        (self.pad / "report.md").touch()
+        (self.pad / "bin/bomcad-owner").write_text("keep")
+        (self.pad / "bin/bomcad-after2").symlink_to(self.binary)
+        self.assertEqual(set(self.candidates()), {self.root, self.binary})
+        self.assertFalse(self.candidates(age=1))
+
+    def test_live_or_unknown_activity_protects_a_session(self):
+        self.assertFalse(self.candidates(apps={"Claude"}))
+        self.assertFalse(self.candidates(apps=None))
+        self.assertFalse(self.candidates(opened=None))
+        self.assertFalse(self.candidates(commands=""))
+        self.assertFalse(self.candidates(commands=f"run {self.binary}"))
+        self.assertFalse(self.candidates(opened={str(self.pad / "test.log")}))
+        self.assertTrue(dw.references(Path("/private/tmp/example"), {"/tmp/example/file"}, "test"))
+
+    def test_archive_and_target_with_a_checkout_stay(self):
+        self.item["archived"] = True
+        self.assertIn(self.workspace, self.candidates(age=25))
+        (self.root / "debug/.git").write_text("gitdir: elsewhere")
+        self.assertEqual(set(self.candidates(age=25)), {self.binary})
+
+    def test_archived_reports_stay_beside_removable_builds(self):
+        self.item["archived"] = True
+        (self.pad / "report.md").write_text("keep")
+        self.assertEqual(set(self.candidates(age=25)), {self.root, self.binary})
+
+    def test_unfamiliar_target_contents_stay(self):
+        (self.root / "project").mkdir()
+        self.assertNotIn(self.root, self.candidates())
+
+    def test_only_replaced_web_assets_go(self):
+        dist = self.pad / "devws/dist"
+        (dist / "assets").mkdir(parents=True)
+        (dist / "index.html").write_text('<script src="assets/index-abCd_E-1.js"></script>')
+        for name in ("index-abCd_E-1.js", "index-12345678.js", "vendor-12345678.js", "index-abcdefgh.css"):
+            (dist / "assets" / name).touch()
+        self.assertEqual(set(self.candidates()), {self.root, self.binary, dist / "assets/index-12345678.js"})
+
+    def test_compiler_and_updater_caches_need_idle_owners(self):
+        cache = self.workspace / "ModuleCache"
+        cache.mkdir()
+        package = self.workspace / ("b" * 64)
+        package.write_bytes(b"Cr24 payload")
+        with patch.object(dw, "module_cache", return_value=cache), patch.object(dw, "UPDATER", self.workspace):
+            def pending(cmd, age=25):
+                return dict(dw.idle_caches(time.time() + age * 3600, {"/dev/null"}, cmd))
+            self.assertEqual(set(pending("codex")), {cache, package})
+            self.assertFalse(pending("codex", 12))
+            self.assertNotIn(cache, pending("/bin/clang -c"))
+            self.assertNotIn(package, pending(str(package)))
+
+    def test_protect_workspace_and_busy_temporary_builds_under_pressure(self):
+        with patch.object(dw, "STALE_GLOBS", ()), patch.object(dw, "DEVELOPER", self.workspace / "repos"):
+            def pending(repo, opened):
+                return list(dw.stale_folders([self.root], time.time() + 25 * 3600, repo, opened, "codex"))
+            self.assertFalse(pending(self.workspace, {"/dev/null"}))
+            self.assertFalse(pending(Path("/elsewhere"), {str(self.pad / "serve.py")}))
+            self.assertEqual(pending(Path("/elsewhere"), {"/dev/null"}), [self.root])
+
     def test_short_scratch_id_matches_what_claude_code_uses(self):
         # Observed 2026-12-14: this session id's scratch folder was /private/tmp/claude-501/s/137277494281.
         self.assertEqual(dw.short_scratch_id("90c8d3c7-9948-4f89-b66e-4ec6f28b3550"), "137277494281")

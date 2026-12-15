@@ -14,9 +14,8 @@ transcripts/codex/archived_sessions". A rollout the Codex app has unarchived
 into ~/.codex/sessions gets its file back on the next run.
 
 An Antigravity conversation archived in ~/.gemini/antigravity/conversation_summaries.db
-(and its child subagents) moves .jsonl, .log, and output.txt files of 64 KB or
-more under ~/.gemini/antigravity/brain/<uuid>/.system_generated/, non-transcript
-files of 256 KB or more under .system_generated/ and scratch/, and idle
+(and its child subagents) moves logs, scratch and generated media of 64 KB or
+more under ~/.gemini/antigravity/brain/<uuid>/, and idle
 checkpointed ~/.gemini/antigravity/conversations/<uuid>.db files of 64 KB or
 more (with no non-empty -wal sidecar) into "Agent transcripts/antigravity/"
 once idle for --hours, leaving symlinks in place. Unarchived conversations get
@@ -63,7 +62,8 @@ ANTIGRAVITY_MIRROR = ICLOUD / "antigravity" / "brain"
 ANTIGRAVITY_CONV_MIRROR = ICLOUD / "antigravity" / "conversations"
 LOCK = Path.home() / ".config" / "transcript-offload" / "lock"
 MIN_BYTES = 64 * 1024
-MEDIA_MIN_BYTES = 256 * 1024
+MEDIA = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".wav", ".mp3", ".mp4", ".webm", ".mov", ".pdf", ".html"}
+ARCHIVE_BATCH = 1200
 SF_DATALESS = 0x40000000  # st_flags bit of a file whose data lives only in iCloud
 SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 INDEX_DIR = Path(__file__).resolve().parent.parent / "transcript-index"
@@ -179,13 +179,18 @@ def offloadable(path, project):
 
 def offload(path, dst, runtime=None):
     """Index if applicable, then move a file to dst in iCloud Drive and leave a symlink; never overwrite."""
-    if dst.exists() or dst.is_symlink():
-        dst = dst.with_name(f"{dst.stem}.{time.strftime('%Y%m%d-%H%M%S')}{dst.suffix}")
+    if os.path.lexists(dst):
+        dst = dst.with_name(f"{dst.stem}.{time.time_ns()}{dst.suffix}")
     if runtime:
         index_before_offload(path, dst, runtime)
     dst.parent.mkdir(parents=True, exist_ok=True)
     os.rename(path, dst)
-    os.symlink(dst, path)
+    try:
+        os.symlink(dst, path)
+    except OSError:
+        if not os.path.lexists(path):
+            os.rename(dst, path)
+        raise
 
 
 def restore(link):
@@ -244,8 +249,8 @@ def codex(args, cutoff, stamp):
     return failed
 
 
-def antigravity_unarchived():
-    """Root and child conversation ids that are still unarchived in Antigravity's sidebar, or None."""
+def antigravity_archives():
+    """Return the archive state of known conversations, following children to their root."""
     db_path = ANTIGRAVITY / "conversation_summaries.db"
     if not db_path.is_file():
         return None
@@ -266,17 +271,33 @@ def antigravity_unarchived():
         return None
     if not all_ids:
         return None
-    keep = set()
+    states = {}
     for cid in all_ids:
         cur = cid
-        for _ in range(8):
-            p = parents.get(cur)
-            if not p:
-                break
-            cur = p
-        if cur not in archived:
-            keep.add(cid)
-    return keep
+        seen = set()
+        while cur in parents and parents[cur] and cur not in seen:
+            seen.add(cur)
+            cur = parents[cur]
+        if cur in parents and cur not in seen:
+            states[cid] = cur in archived
+    return states
+
+
+def archive_files(entry, *, restoring=False):
+    """Generated files in one conversation. Never enter uploads or linked directories."""
+    for root, dirs, names in os.walk(entry):
+        folder = Path(root)
+        generated = (folder.relative_to(entry).parts or ("",))[0] in {".system_generated", "scratch"}
+        # Previous runs could put links inside hidden generated folders.
+        legacy = restoring and generated
+        dirs[:] = [d for d in dirs if d != ".user_uploaded" and not (folder / d).is_symlink()
+                   and (legacy or not d.startswith(".") or d == ".system_generated")]
+        for name in names:
+            if name.startswith(".") and not legacy:
+                continue
+            path = folder / name
+            if generated or path.suffix.lower() in MEDIA:
+                yield path
 
 
 def antigravity(args, cutoff, stamp):
@@ -284,25 +305,19 @@ def antigravity(args, cutoff, stamp):
     brain = ANTIGRAVITY / "brain"
     if not brain.is_dir():
         return 0
-    shown = antigravity_unarchived()
-    if shown is None:
-        return 0
+    states = antigravity_archives()
+    if not states:
+        print(f"{stamp} :: Antigravity archive state unavailable, skipping")
+        return 1
     moved = moved_bytes = restored = failed = 0
+    todo = []
     for entry in sorted(brain.iterdir()):
-        if not entry.is_dir() or not SESSION.fullmatch(entry.name):
+        if entry.name not in states or entry.is_symlink() or not entry.is_dir() or not SESSION.fullmatch(entry.name):
             continue
-        roots = [entry / ".system_generated", entry / "scratch"]
-        files = []
-        for root in roots:
-            if not root.is_dir() or root.is_symlink():
-                continue
-            for dirpath, _, names in os.walk(root):
-                for name in names:
-                    if name != ".DS_Store":
-                        files.append(Path(dirpath) / name)
+        files = list(archive_files(entry, restoring=not states[entry.name]))
         if not files:
             continue
-        if entry.name in shown:
+        if not states[entry.name]:
             for f in files:
                 if not (f.is_symlink() and Path(os.readlink(f)).is_relative_to(ANTIGRAVITY_MIRROR)):
                     continue
@@ -318,7 +333,6 @@ def antigravity(args, cutoff, stamp):
         newest = max(map(last_write, files), default=0)
         if newest >= cutoff:
             continue
-        todo = []
         for f in files:
             if f.is_symlink() or not f.is_file():
                 continue
@@ -326,34 +340,37 @@ def antigravity(args, cutoff, stamp):
                 size = f.lstat().st_size
             except OSError:
                 continue
-            in_sysgen = f.relative_to(entry).parts[0] == ".system_generated"
-            is_transcript = in_sysgen and (
-                f.suffix == ".jsonl" or f.name == "output.txt" or f.suffix == ".log"
-            )
-            thresh = MIN_BYTES if is_transcript else MEDIA_MIN_BYTES
-            if size >= thresh:
-                todo.append((f, size, is_transcript))
-        for f, size, is_transcript in todo:
-            if args.apply:
-                try:
-                    offload(
-                        f,
-                        ANTIGRAVITY_MIRROR / f.relative_to(brain),
-                        runtime="antigravity" if is_transcript else None,
-                    )
-                except OSError as e:
-                    print(f"  failed  {f}: {e}")
-                    failed += 1
+            if size >= MIN_BYTES:
+                todo.append((size, f))
+    # Each uploaded item requires a separate iCloud eviction request.
+    todo.sort(reverse=True)
+    for size, f in todo[:ARCHIVE_BATCH]:
+        if args.apply:
+            try:
+                if f.is_symlink() or f.lstat().st_mtime >= cutoff:
                     continue
-            moved += 1
-            moved_bytes += size
+                transcript = f.name in {"transcript_full.jsonl", "transcript.jsonl"}
+                offload(f, ANTIGRAVITY_MIRROR / f.relative_to(brain),
+                        runtime="antigravity" if transcript else None)
+            except OSError as e:
+                print(f"  failed  {f}: {e}")
+                failed += 1
+                continue
+        moved += 1
+        moved_bytes += size
+    remainder = todo[ARCHIVE_BATCH:]
+    if remainder:
+        print(f"{stamp} :: Antigravity queued {sum(size for size, _ in remainder) / 1e9:.2f} GB "
+              f"in {len(remainder)} file(s) for later runs")
     convs = ANTIGRAVITY / "conversations"
     conv_moved = conv_bytes = conv_restored = 0
     if convs.is_dir():
         for f in sorted(convs.iterdir()):
             if f.suffix != ".db" or not SESSION.fullmatch(f.stem):
                 continue
-            if f.stem in shown:
+            if f.stem not in states:
+                continue
+            if not states[f.stem]:
                 if not (f.is_symlink() and Path(os.readlink(f)).is_relative_to(ANTIGRAVITY_CONV_MIRROR)):
                     continue
                 if args.apply:
@@ -376,7 +393,7 @@ def antigravity(args, cutoff, stamp):
             wal = convs / f"{f.name}-wal"
             shm = convs / f"{f.name}-shm"
             try:
-                if wal.exists() and not wal.is_symlink() and wal.lstat().st_size > 0:
+                if wal.is_symlink() or shm.is_symlink() or (wal.exists() and wal.lstat().st_size > 0):
                     continue
             except OSError:
                 continue
@@ -407,7 +424,7 @@ def resident(cutoff):
                 continue
             p = Path(dirpath) / name
             st = p.lstat()
-            if st.st_blocks and not st.st_flags & SF_DATALESS and st.st_mtime < cutoff:
+            if not p.is_symlink() and st.st_blocks and not st.st_flags & SF_DATALESS and st.st_mtime < cutoff:
                 yield p, st.st_blocks * 512
 
 

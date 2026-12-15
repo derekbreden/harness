@@ -15,18 +15,20 @@ A Codex rollout of 64 KB or more in `~/.codex/archived_sessions` moves to
 without a write, with a symlink in its place. A rollout the Codex app has
 unarchived into `~/.codex/sessions` gets its file back on the next run.
 
-An Antigravity conversation archived in
-`~/.gemini/antigravity/conversation_summaries.db` (along with its child
-subagents) moves its `.jsonl` logs, `.log` files, and `output.txt` step outputs
-of 64 KB or more under `~/.gemini/antigravity/brain/<uuid>/.system_generated/`,
-non-transcript files of 256 KB or more under `.system_generated/` and
-`scratch/`, and idle checkpointed `~/.gemini/antigravity/conversations/<uuid>.db`
-files of 64 KB or more (skipping any with a non-empty `-wal` sidecar) to
-`iCloud Drive/Agent transcripts/antigravity/` once idle for a day, leaving a
-symlink in each file's place. An unarchived conversation gets its files back on
-the next run. (For offloaded `.db` files, unarchive and let the restore run
-before reopening the chat in Antigravity so SQLite does not create `-wal`/`-shm`
-sidecars against iCloud Drive.)
+Antigravity conversations inherit the archive state of their root in
+`~/.gemini/antigravity/conversation_summaries.db`. After a day without writes,
+the job moves files of 64 KiB or more from `.system_generated/` and `scratch/`,
+plus generated images, audio, video, PDF and HTML elsewhere in the conversation.
+It leaves user uploads, unknown conversation IDs, linked directories and
+unarchived work in place. It moves up to 1,200 eligible files per run, largest
+first, and logs the remaining count and size. This spreads the individual
+iCloud upload and eviction requests across hourly runs.
+
+Archived, checkpointed `conversations/<uuid>.db` files of 64 KiB or more also
+move after a day. A nonempty write-ahead log or linked SQLite sidecar protects
+the database. Both kinds of file move under `Agent transcripts/antigravity/`
+and keep a symlink at the original path. Unarchive a conversation and let the
+next run restore its files before reopening it in Antigravity.
 
 OpenCode keeps its session history in one live SQLite database
 (`~/.local/share/opencode/opencode.db`), which is not symlink-offloaded.
@@ -70,6 +72,8 @@ python3 offload/transcript_offload.py --apply
 into `~/Library/LaunchAgents/` and loads it. The agent runs the script with
 `--apply` every 3600 seconds and logs to `~/.config/transcript-offload/offload.log`.
 
+A move into iCloud Drive can leave a local copy until the upload completes.
+The log separates moved files, uploads still pending and local copies evicted.
 Eviction asks the iCloud daemon about one file at a time. During a large upload
 a run can take many minutes; a run that finds the previous one still going
 exits.
@@ -81,3 +85,5 @@ unarchived session back now instead of on the next hourly run, restart the job.
 ```sh
 launchctl kickstart -k gui/$(id -u)/com.derekbredensteiner.transcript-offload
 ```
+
+Run the archive and restore tests with `python3 offload/test_transcript_offload.py`.
