@@ -77,8 +77,10 @@ test run 49448578308) and `ux-reading`. The readers are GPT through the Codex CL
 chat: "There's no reason not to release it - we just keep iterating here - and keep releasing as
 we go - there are no users of this, there is no upgrade path to worry about". AGENTS.md now says
 releases are routine (`fcd7c6a`). The holder's message telling `ux-release` to tag `v2.1.0` was
-blocked by Claude Code's auto-mode classifier because the approval came through another session,
-so the tag waits on Derek's direct yes.
+blocked by Claude Code's auto-mode classifier because the approval came through another session.
+Derek then answered in the holder's session, "Yes, tag it", and `ux-release` was told to tag
+`v2.1.0` once the Docker image builds and a test build is green, then cut versions as builders land
+work.
 
 **Where it lives:** `~/.gemini/antigravity/brain/<id>/` for each id above: Personas'
 `scratch/full_journey_ux_audit.mjs`, `scratch/full_journey_audit{,_r2}/`,
