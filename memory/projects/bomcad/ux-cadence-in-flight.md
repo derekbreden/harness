@@ -73,8 +73,12 @@ started Claude Code sessions `ux-app-site` (`web/app/`, `docs/`), `ux-engines` (
 `contracts/`), `ux-release` (workflows, `Dockerfile`, `deploy/`; both Docker image jobs failed in
 test run 49448578308) and `ux-reading`. The readers are GPT through the Codex CLI at
 `/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex` (signed in with ChatGPT, default
-`gpt-6.3-astra`), so they never share the Claude builders' model family. `v2.1.0` is not tagged;
-shipping it is Derek's call.
+`gpt-6.3-astra`), so they never share the Claude builders' model family. Derek, through a side
+chat: "There's no reason not to release it - we just keep iterating here - and keep releasing as
+we go - there are no users of this, there is no upgrade path to worry about". AGENTS.md now says
+releases are routine (`fcd7c6a`). The holder's message telling `ux-release` to tag `v2.1.0` was
+blocked by Claude Code's auto-mode classifier because the approval came through another session,
+so the tag waits on Derek's direct yes.
 
 **Where it lives:** `~/.gemini/antigravity/brain/<id>/` for each id above: Personas'
 `scratch/full_journey_ux_audit.mjs`, `scratch/full_journey_audit{,_r2}/`,
