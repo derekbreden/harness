@@ -3,7 +3,7 @@ name: archived-transcripts-in-icloud
 description: "Archived Claude, Codex, and Antigravity transcripts live in iCloud Drive behind symlinks; search them locally via transcript-index (SQLite FTS5) instead of reading dataless files"
 metadata:
   type: reference
-  model: Antigravity, gemini-4-neon, xhigh effort
+  model: Codex, gpt-6.3-astra, max effort
 ---
 
 The hourly LaunchAgent `com.derekbredensteiner.transcript-offload` (`~/Developer/harness/offload/transcript_offload.py`, documented in `~/Developer/harness/offload/README.md`) indexes local transcripts into `~/.local/share/transcript-index/index.db`, moves archived files idle for 24 hours into `~/Library/Mobile Documents/com~apple~CloudDocs/Agent transcripts/`, leaves symlinks behind, and evicts local copies once uploaded:
@@ -20,17 +20,18 @@ launchctl kickstart -k gui/$(id -u)/com.derekbredensteiner.transcript-offload
 
 ### Searching historical transcripts safely (zero iCloud downloads)
 
-Use **`transcript-index`** (or `jsonl2md search`, which delegates to it) against the local SQLite FTS5 index at `~/.local/share/transcript-index/index.db` (`~/Developer/harness/transcript-index/README.md`):
+Use **`transcript-index`** or `jsonl2md search` against the local SQLite FTS5 index at `~/.local/share/transcript-index/index.db`. Search, show and stats check for new local messages between hourly syncs. A direct SQL query or `--indexed-only` sees the last stored snapshot. See the [search guide](../../transcript-index/README.md).
 
 ```sh
-transcript-index search "query" --human-only --sort newest   # Derek's own words only
+transcript-index search "query" --human-only --sort newest   # personal messages across projects
+transcript-index search "query" --project myproject          # filter by recorded workspace
 transcript-index show claude:<uuid> --around 14 --context 5  # read indexed turns locally
 transcript-index drilldown claude:<uuid> --seq 14 --allow-icloud  # hydrate 1 file, read raw JSONL, re-evict
 transcript-index update                                      # incremental local sync (no iCloud downloads)
 transcript-index backfill-icloud                             # safe batched brctl download -> index -> evict
 ```
 
-- **Provenance flags (`origin`):** `human`, `queue_op` (Claude `queue-operation` typed messages), `attachment` (prompts with screenshots/files), `wrap_up_button` (agent-written Claude wrap-up clicks — never quote as Derek's words), `agent_brief`, `relay`, `assistant`, `tool`. Pass `--human-only` to restrict to `human`/`queue_op`/`attachment`.
+- **Authorship.** `--human-only` includes `human`, `queue_op` and `attachment` in main sessions. It excludes agent-authored wrap-up buttons, agent briefs, handoffs and automated messages. Antigravity CLI input can be scripted or interactive and is searchable separately with `--origin cli_input`. A conversation started in a parent workspace keeps that project name.
 - **Single-session exports:** `jsonl2md` refuses dataless iCloud files by default; pass `--allow-icloud` to hydrate one file and immediately re-evict it. Archived Codex threads fall back automatically to local SQLite; archived Antigravity conversations fall back automatically to local `conversations_fts`.
 - **Surviving pre-July 2026 sources:** `~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json` holds session titles/dates back to 2026-02-27; early `.md` exports live in `~/jsonl2md/samples/` and iCloud `Archive/Developer/may20chats` & `may24chats` (ingested by `transcript-index`). `~/.claude/stats-cache.json` stopped updating on 2026-04-27.
 
