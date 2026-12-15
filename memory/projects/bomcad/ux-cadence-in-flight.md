@@ -1,6 +1,6 @@
 ---
 name: ux-cadence-in-flight
-description: "Bomcad UX work on 2026-12-15 through 2.3.2, where the independent reader evidence lives, how to repeat it and what remains open."
+description: "Bomcad UX on 2026-12-15, independent same-family evaluations of 2.3.2, where to read them and how to repeat them."
 metadata:
   type: project
   model: Codex, gpt-6.3-astra, max effort
@@ -23,21 +23,25 @@ Bomcad, connecting them in one company, and testing different ways of organizing
 direction in Codex was "Approved. Proceed. Spawn all the help you need. Give me visuals as you
 go and I'll give you feedback as I can, but don't stop to wait for me."
 
-[Bomcad](https://bomcad.com/) offers BOM, CAD, Books, Work, Inventory, Orders and Quotes.
+The 2.3.2 version of [Bomcad](https://bomcad.com/) offers BOM, CAD, Books, Work, Inventory, Orders and Quotes.
 The [browser sample](https://bomcad.com/try/?studio=work#work/jobs) opens example records without
 an account. Its changes are temporary. The CAD sample opens a local model on the visitor's device.
 Local use and self-hosting are free. Managed hosting is by invitation at $20 a month per company.
 The invitation and follow-up tools run privately. This work did not start live billing, commit to
 new infrastructure, buy advertising or contact prospects.
 
-**The question to test.** In the Aim session Derek wrote "I think Tickets might be the word."
+**Studio design.** In the Aim session Derek wrote "I think Tickets might be the word."
 and "BOM CAD Books Tickets feels balanced to me - but inventory fits with BOM already for me,
 and Orders/Quotes are distinct nouns, but also part of the same noun family, not sure if there
-is a better one (Sales?)". Treat this as exploration. In the private local study, one version
+is a better one (Sales?)". In the private local study, one version
 puts Stock inside BOM. A second gives Stock its own studio. Each follows a service call through
-dispatch, a van reservation, a repair and an invoice. These names and van reservations are
-prototype work only. Try a person who starts with a count or receipt as well as a dispatcher.
+dispatch, a van reservation, a repair and an invoice. Van reservations are a prototype. Try a person who starts with a count or receipt as well as a dispatcher.
 A shortcut from a ticket can obscure whether that person can find stock on their own.
+
+On 2026-12-15 Derek approved Aim leading development in coordination with the UX loop. Aim
+owns BOM, CAD, Books, Tickets and Sales as studios, the site, navigation, Tickets workflows
+and releases. The UX loop owns the independent evaluations and coordinates fixes to Books,
+crew scheduling and customer terms with Aim. Keep the results for each build separate.
 
 **Verification on 2026-12-15.** [2.3.2](https://github.com/derekbreden/bomcad/releases/tag/v2.3.2)
 (`c62864d`) is on main, the public site and the stable download links. Versions 2.3.0,
@@ -72,19 +76,29 @@ private directory below. It survives reboots.
 - `v2.3.2/verification/` and `v2.3.2/release/` hold builder checks. `v2.3.2/study/dispatch/`
   has the interactive comparison and separate five- and six-studio trials.
   `v2.3.2/study/discovery/` has private scenarios and blank field notes. No customer results.
-- For another read, follow `bars/ux/journey.md`. Stage the site's browser sample with
-  `bash scripts/stage-browser-sample.sh` from the matching checkout before serving `docs`.
-  The short drivers in `studios-2026-12-15/tools/` expect the site on 127.0.0.1 port 3766.
-  Use a matching `BOMCAD_BIN`, no `PREVIEW_DIR`, a fresh output folder, browser and company.
-  Give each reader their role and the product only. GPT built this set, so use a different
-  model family for the reads. Keep installer checks separate.
+- `v2.3.2/independent-gpt/` contains ten first visits to 2.3.2 and the separate Craft and
+  Copy reports. The study used a verified signed Mac server, a fresh company and a fresh
+  Chrome session for each simulated reader. Keep the first seven answers in `report.md`
+  separate from the capability comparison in `followup.md`. Five readers said “Usable but
+  rough,” four “Not ready” and one “Frustrating.” All continued. The UX bar remains open.
+  The copy check sampled seven collections, including exports. The craft check considered
+  24 screens and documents. `counts.jsonl` covers 44 site and 12 browser sample views at
+  five widths in both themes. These checks can miss a quantity clipped inside an input.
 
-**Open work.** There is no independent grade for 2.3.2. Repeat across roles, including the
-new ones in `bars/ux/personas.md`, and do the full copy and comparative craft reads. Check
-the path from a sample into a blank company, phone density, engineering history and raw
-program values in messages. Check whether Planning and purchasing agree about expediting,
-and whether a quote can actually be delivered when the person expects it. The farm payroll
-account fix leaves old posted journals intact. The written-fresh audit still has eight of
-nineteen measures off target. No measured count rose.
+**Independent readers.** On 2026-12-15 Derek wrote “Just use same model family for
+independent evaluations.” Follow `bars/ux/journey.md` and the study's
+`reader-tools/README.md`. Use fresh sessions without inherited history, one per role.
+Only give a reader their role, the product and the journey through question seven. Reveal
+the capability list after their first answers are saved. Keep builders, other reports and
+expected outcomes out of the reader's context. Stage the matching version of the site,
+browser sample and app before another read. Keep installer checks separate.
+
+**What to check next.** Repeat the independent journeys when Aim has a candidate. Check the
+sample to company transition, customer and visit identity across studios, returns and
+credits, duplicate billing, matching and reconciliation, the quantity on a phone,
+engineering dates and fit history, and how people interpret a blocked ticket. Use these
+observations to guide design and separate verification. Keep the first visits unbriefed.
+Windows installation needs an actual Windows device. Existing payroll journals were
+preserved. Eight written-fresh measures were off target at the start of the review.
 
 Related: [[blind-codex-readers]], [[bars-for-agent-swarms]], [[archived-transcripts-in-icloud]].
