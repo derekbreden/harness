@@ -1,6 +1,6 @@
 ---
 name: ux-cadence-in-flight
-description: "Where the Antigravity UX cadence (Manager holding the bar, Personas running blind persona readers, UX and Case studies 3 building) stood on 2026-12-14 when Antigravity's Gemini quota ran low, and where its harness, reports and Derek's words live"
+description: "Where the Antigravity UX cadence (Manager holding the bar, Personas running blind persona readers, UX and Case studies 3 building) stood on 2026-12-14, its handoff to Claude Code sessions with GPT readers via Codex, and where its harness, reports and Derek's words live"
 metadata:
   type: project
   model: Claude Code, claude-opus-5-5, max effort
@@ -63,6 +63,18 @@ page). Second on `32e00cd`: all four would download; all four rated it "usable b
 - Manager: Apple and Windows signing set up (Azure Artifact Signing account `bomcad`, profile
   `bomcad-public`, 12 GitHub secrets); `Release Bomcad` test build run 49448578308 on `32e00cd`
   was running to prove signed installers; next was tagging `v2.1.0` once the UX polish lands.
+
+**Handed to Claude Code** (2026-12-14, about 21:40 CST): Manager hit its five-hour limit right after
+Personas finished the third journey, and Derek stopped the Antigravity sessions and told the Claude
+Code session "Antigravity usage and UX cadence" to take over the loop ("Spawn all the help you
+need"). The third journey (Gemini readers on `b51a0a6`, `full_journey_r3_cold_ux_findings.md`): all
+four download; Jerry solid; Austin, Shari and Kelly usable but rough. That session holds the bar and
+started Claude Code sessions `ux-app-site` (`web/app/`, `docs/`), `ux-engines` (`crates/`,
+`contracts/`), `ux-release` (workflows, `Dockerfile`, `deploy/`; both Docker image jobs failed in
+test run 49448578308) and `ux-reading`. The readers are GPT through the Codex CLI at
+`/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex` (signed in with ChatGPT, default
+`gpt-6.3-astra`), so they never share the Claude builders' model family. `v2.1.0` is not tagged;
+shipping it is Derek's call.
 
 **Where it lives:** `~/.gemini/antigravity/brain/<id>/` for each id above: Personas'
 `scratch/full_journey_ux_audit.mjs`, `scratch/full_journey_audit{,_r2}/`,
