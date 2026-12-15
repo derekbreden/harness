@@ -10,7 +10,7 @@ Pull the requested transcripts into this session (read-only). Request: **$ARGUME
 Read and follow `~/Developer/harness/skills/relay/SKILL.md` (**Who is here** and **Reading a transcript**):
 
 1. Check `jsonl2md board` across all four runtimes and separate every session name from any task in the request above.
-2. Pull **every** session named in this single invocation — and none that weren't named. If a name is missing or ambiguous, show candidates and ask without guessing while pulling the resolved ones.
+2. Pull every named session and read related conversations as needed. Use the transcripts to resolve uncertain names. If several still fit, show the candidates and continue with the rest.
 3. Export and read each transcript (use `--tail` or `--compact` on very long ones rather than deferring any).
 4. Give a 2–4 line orientation per session (plus how they relate if they share a tree), then act on the request or ask what the user wants to bring over.
 

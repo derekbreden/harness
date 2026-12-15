@@ -16,7 +16,10 @@ LLM looking up files.
 
 ## Working style
 
-- Look in the repository before asking Derek for information.
+- Read anything on this Mac without asking. Follow the work across files,
+  projects, and active or archived conversations in any app, even ones Derek
+  didn't name. Before guessing or asking Derek for context, check the repo and
+  his own words (`jsonl2md search 'topic' --human-only`).
 - Frame questions in terms of what Derek sees, uses, or prints — never internal
   implementation mechanics.
 - Treat Derek's questions as questions, not orders: explain the verified facts

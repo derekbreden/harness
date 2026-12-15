@@ -1,6 +1,6 @@
 ---
 name: relay
-description: "Cross-app only: read the transcript of, or send a message to, a session in a different agent app (Claude Code, Codex, OpenCode, Antigravity), when the user asks. For sessions in your own app, use its own tools."
+description: "Cross-app only. Read transcripts in other agent apps as needed. Send messages only when the user asks. For sessions in your own app, use its own tools."
 ---
 
 # Relay
@@ -39,8 +39,10 @@ before reporting anything absent.
 
 ## Reading a transcript
 
-Match an **exact** title (or a session/task/conversation id). If a title is absent or
-ambiguous, show the candidates instead of guessing.
+Search across apps, projects and archives with `jsonl2md search 'topic' --human-only`.
+Read around a match with `transcript-index show <id> --around <seq> --no-tools` and follow
+references to related sessions. Use an exact title or id for export. If the conversation
+is still ambiguous after reading the matches, show the candidates.
 
 | App | List | Full export (prints `.md` path) | Tail to stdout |
 | --- | --- | --- | --- |
