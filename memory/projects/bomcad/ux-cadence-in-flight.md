@@ -1,6 +1,6 @@
 ---
 name: ux-cadence-in-flight
-description: "Bomcad UX work on 2026-12-15 through 2.2.7, where the independent reader evidence lives, how to repeat it and what remains open."
+description: "Bomcad UX work on 2026-12-15 through 2.3.2, where the independent reader evidence lives, how to repeat it and what remains open."
 metadata:
   type: project
   model: Codex, gpt-6.3-astra, max effort
@@ -18,50 +18,73 @@ keep iterating here - and keep releasing as we go - there are no users of this, 
 path to worry about". On the Windows publisher (2026-12-15): "We'll be keeping my name, we need to put
 derekbreden.com somewhere on here, making it like a derek bredensteiner production".
 
-**State on 2026-12-15.** The web and site work in the Claude handoff is committed. Codex and its
-builders worked on main. The site follows a sample order through sales, planning and engineering in
-[the product tour](https://bomcad.com/erp/). [2.2.7](https://github.com/derekbreden/bomcad/releases/tag/v2.2.7)
-(`cc1109a`) is published. Local checks matched the downloads to the checksum file, verified update
-signatures and Mac notarization, and found both Linux architectures in the public Docker image.
-The signed Apple silicon server reproduced the split order CSV and printed list.
-The Windows publisher stays Derek Bredensteiner. For releases, use `scripts/version.py`, build and
-commit `web/app/dist`, then tag the commit that includes the bundle. The release jobs publish the
-installers, update manifest and Docker images. GitHub cancelled several Apple silicon jobs when
-hosted runners were unavailable. The annotations identify those jobs. Retrying the affected jobs
-after each run finished let all three releases publish.
+**Scope on 2026-12-15.** Derek approved exploring studios as independent reasons to choose
+Bomcad, connecting them in one company, and testing different ways of organizing them. His
+direction in Codex was "Approved. Proceed. Spawn all the help you need. Give me visuals as you
+go and I'll give you feedback as I can, but don't stop to wait for me."
 
-**Local evidence.** The folder below survives reboots. Keep the reader transcripts and their
-screenshots there.
+[Bomcad](https://bomcad.com/) offers BOM, CAD, Books, Work, Inventory, Orders and Quotes.
+The [browser sample](https://bomcad.com/try/?studio=work#work/jobs) opens example records without
+an account. Its changes are temporary. The CAD sample opens a local model on the visitor's device.
+Local use and self-hosting are free. Managed hosting is by invitation at $20 a month per company.
+The invitation and follow-up tools run privately. This work did not start live billing, commit to
+new infrastructure, buy advertising or contact prospects.
+
+**The question to test.** In the Aim session Derek wrote "I think Tickets might be the word."
+and "BOM CAD Books Tickets feels balanced to me - but inventory fits with BOM already for me,
+and Orders/Quotes are distinct nouns, but also part of the same noun family, not sure if there
+is a better one (Sales?)". Treat this as exploration. In the private local study, one version
+puts Stock inside BOM. A second gives Stock its own studio. Each follows a service call through
+dispatch, a van reservation, a repair and an invoice. These names and van reservations are
+prototype work only. Try a person who starts with a count or receipt as well as a dispatcher.
+A shortcut from a ticket can obscure whether that person can find stock on their own.
+
+**Verification on 2026-12-15.** [2.3.2](https://github.com/derekbreden/bomcad/releases/tag/v2.3.2)
+(`c62864d`) is on main, the public site and the stable download links. Versions 2.3.0,
+2.3.1 and 2.3.2 all published. Local checks covered the release checksums, desktop update
+signatures, Mac signatures and notarization, Windows publisher names and both public Linux
+image architectures. The Windows publisher remains Derek Bredensteiner.
+The browser checks covered a recurring visit, a change of date, two payments and reopening
+the invoice from the job. The signed Apple silicon server passed nine journeys in Mac Chrome
+using only its embedded app. A local hosting rehearsal upgraded from 2.2.7, recovered the
+sample company on a clean server and returned it to free local use with both sales orders,
+22 events and the attachment. Windows installation was not exercised on a Windows machine.
+For a release, use `scripts/version.py`, build and commit `web/app/dist`, then tag the commit
+that includes it. Look at check annotations for hosted Mac runner cancellations. Retry only
+affected jobs after the run finishes. The stable release workflow selects the highest
+published version regardless of finish order.
+
+**Local evidence.** Keep reader notes, screenshots, prototypes and release checks in the
+private directory below. It survives reboots.
 
 `~/Library/Application Support/Claude/side-session-notes/local_aaaf48d6-e9c9-4bbc-97dc-277489a8b56c/journeys/`
 
-- `b51a0a6/` and `d575339/` hold the earlier evidence, including the four 2.1.1 reader reports.
-- `reader-tools/README.md` describes how to start a fresh journey against a local copy of the site
-  and a blank server using the embedded web app. Each role gets a new browser and company. The
-  reader receives the README capability list only after submitting the main report.
-- Keep builders and readers on different model families. GPT built this set. Claude Sonnet via
-  Antigravity read as Austin, Jerry, Kelly and Shari for `2.1.2-candidate`, `v2.2.1`, `v2.2.2`,
-  `v2.2.3`, `v2.2.5` and `v2.2.6`. See `journey-*/report.md`, `report-8.md` and `reader-folder/`.
-  External downloads were outside those browsers. Installer checks were separate.
-- All four 2.2.6 readers chose to download and rated the experience “usable but rough.”
-  On 2.2.7 one fresh Sales reader chose to download and called the work she tried “solid.”
-  She found the shortage, logged an escalation, reopened it and produced a quote. She did not
-  try the split export. `v2.2.7/verification/` holds the separate split order, print and export
-  checks. `v2.2.7/release/` holds package checks.
+- `b51a0a6/` and `d575339/` hold early reads, including four 2.1.1 reports.
+- `reader-tools/README.md` covers the longer reads. Claude Sonnet read as Austin, Jerry, Kelly
+  and Shari for `2.1.2-candidate`, `v2.2.1`, `v2.2.2`, `v2.2.3`, `v2.2.5` and `v2.2.6`. The four
+  2.2.6 readers would download and called it “usable but rough.” A fresh 2.2.7 Sales reader
+  called what she tried “solid.” The split export and print checks are in `v2.2.7/verification/`.
+- `studios-2026-12-15/journey-mateo/` (Claude Sonnet via Antigravity) and `journey-nia/`
+  (Gemini via Antigravity) hold partial reads of an earlier build. See `notes.jsonl` and
+  `reader-folder/`. Mateo found visits out of order and wanted
+  to repeat jobs and print drafts. Nia needed a software team example. The quotas ended
+  both reads before a verdict.
+- `v2.3.2/verification/` and `v2.3.2/release/` hold builder checks. `v2.3.2/study/dispatch/`
+  has the interactive comparison and separate five- and six-studio trials.
+  `v2.3.2/study/discovery/` has private scenarios and blank field notes. No customer results.
+- For another read, follow `bars/ux/journey.md`. Stage the site's browser sample with
+  `bash scripts/stage-browser-sample.sh` from the matching checkout before serving `docs`.
+  The short drivers in `studios-2026-12-15/tools/` expect the site on 127.0.0.1 port 3766.
+  Use a matching `BOMCAD_BIN`, no `PREVIEW_DIR`, a fresh output folder, browser and company.
+  Give each reader their role and the product only. GPT built this set, so use a different
+  model family for the reads. Keep installer checks separate.
 
-**Open questions from the work.** The full UX bar remains open. Read the actual reports before
-choosing work. A purchase order can offer Expedite while Planning shows no demand for that receipt.
-The farm sample’s $2,400 co-op amount includes $1,450 cash and $950 qualified equity in Money In →
-Farm registers → Co-op patronage. Jerry could not trace that from Schedule F or tell that depreciation
-was unposted. Kelly could approve her own engineering change as local administrator. The quote list
-can record Mark sent. The reader looked for a way to send a quote from the drawer, and the quote
-count was stale in the configurator. Keep approval policy and outbound delivery separate from display
-issues. Check what costs assume when no machining process is assigned.
-
-The 2.2.6 copy and craft reads are samples. The copy capture includes browser messages and sample
-data entered by readers. Check the product before attributing those words to Bomcad. Dense phone
-views, engineering history labels and the remaining raw program values in engine messages still
-warrant a look. A full side-by-side craft comparison and an independent repeat across every role
-remain open.
+**Open work.** There is no independent grade for 2.3.2. Repeat across roles, including the
+new ones in `bars/ux/personas.md`, and do the full copy and comparative craft reads. Check
+the path from a sample into a blank company, phone density, engineering history and raw
+program values in messages. Check whether Planning and purchasing agree about expediting,
+and whether a quote can actually be delivered when the person expects it. The farm payroll
+account fix leaves old posted journals intact. The written-fresh audit still has eight of
+nineteen measures off target. No measured count rose.
 
 Related: [[blind-codex-readers]], [[bars-for-agent-swarms]], [[archived-transcripts-in-icloud]].
