@@ -78,9 +78,13 @@ chat: "There's no reason not to release it - we just keep iterating here - and k
 we go - there are no users of this, there is no upgrade path to worry about". AGENTS.md now says
 releases are routine (`fcd7c6a`). The holder's message telling `ux-release` to tag `v2.1.0` was
 blocked by Claude Code's auto-mode classifier because the approval came through another session.
-Derek then answered in the holder's session, "Yes, tag it", and `ux-release` was told to tag
-`v2.1.0` once the Docker image builds and a test build is green, then cut versions as builders land
-work.
+Derek then answered in the holder's session, "Yes, tag it". `ux-release`'s own session was also
+blocked from pushing tags, so the holder pushes them. `v2.1.0` (`3b01b61`) and `v2.1.1` (`d575339`)
+are tagged; stable download names (`releases/latest/download/Bomcad-mac.dmg` and the Windows
+installers) mean the site needs no edit per release. Windows installers are signed in Derek's own
+name, which he is keeping (2026-12-15): "We'll be keeping my name, we need to put derekbreden.com
+somewhere on here, making it like a derek bredensteiner production". Each later batch of builder
+work gets the next version.
 
 **Where it lives:** `~/.gemini/antigravity/brain/<id>/` for each id above: Personas'
 `scratch/full_journey_ux_audit.mjs`, `scratch/full_journey_audit{,_r2}/`,
