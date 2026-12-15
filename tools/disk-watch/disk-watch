@@ -5,19 +5,23 @@
 and Rust build folders, appends one row to the history, and prints a short
 check-in. `disk-watch --free` also removes what is safe to remove:
 
-1. always: scratch folders of archived Claude Code sessions; Rust build units
-   whose package or version is gone from the workspace's Cargo.lock; and
-   superseded builds of local crates and their incremental caches;
-2. below --floor: superseded builds of registry crates, least recently built
-   first, until --target is reached;
+1. always: scratch folders of archived Claude Code sessions; Rust builds whose
+   package or version is gone from the workspace's Cargo.lock; local crates'
+   re-hashed builds; local build configurations unused for --stale-config;
+   and incremental caches a newer cache of the same crate replaced 30 minutes ago;
+2. below --floor: everything else that is not the newest of its kind (registry
+   crates' older builds, alternate configurations, younger incremental caches),
+   least recently built first, until --target is reached;
 3. still below --floor: whole build folders nothing has touched for a day.
 
-A build is superseded when a newer build of the same target exists. Local
-crates re-hash whenever a dependency list below them changes, so on a busy
-workspace each commit leaves a full set of dead builds behind. The newest
-build of every target, anything built within --min-idle, and anything named in
-a running process are kept. A Rust build folder is left alone while cargo or
-rustc is running in it, unless free space is below --critical.
+Builds are told apart by their configuration: target, features, profile and
+flags, as Cargo's fingerprint records them. An older build of the same
+configuration is a re-hash: local crates re-hash whenever a dependency list
+below them changes, so on a busy workspace each commit leaves a full set of
+dead builds behind. The newest build of every configuration, anything built
+within --min-idle, and anything named in a running process are kept. A Rust
+build folder is left alone while cargo or rustc is running in it, unless free
+space is below --critical.
 """
 
 import argparse
@@ -42,6 +46,8 @@ SESSIONS = HOME / "Library/Application Support/Claude/claude-code-sessions"
 TARGET_GLOBS = ("Developer/*/target", "Developer/*/*/target", "Developer/*/*/*/src-tauri/target")
 STALE_GLOBS = ("Developer/*/app/Packages/*/.build", "Developer/*/app/build/DerivedData")
 STALE_AFTER = 24 * 3600
+STALE_CONFIG = 3 * 3600
+INCREMENTAL_IDLE = 30 * 60
 HEX16 = re.compile(r"^[0-9a-f]{16}$")
 SPARK = "▁▂▃▄▅▆▇█"
 
@@ -215,10 +221,10 @@ def scratch_folders(records):
 # Rust build folders -----------------------------------------------------------
 
 class Unit:
-    __slots__ = ("kind", "root", "key", "path", "last", "dead", "local", "size")
+    __slots__ = ("kind", "root", "key", "config", "path", "last", "dead", "local", "size")
 
-    def __init__(self, kind, root, key, path, last, dead=False, local=False):
-        self.kind, self.root, self.key, self.path = kind, root, key, path
+    def __init__(self, kind, root, key, path, last, dead=False, local=False, config=None):
+        self.kind, self.root, self.key, self.config, self.path = kind, root, key, config, path
         self.last, self.dead, self.local, self.size = last, dead, local, 0
 
     @property
@@ -253,16 +259,25 @@ def lockfile(root):
 
 
 def unit_identity(unit_dir):
-    """The target a build unit compiles (named in its fingerprint) and when it last built."""
+    """The target a build unit compiles, its configuration, and when it last built."""
     fp = unit_dir / "fingerprint"
     try:
         entries = list(os.scandir(fp))
     except OSError:
-        return None, 0.0
+        return None, None, 0.0
     names = sorted(e.name for e in entries if not e.name.startswith(("dep-", "output-", "invoked"))
                    and not e.name.endswith(".json"))
     last = max((e.stat(follow_symlinks=False).st_mtime for e in entries), default=0.0)
-    return tuple(names), last
+    config = None
+    for e in entries:
+        if e.name.endswith(".json"):
+            try:
+                with open(e.path) as f:
+                    d = json.load(f)
+                config = tuple(str(d.get(k)) for k in ("features", "profile", "rustflags", "target", "compile_kind"))
+            except (OSError, ValueError):
+                pass
+    return tuple(names), config, last
 
 
 def sources(unit_dir, package):
@@ -291,13 +306,13 @@ def scan_root(root):
                 for unit_dir in package.iterdir():
                     if not HEX16.match(unit_dir.name):
                         continue
-                    names, last = unit_identity(unit_dir)
+                    names, config, last = unit_identity(unit_dir)
                     if not names:
                         continue
                     local, version = sources(unit_dir, package.name)
                     dead = lock is not None and (package.name, version) not in lock
                     units.append(Unit("unit", root, (str(profile), package.name, names), unit_dir, last,
-                                      dead, local))
+                                      dead, local, config))
         incremental = profile / "incremental"
         if incremental.is_dir():
             for cache in incremental.iterdir():
@@ -311,20 +326,27 @@ def scan_root(root):
 
 
 def plan(units, now, running, min_idle):
-    """Garbage (always safe to remove) and superseded registry builds, least recently built first."""
-    groups = defaultdict(list)
+    """Garbage (always safe to remove) and spare builds to remove under pressure, least recently built first."""
+    newest_of_kind, newest_of_config = {}, {}
     for u in units:
-        groups[(u.root, u.key)].append(u)
+        for table, key in ((newest_of_kind, (u.root, u.key)), (newest_of_config, (u.root, u.key, u.config))):
+            if key not in table or u.last > table[key].last:
+                table[key] = u
     garbage, superseded = [], []
-    for group in groups.values():
-        group.sort(key=lambda u: u.last, reverse=True)
-        for i, u in enumerate(group):
-            if now - u.last < min_idle or (u.token and u.token in running):
-                continue
-            if u.dead or (i > 0 and u.local):
-                garbage.append(u)
-            elif i > 0:
-                superseded.append(u)
+    for u in units:
+        idle = now - u.last
+        if idle < min_idle or (u.token and u.token in running):
+            continue
+        if u.dead:
+            garbage.append(u)
+        elif newest_of_kind[(u.root, u.key)] is u:
+            continue
+        elif u.kind == "incr":
+            (garbage if idle >= INCREMENTAL_IDLE else superseded).append(u)
+        elif newest_of_config[(u.root, u.key, u.config)] is not u:
+            (garbage if u.local else superseded).append(u)
+        else:
+            (garbage if u.local and idle >= STALE_CONFIG else superseded).append(u)
     superseded.sort(key=lambda u: u.last)
     return garbage, superseded
 
@@ -415,7 +437,7 @@ def main():
     ap.add_argument("--floor", type=float, default=30, help="GiB free below which build units go (30)")
     ap.add_argument("--target", type=float, default=40, help="GiB free to stop at (40)")
     ap.add_argument("--critical", type=float, default=10, help="GiB free below which busy folders are pruned too (10)")
-    ap.add_argument("--min-idle", type=float, default=30, help="minutes a build must sit unbuilt (30)")
+    ap.add_argument("--min-idle", type=float, default=10, help="minutes a build must sit unbuilt (10)")
     ap.add_argument("--wait", type=float, default=300, help="seconds to wait for busy Rust folders (300)")
     ap.add_argument("--repo", type=Path, default=HOME / "Developer/bomcad", help="repository whose commits to report")
     args = ap.parse_args()
@@ -520,7 +542,7 @@ def main():
         dead_left, spare = by_root[root]
         print(f"rust     {short(root)} {gib(du(root))} GiB"
               + (f" · dead {gib(dead_left)}" if dead_left >= GIB / 10 else "")
-              + (f" · spare registry builds {gib(spare)}" if spare >= GIB / 10 else ""))
+              + (f" · spare {gib(spare)}" if spare >= GIB / 10 else ""))
     if freed or args.free:
         verb = "would free" if args.dry_run else "freed"
         parts = [f"{k} {gib(v)}" for k, v in freed.items() if v]

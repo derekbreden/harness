@@ -3,6 +3,7 @@
 
 import importlib.machinery
 import importlib.util
+import json
 import os
 import tempfile
 import time
@@ -19,13 +20,15 @@ NOW = time.time()
 REGISTRY = "/Users/x/.cargo/registry/src/index.crates.io-0000/"
 
 
-def unit(root, package, digest, target, source, minutes_ago):
+def unit(root, package, digest, target, source, minutes_ago, profile=1):
     """A build unit as Cargo 1.100 lays it out: build/<package>/<hash>/{fingerprint,out}."""
     unit_dir = root / "debug/build" / package / digest
     (unit_dir / "fingerprint").mkdir(parents=True)
     (unit_dir / "out").mkdir()
-    for name in (target, f"{target}.json", f"dep-{target}", "invoked.timestamp"):
+    for name in (target, f"dep-{target}", "invoked.timestamp"):
         (unit_dir / "fingerprint" / name).write_text("x")
+    fingerprint = {"features": '["default"]', "profile": profile, "rustflags": [], "target": 7, "compile_kind": 0}
+    (unit_dir / "fingerprint" / f"{target}.json").write_text(json.dumps(fingerprint))
     (unit_dir / "out" / f"{package}-{digest}.d").write_text(f"out: {source}src/lib.rs\n")
     (unit_dir / "out" / f"lib{package}-{digest}.rlib").write_bytes(b"\0" * 8192)
     stamp = NOW - minutes_ago * 60
@@ -46,7 +49,7 @@ class PlanTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "work" / "target"
-        (self.root.parent).mkdir()
+        self.root.parent.mkdir()
         (self.root.parent / "Cargo.lock").write_text(
             '[[package]]\nname = "app"\nversion = "0.1.0"\n\n'
             '[[package]]\nname = "serde"\nversion = "1.0.2"\nsource = "registry+https://x"\n')
@@ -55,16 +58,19 @@ class PlanTest(unittest.TestCase):
         self.app_new = unit(self.root, "app", "2" * 16, "lib-app", local, 90)
         self.app_recent = unit(self.root, "app", "3" * 16, "lib-app", local, 100)
         self.app_test = unit(self.root, "app", "4" * 16, "test-lib-app", local, 400)
+        self.app_alternate = unit(self.root, "app", "8" * 16, "lib-app", local, 120, profile=2)
+        self.app_abandoned = unit(self.root, "app", "9" * 16, "lib-app", local, 400, profile=3)
         self.serde_gone = unit(self.root, "serde", "5" * 16, "lib-serde", REGISTRY + "serde-1.0.1/", 500)
         self.serde_new = unit(self.root, "serde", "6" * 16, "lib-serde", REGISTRY + "serde-1.0.2/", 200)
         self.serde_spare = unit(self.root, "serde", "7" * 16, "lib-serde", REGISTRY + "serde-1.0.2/", 600)
         self.inc_old = incremental(self.root, "app-aaaa", 120)
-        self.inc_new = incremental(self.root, "app-bbbb", 10)
+        self.inc_young = incremental(self.root, "app-cccc", 20)
+        self.inc_new = incremental(self.root, "app-bbbb", 5)
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def plan(self, running="", min_idle=30):
+    def plan(self, running="", min_idle=10):
         garbage, superseded = dw.plan(dw.scan_root(self.root), NOW, running, min_idle * 60)
         return {u.path for u in garbage}, [u.path for u in superseded]
 
@@ -74,7 +80,7 @@ class PlanTest(unittest.TestCase):
             self.assertNotIn(kept, garbage)
             self.assertNotIn(kept, superseded)
 
-    def test_superseded_local_builds_and_caches_are_garbage(self):
+    def test_rehashed_local_builds_and_replaced_caches_are_garbage(self):
         garbage, _ = self.plan()
         self.assertIn(self.app_old, garbage)
         self.assertIn(self.app_recent, garbage)
@@ -84,15 +90,21 @@ class PlanTest(unittest.TestCase):
         garbage, _ = self.plan()
         self.assertIn(self.serde_gone, garbage)
 
-    def test_spare_registry_builds_wait_for_pressure(self):
+    def test_alternate_configurations_wait_for_pressure_until_abandoned(self):
+        garbage, superseded = self.plan()
+        self.assertIn(self.app_alternate, superseded)
+        self.assertIn(self.app_abandoned, garbage)
+
+    def test_spare_builds_go_least_recently_built_first(self):
         garbage, superseded = self.plan()
         self.assertNotIn(self.serde_spare, garbage)
-        self.assertEqual(superseded, [self.serde_spare])
+        self.assertEqual(superseded, [self.serde_spare, self.app_alternate, self.inc_young])
 
     def test_recent_builds_stay(self):
-        garbage, _ = self.plan(min_idle=120)
-        self.assertNotIn(self.app_new, garbage)
-        self.assertNotIn(self.app_recent, garbage)
+        garbage, superseded = self.plan(min_idle=120)
+        for kept in (self.app_new, self.app_recent, self.inc_young):
+            self.assertNotIn(kept, garbage)
+            self.assertNotIn(kept, superseded)
         self.assertIn(self.app_old, garbage)
 
     def test_builds_a_running_compiler_names_stay(self):
