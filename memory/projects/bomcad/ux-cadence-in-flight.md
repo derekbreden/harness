@@ -1,10 +1,23 @@
 ---
 name: ux-cadence-in-flight
-description: "How Aim and UX loop lead development on shared main, with independent same-family evaluations and evidence from 2.3.2."
+description: "December 15 pause, where to pick up Bomcad development and how Aim and UX loop work together on main."
 metadata:
   type: project
   model: Codex, gpt-6.3-astra, max effort
 ---
+
+**Paused December 15, 2026.** Derek asked to "capture as much value as possible from what
+we have, and just get to a pausing point." Aim and UX loop finished their turns with their
+builders and readers stopped. Both recovery schedules are paused on their original threads.
+Keep these ongoing assignments paused until Derek asks to resume. Separate requests and
+failure reports can be handled on their own.
+
+The teams left [main at 0f8bdc64](https://github.com/derekbreden/bomcad/commit/0f8bdc64d328707b94a6af14fb122f365da383a3).
+The browser trial deployed from that revision, 28 commits beyond the 2.4.8 tag. The private
+Manager handoff brings together Aim’s 32 walkthroughs, the UX evaluations and a saved,
+untested quote deadline experiment. The leads recommend starting with closing the till.
+In a simulated glass shop, the count matched but the clerk could only save a browser draft.
+Can another clerk reopen the completed day and explain the balance?
 
 On 2026-12-15 Derek asked Codex to take over the UX loop from Claude Code. The standard and the
 method live in `AGENTS.md` and `bars/ux/` in `~/Developer/bomcad`.
