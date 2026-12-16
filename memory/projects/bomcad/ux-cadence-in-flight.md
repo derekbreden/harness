@@ -1,6 +1,6 @@
 ---
 name: ux-cadence-in-flight
-description: "Bomcad UX on 2026-12-15, independent same-family evaluations of 2.3.2, where to read them and how to repeat them."
+description: "How Aim and UX loop lead development on shared main, with independent same-family evaluations and evidence from 2.3.2."
 metadata:
   type: project
   model: Codex, gpt-6.3-astra, max effort
@@ -38,10 +38,26 @@ puts Stock inside BOM. A second gives Stock its own studio. Each follows a servi
 dispatch, a van reservation, a repair and an invoice. Van reservations are a prototype. Try a person who starts with a count or receipt as well as a dispatcher.
 A shortcut from a ticket can obscure whether that person can find stock on their own.
 
-On 2026-12-15 Derek approved Aim leading development in coordination with the UX loop. Aim
-owns BOM, CAD, Books, Tickets and Sales as studios, the site, navigation, Tickets workflows
-and releases. The UX loop owns the independent evaluations and coordinates fixes to Books,
-crew scheduling and customer terms with Aim. Keep the results for each build separate.
+**Standing assignments, 2026-12-15.** Derek wrote "I don't want to manage two sessions."
+Aim is his one contact. Aim decides what Bomcad should become and commissions substantial
+new capabilities. Give BOM, CAD, Books, Tickets and Sales each the ambition of a standalone
+product. Explore why people would discover, choose, return to and pay for each, and what
+they can accomplish across studios. Aim challenges the results in the working product,
+chooses the next opportunities and brings Derek visual results and decisions from both teams.
+Aim remains responsible for releases and delegates build coordination, monitoring,
+packaging and verification to builders.
+
+UX loop independently chooses what to investigate and rebuild, directs its own builders
+and can challenge Aim's direction. Its work continues through releases. Apply all five UX
+checks, bring in fresh readers after improvements, raise the bar when met and repeat.
+Keep evidence separate by build and available to both teams.
+
+Both leads give their builders substantial outcomes and discretion to pursue them.
+Either team can rethink and build any part of Bomcad in the same checkout on `main`.
+Integrate overlapping edits early. Use the working tree, Git history, transcripts and
+saved evidence for routine coordination. Interrupt the other lead for a consequential
+decision, a conflict or blocker that needs their help, or evidence that changes direction.
+Builders handle ordinary edits, tests and commits without routing them through Aim.
 
 **Verification on 2026-12-15.** [2.3.2](https://github.com/derekbreden/bomcad/releases/tag/v2.3.2)
 (`c62864d`) is on main, the public site and the stable download links. Versions 2.3.0,
@@ -93,7 +109,7 @@ the capability list after their first answers are saved. Keep builders, other re
 expected outcomes out of the reader's context. Stage the matching version of the site,
 browser sample and app before another read. Keep installer checks separate.
 
-**What to check next.** Repeat the independent journeys when Aim has a candidate. Check the
+**Follow-up from 2.3.2.** UX loop chooses when to repeat independent journeys. Check the
 sample to company transition, customer and visit identity across studios, returns and
 credits, duplicate billing, matching and reconciliation, the quantity on a phone,
 engineering dates and fit history, and how people interpret a blocked ticket. Use these
