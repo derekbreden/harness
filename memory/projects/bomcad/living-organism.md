@@ -84,13 +84,17 @@ manner", and "Please do all of this, manage all of this, spawn all the help you 
 reader visits and commit counts, he wrote: "I don't need the names or the visits/commits, but I
 do need to know how it connects to the larger application, the arenas they connect to."
 
-**In flight, 2026-12-17 01:10.** Claude Code (Opus 5.5) ran builders that pushed to `main`:
-- the keep layer (`web/app/src/kept/`), the estimate PDF that carries its record, one table
-  reader with labels, the 24-quotes job, the order from quote to paid, and the harness changes.
-Two more were still working on their own branches in `.claude/worktrees/agent-*`, not merged:
-- "tools": six tools on the keep layer, plus one receiver in a workspace;
-- "practice": the stock-count and machining-quote doors.
-The Codex chat "The middle" had not been given a go-ahead; nothing ran there after 22:15.
+**Built, 2026-12-17 02:30.** Claude Code (Opus 5.5) merged all of it to `main` and tagged
+v2.4.32:
+- every no-account tool on the keep layer (`web/app/src/kept/`), with one receiver in a
+  workspace;
+- the estimate PDF that carries its record, and one table reader with labels;
+- the 24-quotes job, and the order from quote to paid.
+Open questions for him, not started: the Books chain beside the workspace chain, and an
+estimate becoming a sales quote when the job is a made part. A fresh reader holding a customer
+spreadsheet wanted "a way to open my phone tomorrow and see everyone still waiting for a price"
+instead. The Codex chat "The middle" had not been given a go-ahead; nothing ran there after
+22:15.
 
 **What he leaves for last.** Anything that only makes sense once a company's records are in
 Bomcad (a manager's view of a whole company, a preparer serving twenty clients, cross-feature
