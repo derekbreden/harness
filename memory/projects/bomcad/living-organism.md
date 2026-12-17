@@ -69,10 +69,28 @@ experience happy with everything that happened."
   installed".
 - Agents migrating a company's records for them: "I'm not interested".
 
-**In flight, 2026-12-16 22:09.** A Codex chat named "The middle" (GPT-6.3 Astra) proposed to
-run a fresh effort on four questions (what happens next, what if they arrive with more, what
-else could they do with what they brought, what if we enter an established business halfway
-through Tuesday) and was waiting for his go-ahead. He asked Claude Code whether to let it loose.
+**His go-ahead (2026-12-16, about 23:00, to Claude Code).** He picked these to build:
+- of the five-ability grid: "Please fill in the grid, as much as makes sense, and give me an
+  updated grid";
+- of "One order, end to end" and "The paper carries it": "Please build it";
+- of "The job brings their records in": "Please build it, and tell me more things like it you
+  could build".
+Of the shelf and of "SAP for the small" he asked to be shown what exists: "the distinct tool
+workflows we have begun to massage", and "the distinct arenas we have that I (will) need for
+soda machine". Then: "These visuals have been great, please continue to tell-show me in that
+manner", and "Please do all of this, manage all of this, spawn all the help you need."
+
+**How he wants pieces shown (2026-12-17, about 00:00).** Shown the shelf as cards with personas,
+reader visits and commit counts, he wrote: "I don't need the names or the visits/commits, but I
+do need to know how it connects to the larger application, the arenas they connect to."
+
+**In flight, 2026-12-17 01:10.** Claude Code (Opus 5.5) ran builders that pushed to `main`:
+- the keep layer (`web/app/src/kept/`), the estimate PDF that carries its record, one table
+  reader with labels, the 24-quotes job, the order from quote to paid, and the harness changes.
+Two more were still working on their own branches in `.claude/worktrees/agent-*`, not merged:
+- "tools": six tools on the keep layer, plus one receiver in a workspace;
+- "practice": the stock-count and machining-quote doors.
+The Codex chat "The middle" had not been given a go-ahead; nothing ran there after 22:15.
 
 **What he leaves for last.** Anything that only makes sense once a company's records are in
 Bomcad (a manager's view of a whole company, a preparer serving twenty clients, cross-feature
@@ -97,3 +115,6 @@ let it report progress where he sees none.
 - Never present an approval step, a review queue or a dashboard as what a real person gains.
 - When he names framings he likes, bring more of that kind and the ways they could join.
   See [[open-ended-asks]] and [[ux-cadence-in-flight]].
+- When showing tools, doors or jobs, show which arenas of the larger application each one's
+  work lands in, and whether it gets there today. Leave out persona names, visit counts and
+  commit counts unless he asks.
