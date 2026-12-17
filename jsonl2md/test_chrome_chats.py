@@ -182,6 +182,65 @@ class RunnerMockTests(unittest.TestCase):
             cc.fetch_chrome_chat("https://gemini.google.com/app/deadbeef01", runner=fake_runner)
         self.assertEqual(closed_tabs, [777])
 
+    def _chatgpt_runner(self, payload, closed_tabs):
+        def fake_runner(args, **kwargs):
+            if args[0] == "status":
+                return _connected_status()
+            if args[0] == "tabs":
+                tab = json.loads(args[2])
+                if tab["action"] == "new":
+                    return json.dumps({"tab": 778})
+                closed_tabs.append(tab["tab"])
+                return json.dumps({"closed": [tab["tab"]]})
+            if args[0] == "execute":
+                return "tab: 778\n\n" + json.dumps(payload)
+            raise AssertionError(f"unexpected args: {args}")
+
+        return fake_runner
+
+    def test_chatgpt_thread_read_in_several_windows_keeps_every_turn_in_order(self):
+        payload = {
+            "url": "https://chatgpt.com/c/abc-123",
+            "title": "Long thread",
+            "complete": True,
+            "turns": [
+                {"role": "block", "text": "Yesterday 7:44 PM\nYou said:\nFirst question\nWorked for 2m 50s\nChatGPT said:\n\nFirst answer\n"},
+                {"role": "block", "text": "You said:\nSecond question\nChatGPT said:\n\nSecond answer\n"},
+                {"role": "block", "text": "You said:\nThird question\nChatGPT said:\n\nThird answer\n"},
+            ],
+        }
+        closed_tabs = []
+        chat = cc.fetch_chrome_chat(
+            "https://chatgpt.com/c/abc-123", runner=self._chatgpt_runner(payload, closed_tabs)
+        )
+        self.assertEqual(
+            chat["turns"],
+            [
+                ("user", "First question"),
+                ("assistant", "First answer"),
+                ("user", "Second question"),
+                ("assistant", "Second answer"),
+                ("user", "Third question"),
+                ("assistant", "Third answer"),
+            ],
+        )
+        self.assertEqual(closed_tabs, [778])
+
+    def test_chatgpt_thread_that_never_settles_is_refused_not_written_partial(self):
+        payload = {
+            "url": "https://chatgpt.com/c/abc-123",
+            "title": "Long thread",
+            "complete": False,
+            "turns": [{"role": "block", "text": "You said:\nMiddle question\nChatGPT said:\n\nMiddle answer\n"}],
+        }
+        closed_tabs = []
+        with self.assertRaises(cc.ChromeError) as ctx:
+            cc.fetch_chrome_chat(
+                "https://chatgpt.com/c/abc-123", runner=self._chatgpt_runner(payload, closed_tabs)
+            )
+        self.assertIn("whole thread", str(ctx.exception))
+        self.assertEqual(closed_tabs, [778])
+
     def test_list_and_resolve_with_mock_runner(self):
         calls = []
 

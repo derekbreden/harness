@@ -568,21 +568,56 @@ if (roleCount > 0) {
     return { url: location.href, title: document.title || '', turns };
   });
 }
-const turnCount = await page.evaluate(() => document.querySelectorAll('[data-turn-key]').length);
-const turns = [];
-for (let i = 0; i < turnCount; i++) {
-  await page.evaluate((idx) => {
-    const el = document.querySelectorAll('[data-turn-key]')[idx];
-    if (el) el.scrollIntoView({ block: 'center' });
-  }, i);
-  await page.waitForTimeout(300);
-  const text = await page.evaluate((idx) => {
-    const el = document.querySelectorAll('[data-turn-key]')[idx];
-    return el ? (el.innerText || '') : '';
-  }, i);
-  if (text.trim()) turns.push({ role: 'block', text });
+// ChatGPT keeps only a window of `[data-turn-key]` blocks in the page and swaps them as the
+// thread scrolls, so no single read holds a long thread: go to the top, then sweep down
+// collecting each block by its key.
+const readWindow = () => page.evaluate(() => {
+  const sc = document.querySelector('.thread-scroll-container')
+    || Array.from(document.querySelectorAll('main *')).find((e) => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+  return {
+    blocks: Array.from(document.querySelectorAll('[data-turn-key]')).map((e) => [e.getAttribute('data-turn-key'), e.innerText || '']),
+    top: sc ? sc.scrollTop : 0,
+    height: sc ? sc.scrollHeight : 0,
+    view: sc ? sc.clientHeight : 0,
+    scroller: !!sc,
+    loading: /Loading older messages/.test((document.querySelector('main') || document.body).innerText || ''),
+  };
+});
+const scrollTo = (y) => page.evaluate((y) => {
+  const sc = document.querySelector('.thread-scroll-container')
+    || Array.from(document.querySelectorAll('main *')).find((e) => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+  if (sc) sc.scrollTop = y;
+}, y);
+let w = await readWindow();
+let atTop = !w.scroller;
+let settled = 0;
+for (let i = 0; i < 80 && !atTop; i++) {
+  const before = w.blocks.length ? w.blocks[0][0] : '';
+  await scrollTo(0);
+  await page.waitForTimeout(700);
+  w = await readWindow();
+  const first = w.blocks.length ? w.blocks[0][0] : '';
+  settled = (w.top <= 1 && !w.loading && first === before) ? settled + 1 : 0;
+  atTop = settled >= 2;
 }
-return { url: page.url(), title: await page.title(), turns };
+const order = [];
+const texts = {};
+let complete = false;
+let atBottom = 0;
+for (let i = 0; i < 600; i++) {
+  w = await readWindow();
+  for (const [key, text] of w.blocks) {
+    if (!(key in texts)) { order.push(key); texts[key] = ''; }
+    if (text.length > texts[key].length) texts[key] = text;
+  }
+  if (!w.scroller) { complete = true; break; }
+  atBottom = (w.top + w.view >= w.height - 4) ? atBottom + 1 : 0;
+  if (atBottom >= 2) { complete = atTop; break; }
+  await scrollTo(w.top + Math.max(200, Math.floor(w.view * 0.6)));
+  await page.waitForTimeout(450);
+}
+const turns = order.filter((key) => texts[key].trim()).map((key) => ({ role: 'block', text: texts[key] }));
+return { url: page.url(), title: await page.title(), turns, complete };
 """
     raise ChromeError(f"Unsupported site: {site!r}")
 
@@ -659,6 +694,11 @@ def fetch_chrome_chat(url, *, site=None, browser=None, timeout_s=90, runner=_run
     ensure_connected(runner=runner, browser=browser)
     with _chrome_tab(clean_url or url, runner=runner, browser=browser) as tab_id:
         data = _exec_js(tab_id, _extract_js(use_site), runner=runner, timeout_s=timeout_s)
+    if data.get("complete") is False:
+        raise ChromeError(
+            f"Could not read the whole thread at {clean_url or url}: the page never settled at both ends, "
+            "so part of it may be missing. Nothing was written. Try again, or raise --timeout for a very long thread."
+        )
     turns = normalize_extracted_turns(use_site, data.get("turns"))
     title = clean_page_title(use_site, data.get("title"), fallback_id=cid)
     return {

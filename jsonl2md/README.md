@@ -367,8 +367,10 @@ cat session.jsonl | ./jsonl2md.py render > out.md
   open tabs) and always closes it in a `finally` block.
 - Supports `claude.ai/chat/<id>` (loads earlier messages and expands collapsed turns),
   `gemini.google.com/app/<id>` (scrolls through and expands virtualized turns), and
-  `chatgpt.com/c/<id>` (supports both classic `[data-message-author-role]` and virtualized
-  `[data-turn-key]` threads).
+  `chatgpt.com/c/<id>` (classic `[data-message-author-role]` threads, and virtualized
+  `[data-turn-key]` threads, which keep only a window of turns in the page: the thread is swept
+  top to bottom and each turn collected by its key; a thread that never settles at both ends
+  exits 1 and writes nothing).
 - Accepts a full URL directly (fastest — opens one tab), or an exact title / unique id prefix
   resolved via `list-chrome-chats --site <claude|gemini|chatgpt|all>`.
 
