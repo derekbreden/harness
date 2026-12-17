@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.derekbredensteiner.disk-watch</string>
+  <key>ProcessType</key><string>Background</string>
+  <key>StartInterval</key><integer>600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>
+for task in "$1"/*/automation.toml; do
+  [ -r "$task" ] || continue
+  /usr/bin/grep -Fqx 'name = "Disk space"' "$task" || continue
+  /usr/bin/grep -Fqx 'kind = "heartbeat"' "$task" || continue
+  /usr/bin/grep -Fqx 'status = "ACTIVE"' "$task" || exit 0
+done
+exec "$2" --free
+    </string>
+    <string>disk-watch</string>
+    <string>__HOME__/.codex/automations</string>
+    <string>__HOME__/.local/bin/disk-watch</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>StandardOutPath</key><string>__HOME__/.local/state/disk-watch/loop.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.local/state/disk-watch/loop.log</string>
+</dict>
+</plist>

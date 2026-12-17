@@ -5,8 +5,8 @@
 and Rust build folders, appends one row to the history, and prints a short
 check-in. `disk-watch --free` also removes what is safe to remove:
 
-1. always: inactive scratch builds and expired compiler and updater caches;
-   closed, archived Claude scratch containing only disposable files; Rust builds whose
+1. always: inactive scratch builds, verified idle agent temp copies and expired compiler and updater caches;
+   generated Claude scratch and Codex visualizations from archived conversations; Rust builds whose
    package or version is gone from the workspace's Cargo.lock; local crates'
    re-hashed builds; local build configurations unused for three hours;
    and incremental caches a newer cache of the same crate replaced 30 minutes ago;
@@ -112,7 +112,7 @@ def du(path, missing=0):
     return int(out[0]) * 1024 if out and out[0].isdigit() else missing
 
 
-def idle_tree(path, cutoff, *, disposable=None):
+def idle_tree(path, cutoff):
     """A recently changed entry, a checkout or a failed scan protects the tree."""
     def failed(exc):
         raise exc
@@ -126,10 +126,6 @@ def idle_tree(path, cutoff, *, disposable=None):
                 st = os.lstat(entry)
                 if name == ".git" or st.st_uid != uid or st.st_mtime >= cutoff:
                     return False
-                if disposable is not None and not stat.S_ISDIR(st.st_mode):
-                    item = Path(entry)
-                    if item not in disposable and disposable.isdisjoint(item.parents):
-                        return False
         return True
     except OSError:
         return False
@@ -256,12 +252,13 @@ def session_records():
             d = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
-        info = {"title": d.get("title") or "untitled", "archived": bool(d.get("isArchived"))}
+        info = {"title": d.get("title") or "untitled", "archived": d.get("isArchived") is True}
         for key in ("cliSessionId", "lastAssistantCliSessionId"):
             cli = d.get(key)
-            if cli:
-                records[cli] = info
-                records[short_scratch_id(cli)] = info
+            if isinstance(cli, str) and cli:
+                for sid in (cli, short_scratch_id(cli)):
+                    if sid not in records or not info["archived"]:
+                        records[sid] = info
     return records
 
 
@@ -512,9 +509,6 @@ def scratch_cleanup(scratch, now, apps, opened, commands):
         for path in pad.glob("bin/bomcad-*"):
             if test_executable(path) and path.stat().st_mtime < now - STALE_CONFIG:
                 builds[path] = "scratch test executables"
-        if item["archived"] and idle_tree(folder, now - STALE_AFTER, disposable=set(builds)):
-            yield folder, "archived scratch"
-            continue
         yield from builds.items()
         dist = pad / "devws/dist"
         index = dist / "index.html"
@@ -548,6 +542,96 @@ def idle_caches(now, opened, commands):
                 with path.open("rb") as f:
                     if f.read(4) == b"Cr24":
                         yield path, "update packages"
+
+
+def temp_cleanup(now, apps, opened, commands, notes):
+    from temp_copies import checkout_sources, copy_roots, idle_copy, mounted_images, recent_references
+
+    # The local reference scan covers Claude and Codex. Other live harnesses can
+    # still be using a copy between tool calls.
+    if apps & {"Antigravity", "OpenCode"}:
+        notes.append("agent temp copies deferred while Antigravity or OpenCode is running")
+        return
+    workspaces = projects()
+    paths = {p for p in copy_roots(TEMP, workspaces) if not references(p, opened, commands)}
+    if not paths:
+        return
+    cutoff = now - STALE_CONFIG
+    kept = recent_references(HOME, paths, cutoff)
+    images = mounted_images()
+    if kept is None or images is None:
+        notes.append("agent temp copies deferred because transcript or disk image status is unavailable")
+        return
+    sources = checkout_sources(workspaces)
+    project_names = tuple(p.name.lower() for p in workspaces)
+    plan = {}
+    for path in sorted(paths - kept):
+        if not references(path, opened | images, commands):
+            state = idle_copy(path, cutoff, sources, project_names)
+            if state is not None:
+                plan[path] = state
+    if not plan:
+        return
+
+    kept = recent_references(HOME, plan, cutoff)
+    images = mounted_images()
+    opened = open_paths()
+    commands = "\n".join(cmd for pid, _, cmd in processes() if pid != os.getpid())
+    if kept is None or images is None or not opened or not commands:
+        notes.append("agent temp copies deferred because live activity could not be rechecked")
+        return
+    opened |= images
+    for path, state in plan.items():
+        if path not in kept and not references(path, opened, commands):
+            if idle_copy(path, cutoff, sources, project_names) == state:
+                yield path, state[2]
+
+
+def cleanup_archives(scratch, apps, opened, commands, take, dry_run):
+    from archive_cleanup import archived_claude_plan, archived_codex_paths, prune_visualization_dates, remove_worktrees
+    from temp_copies import checkout_sources, inspect_workspace, mounted_images
+
+    claude = [item["path"] for item in scratch if item["archived"]
+              and not references(item["path"], opened, commands)]
+    codex = list(archived_codex_paths(HOME, owned)) if "Codex" not in apps else []
+    if not (claude or codex):
+        return
+    images = mounted_images()
+    if images is None:
+        return
+    if claude:
+        workspaces = projects()
+        sources = checkout_sources(workspaces)
+    for path in claude:
+        if references(path, opened | images, commands):
+            continue
+        plan = archived_claude_plan(path, workspaces, sources)
+        if plan is None:
+            continue
+        records = session_records()
+        current = open_paths()
+        running = "\n".join(cmd for pid, _, cmd in processes() if pid != os.getpid())
+        if (current and records.get(path.name, {}).get("archived")
+                and not references(path, current | images, running)):
+            size, registered = plan
+            take(path, size, "archived Claude scratch", prepare=lambda: remove_worktrees(registered))
+    if codex:
+        opened = open_paths()
+        commands = "\n".join(cmd for pid, _, cmd in processes() if pid != os.getpid())
+        if not opened or not commands:
+            return
+        for path in codex:
+            if references(path, opened | images, commands):
+                continue
+            inspected = inspect_workspace(path)
+            current = harnesses()
+            if current is None or "Codex" in current:
+                return
+            if inspected is not None and not inspected[1]:
+                take(path, inspected[2], "archived Codex visualizations")
+        current = harnesses()
+        if not dry_run and current is not None and "Codex" not in current:
+            prune_visualization_dates(HOME, owned)
 
 
 def stale_folders(roots, now, repo, opened, commands):
@@ -708,11 +792,11 @@ def main():
     removed = set()
     notes = []
 
-    def take(path, size, why):
+    def take(path, size, why, *, prepare=None):
         if (not removed.isdisjoint(path.parents) or path in removed or not owned(path)
                 or references(path, opened, running)):
             return False
-        if args.dry_run or remove(path):
+        if args.dry_run or ((prepare is None or prepare()) and remove(path)):
             freed[why] += size
             removed.add(path)
             return True
@@ -726,12 +810,17 @@ def main():
         if not opened or not running or apps is None:
             notes.append("activity unavailable, deferred cleanup")
         else:
-            for candidates in (scratch_cleanup(scratch, now, apps, opened, running),
+            cleanup_archives(scratch, apps, opened, running, take, args.dry_run)
+            scratch_left = [item for item in scratch if item["path"] not in removed]
+            for candidates in (scratch_cleanup(scratch_left, now, apps, opened, running),
                                idle_caches(now, opened, running)):
                 for path, why in candidates:
                     size = path.lstat().st_blocks * 512 if path.is_file() else du(path)
                     if size and take(path, size, why) and size >= GIB / 10:
                         notes.append(f"{gib(size)} GiB {short(path)}")
+            for path, size in temp_cleanup(now, apps, opened, running, notes):
+                if take(path, size, "idle agent temp copies"):
+                    notes.append(f"{size / (1 << 20):.0f} MiB {short(path)} (allocated blocks)")
         floor, target = args.floor * GIB, args.target * GIB
         work = {u.root for u in garbage} | ({u.root for u in superseded} if projected() < floor else set())
         work = {r for r in work if r not in removed and removed.isdisjoint(r.parents)}

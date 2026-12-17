@@ -4,6 +4,47 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+install_disk() (
+  local skills label plist domain job rendered loaded
+  for skills in .claude/skills .codex/skills .config/opencode/skills .gemini/config/skills; do
+    mkdir -p "$HOME/$skills"
+    ln -sfn "$REPO/skills/disk" "$HOME/$skills/disk"
+    echo "skill    -> ~/$skills/disk"
+  done
+  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.local/bin" "$HOME/.local/state/disk-watch"
+  ln -sfn "$REPO/tools/disk-watch/disk-watch" "$HOME/.local/bin/disk-watch"
+  label="com.derekbredensteiner.disk-watch"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  domain="gui/$(id -u)"
+  rendered="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
+  trap 'rm -f "$rendered"' EXIT
+  sed "s|__HOME__|$HOME|g" "$REPO/launchd/$label.plist.in" > "$rendered"
+  /usr/bin/plutil -lint -s "$rendered"
+  loaded=false
+  if job="$(launchctl print "$domain/$label" 2>/dev/null)"; then
+    loaded=true
+    if cmp -s "$rendered" "$plist"; then
+      echo "agent    -> $plist"
+      return
+    fi
+    if /usr/bin/grep -q $'^\tstate = running$' <<< "$job"; then
+      echo "disk-watch is running. Retry after the current cleanup finishes." >&2
+      return 1
+    fi
+  fi
+  if "$loaded"; then
+    launchctl bootout "$domain/$label"
+  fi
+  mv "$rendered" "$plist"
+  launchctl bootstrap "$domain" "$plist"
+  echo "agent    -> $plist  (log: ~/.local/state/disk-watch/loop.log)"
+)
+
+if [ "${1:-}" = "--disk" ]; then
+  install_disk
+  exit
+fi
+
 # 1) Claude Code: slash commands under ~/.claude/commands/ and global ~/.claude/CLAUDE.md.
 mkdir -p "$HOME/.claude/commands"
 for cmd in "$REPO"/jsonl2md/commands/*.md; do
@@ -104,7 +145,6 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
-ln -sfn "$REPO/tools/disk-watch/disk-watch" "$HOME/.local/bin/disk-watch"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
 ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
@@ -179,6 +219,9 @@ launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo
 echo "agent    -> $PLIST  (log: ~/.config/transcript-offload/offload.log)"
 
-# 8) Sync per-repo mounted craft skills for any repo under ~/Developer with .agents/craft.json.
+# 8) Share the disk cleanup skill and install the ten-minute disk watcher.
+install_disk
+
+# 9) Sync per-repo mounted craft skills for any repo under ~/Developer with .agents/craft.json.
 echo
 "$REPO/tools/craft-mount/craft-mount" sync --all-under "$HOME/Developer"

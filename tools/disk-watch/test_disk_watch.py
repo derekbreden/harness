@@ -6,15 +6,20 @@ import importlib.util
 import io
 import json
 import os
+import plistlib
+import sqlite3
 import subprocess
 import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
+from datetime import datetime, timezone
 from unittest.mock import patch
 from pathlib import Path
 
 import disk_inventory as inventory
+import archive_cleanup as archives
+import temp_copies as copies
 
 HERE = Path(__file__).resolve().parent
 loader = importlib.machinery.SourceFileLoader("disk_watch", str(HERE / "disk-watch"))
@@ -165,14 +170,11 @@ class ScratchTest(unittest.TestCase):
         self.assertFalse(self.candidates(opened={str(self.pad / "test.log")}))
         self.assertTrue(dw.references(Path("/private/tmp/example"), {"/tmp/example/file"}, "test"))
 
-    def test_archive_and_target_with_a_checkout_stay(self):
-        self.item["archived"] = True
-        self.assertIn(self.workspace, self.candidates(age=25))
+    def test_target_with_a_checkout_stays(self):
         (self.root / "debug/.git").write_text("gitdir: elsewhere")
         self.assertEqual(set(self.candidates(age=25)), {self.binary})
 
-    def test_archived_reports_stay_beside_removable_builds(self):
-        self.item["archived"] = True
+    def test_reports_stay_beside_removable_builds_of_unarchived_sessions(self):
         (self.pad / "report.md").write_text("keep")
         self.assertEqual(set(self.candidates(age=25)), {self.root, self.binary})
 
@@ -212,6 +214,233 @@ class ScratchTest(unittest.TestCase):
     def test_short_scratch_id_matches_what_claude_code_uses(self):
         # Observed 2026-12-14: this session id's scratch folder was /private/tmp/claude-501/s/137277494281.
         self.assertEqual(dw.short_scratch_id("90c8d3c7-9948-4f89-b66e-4ec6f28b3550"), "137277494281")
+
+
+class ArchiveCleanupTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.session = "9cb626d8-2d5e-44d2-bc89-23a792605c02"
+        self.scratch = self.root / dw.short_scratch_id(self.session)
+        self.scratch.mkdir()
+        self.report = self.scratch / "report.md"
+        self.report.write_text("Generated report")
+
+    def test_live_claude_record_outweighs_archived_alias(self):
+        sessions = self.root / "sessions"
+        parent = sessions / "org/project"
+        parent.mkdir(parents=True)
+        (parent / "local_1.json").write_text(json.dumps({"lastAssistantCliSessionId": self.session}))
+        (parent / "local_2.json").write_text(json.dumps({"cliSessionId": self.session, "isArchived": True}))
+        with patch.object(dw, "SESSIONS", sessions):
+            for sid in (self.session, self.scratch.name):
+                self.assertFalse(dw.session_records()[sid]["archived"])
+
+    def test_archived_scratch_rechecked_before_action(self):
+        item = {"path": self.scratch, "archived": True}
+        elsewhere = {str(self.root / "other")}
+        removed = []
+
+        def take(path, size, why, *, prepare):
+            self.assertTrue(prepare())
+            removed.append(path)
+
+        args = ([item], {"Claude", "Codex"}, elsewhere, "tool", take, False)
+        with patch.object(dw, "projects", return_value=[]), \
+             patch.object(copies, "mounted_images", return_value=set()), \
+             patch.object(dw, "processes", return_value=[(-1, 0, "tool")]):
+            with patch.object(dw, "session_records", return_value={self.scratch.name: item}), \
+                 patch.object(dw, "open_paths", return_value={str(self.report)}):
+                dw.cleanup_archives(*args)
+            self.assertEqual(removed, [])
+            with patch.object(dw, "session_records", return_value={}), \
+                 patch.object(dw, "open_paths", return_value=elsewhere):
+                dw.cleanup_archives(*args)
+            self.assertEqual(removed, [])
+            with patch.object(dw, "session_records", return_value={self.scratch.name: item}), \
+                 patch.object(dw, "open_paths", return_value=elsewhere):
+                dw.cleanup_archives(*args)
+            self.assertEqual(removed, [self.scratch])
+
+    def test_registered_worktree_requires_saved_clean_work(self):
+        main = self.root / "project"
+        worktree = self.scratch / "worktree"
+        git = copies.git
+        git(self.root, "init", str(main))
+        (main / "source").write_text("kept")
+        git(main, "add", "source")
+        git(main, "-c", "user.name=Disk Test", "-c", "user.email=test@example.invalid",
+            "commit", "-m", "fixture")
+        git(main, "worktree", "add", "--detach", str(worktree), "HEAD")
+        (worktree / "source").write_text("unsaved")
+        self.assertIsNone(archives.archived_claude_plan(self.scratch, [main], {}))
+        git(worktree, "add", "source")
+        git(worktree, "-c", "user.name=Disk Test", "-c", "user.email=test@example.invalid",
+            "commit", "-m", "detached work")
+        self.assertIsNone(archives.archived_claude_plan(self.scratch, [main], {}))
+        git(main, "branch", "preserve-work", git(worktree, "rev-parse", "HEAD").strip())
+        _, registered = archives.archived_claude_plan(self.scratch, [main], {})
+        self.assertEqual(registered, {worktree: main})
+        self.assertTrue(archives.remove_worktrees(registered))
+        self.assertFalse(worktree.exists())
+        self.assertNotIn(str(worktree), git(main, "worktree", "list", "--porcelain"))
+        self.assertEqual(git(main, "show", "preserve-work:source"), "unsaved")
+
+    def test_codex_archive_uses_id_and_requires_closed_app(self):
+        store = self.root / ".codex"
+        viz = store / "visualizations"
+        archived, live, unknown = [viz / date / f"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa{suffix}"
+                                   for date, suffix in (("2026/11/01", 1), ("2026/12/01", 2), ("2026/12/02", 3))]
+        for path in archived, live, unknown:
+            path.mkdir(parents=True)
+        transcripts = store / "archived_sessions"
+        transcripts.mkdir()
+        (transcripts / "history.jsonl").write_text("{}")
+        with sqlite3.connect(store / "state_5.sqlite") as conn:
+            conn.execute("create table threads (id text, archived integer)")
+            conn.executemany("insert into threads values (?, ?)", [(archived.name, 1), (live.name, 0)])
+        self.assertEqual(list(archives.archived_codex_paths(self.root, dw.owned)), [archived])
+        elsewhere = {str(self.root / "other")}
+
+        def take(path, size, why):
+            self.assertEqual(path, archived)
+            return dw.remove(path)
+
+        with patch.object(dw, "HOME", self.root), patch.object(dw, "open_paths", return_value=elsewhere), \
+             patch.object(dw, "processes", return_value=[(-1, 0, "tool")]), \
+             patch.object(copies, "mounted_images", return_value=set()):
+            with patch.object(dw, "harnesses", return_value={"Codex"}):
+                dw.cleanup_archives([], set(), elsewhere, "tool", take, False)
+            self.assertTrue(archived.is_dir())
+            with patch.object(dw, "harnesses", return_value=set()):
+                dw.cleanup_archives([], set(), elsewhere, "tool", take, False)
+        self.assertFalse(archived.parent.parent.exists())
+        self.assertTrue(live.is_dir())
+        self.assertTrue(unknown.is_dir())
+        self.assertTrue((transcripts / "history.jsonl").is_file())
+
+
+class TempCopyTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.project = self.root / "bomcad"
+        self.path = self.root / "bomcad-test.a1b2c3"
+        # The cutoff is after fixture creation so that macOS birth times are old.
+        self.cutoff = time.time() + 300
+        self.project.mkdir()
+        self.path.mkdir()
+        self.dmg = self.path / "Bomcad.dmg"
+        self.dmg.write_bytes(b"x" * 4096 + b"koly" + b"\0" * 508)
+
+    def test_only_named_agent_folders_are_candidates(self):
+        ux = self.root / "ux12.a1b2c3"
+        ux.mkdir()
+        for name in (f"claude-{os.getuid()}", f"bomcad-{os.getuid()}", "other-test.a1b2c3"):
+            (self.root / name).mkdir()
+        (self.root / "bomcad-linked.a1b2c3").symlink_to(self.path, target_is_directory=True)
+        self.assertEqual(set(copies.copy_roots(self.root, [self.project])), {self.path, ux})
+
+    def test_owner_size_age_and_known_payload(self):
+        args = self.path, self.cutoff, {}, ("bomcad",)
+        self.assertIsNone(copies.idle_copy(*args))
+        with patch.object(copies, "MIN_COPY_SIZE", 1):
+            self.assertIsNotNone(copies.idle_copy(*args))
+            with patch.object(copies.os, "getuid", return_value=os.getuid() + 1):
+                self.assertIsNone(copies.idle_copy(*args))
+            os.utime(self.path, (self.cutoff + 1, self.cutoff + 1))
+            self.assertIsNotNone(copies.idle_copy(*args))
+            os.utime(self.dmg, (self.cutoff + 1, self.cutoff + 1))
+            self.assertIsNone(copies.idle_copy(*args))
+            os.utime(self.dmg, (self.cutoff - 1, self.cutoff - 1))
+            (self.path / "review.png").write_bytes(b"evidence")
+            self.assertIsNone(copies.idle_copy(*args))
+
+    def test_recent_rows_protect_claude_subagent_and_codex_paths(self):
+        claude = self.root / ".claude/projects/project/session/subagents"
+        codex = self.root / ".codex/sessions/2026/12/17"
+        claude.mkdir(parents=True)
+        codex.mkdir(parents=True)
+        old = self.cutoff - 5
+        current = self.cutoff + 5
+        other = self.root / "ux2.Qq1122"
+        unreferenced = self.root / "ux3.Qq1122"
+
+        def line(stamp, name, alias):
+            return json.dumps({"timestamp": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
+                               "path": f"{alias}/{name}/work"}) + "\n"
+
+        subagent = claude / "agent-one.jsonl"
+        subagent.write_text(line(old, unreferenced.name, "/tmp")
+                            + line(current, self.path.name, "/tmp"))
+        os.utime(subagent, (self.cutoff - 60, self.cutoff - 60))
+        (codex / "rollout-one.jsonl").write_text(line(current, other.name, "/private/tmp"))
+        result = copies.recent_references(self.root, [self.path, other, unreferenced], self.cutoff)
+        self.assertEqual(result, {self.path, other})
+
+    def test_git_checks_preserve_unique_data_and_leave_index_untouched(self):
+        remote = self.root / "origin.git"
+        git = copies.git
+        git(self.root, "init", "--bare", str(remote))
+        git(self.root, "clone", str(remote), str(self.project))
+        (self.project / "tracked.txt").write_text("published")
+        git(self.project, "add", "tracked.txt")
+        git(self.project, "-c", "user.name=Disk Test", "-c", "user.email=test@example.invalid",
+            "commit", "-m", "fixture")
+        git(self.project, "push", "origin", "HEAD")
+        clone = self.root / "published-copy"
+        git(self.root, "clone", str(self.project), str(clone))
+        sources = copies.checkout_sources([self.project])
+        index = clone / ".git/index"
+        index_info = index.stat()
+        self.assertTrue(copies.backed_up_checkout(clone, sources))
+        self.assertEqual(index.stat().st_mtime_ns, index_info.st_mtime_ns)
+        self.assertEqual(index.stat().st_ino, index_info.st_ino)
+        git(clone, "update-index", "--assume-unchanged", "tracked.txt")
+        self.assertFalse(copies.backed_up_checkout(clone, sources))
+        git(clone, "update-index", "--no-assume-unchanged", "tracked.txt")
+        (clone / "untracked.txt").write_text("private")
+        self.assertFalse(copies.backed_up_checkout(clone, sources))
+        (clone / "untracked.txt").unlink()
+        (clone / "tracked.txt").write_text("local work")
+        self.assertFalse(copies.backed_up_checkout(clone, sources))
+        git(clone, "add", "tracked.txt")
+        git(clone, "-c", "user.name=Disk Test", "-c", "user.email=test@example.invalid",
+            "commit", "-m", "unpublished")
+        self.assertFalse(copies.backed_up_checkout(clone, sources))
+        git(clone, "reset", "--hard", "HEAD^")
+        self.assertFalse(copies.backed_up_checkout(clone, sources))
+        alternates = clone / ".git/objects/info/alternates"
+        with patch.object(copies, "git", side_effect=AssertionError("shared storage must be left alone")):
+            alternates.touch()
+            self.assertFalse(copies.backed_up_checkout(clone, sources))
+
+    def test_cleanup_rechecks_processes_and_mounts(self):
+        unrelated = {str(self.root / "unrelated")}
+        disk_image = {str(self.dmg)}
+        args = self.cutoff + dw.STALE_CONFIG, {"Codex"}, unrelated, "some-command"
+        with patch.object(dw, "HOME", self.root), patch.object(dw, "TEMP", self.root), \
+             patch.object(dw, "projects", return_value=[self.project]), \
+             patch.object(dw, "processes", return_value=[(-1, 0, "some-command")]), \
+             patch.object(copies, "MIN_COPY_SIZE", 1):
+            with patch.object(copies, "mounted_images", return_value=set()), \
+                 patch.object(dw, "open_paths", return_value=unrelated):
+                self.assertEqual([p for p, _ in dw.temp_cleanup(*args, [])], [self.path])
+            with patch.object(copies, "mounted_images", side_effect=[set(), disk_image]), \
+                 patch.object(dw, "open_paths", return_value=unrelated):
+                self.assertEqual(list(dw.temp_cleanup(*args, [])), [])
+            with patch.object(copies, "mounted_images", return_value=set()), \
+                 patch.object(dw, "open_paths", return_value=disk_image):
+                self.assertEqual(list(dw.temp_cleanup(*args, [])), [])
+            with patch.object(copies, "mounted_images", return_value=None):
+                self.assertEqual(list(dw.temp_cleanup(*args, [])), [])
+
+    def test_mounted_images_includes_shadow_path(self):
+        values = {"images": [{"image-path": str(self.dmg), "shadow-path": str(self.path / "shadow")}]}
+        with patch.object(copies.subprocess, "check_output", return_value=plistlib.dumps(values)):
+            self.assertEqual(copies.mounted_images(), {str(self.dmg), str(self.path / "shadow")})
 
 
 class InventoryTest(unittest.TestCase):

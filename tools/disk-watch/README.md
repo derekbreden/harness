@@ -49,8 +49,10 @@ blocks and delayed reclamation of iCloud copies.
 
 | When | What |
 | --- | --- |
-| Claude closed and no session file in use | In known Claude scratch, Cargo targets with the expected layout, Bomcad test binaries and replaced web preview bundles idle for 3 hours. After a day, an archived folder can go as a whole only if it contains no files beyond those targets and test binaries. |
+| Claude closed and no session file in use | In known Claude scratch, Cargo targets with the expected layout, Bomcad test binaries and replaced web preview bundles idle for 3 hours. |
+| Conversation archived | Owned Claude scratch after verifying that no live session shares the ID and the files are idle. Registered worktrees are removed through Git after checking that the retained checkout holds their commits and the worktree has no unique changes. Codex visualizations for archived thread IDs go while Codex is closed, along with the empty date folders they leave. Transcripts and live databases stay. |
 | Cache idle for a day | Unused Clang module cache when compilers are quiet and cached Chrome updater packages when the updater is idle. |
+| Agent temp copy idle for 3 hours | Verified project checkouts, app builds, and disk images in owned top-level `/private/tmp` scratch directories with at least 20 MiB of allocated data. Recent Claude and Codex transcript references, open files, running commands, and mounted images keep a copy in place. |
 | After each scan | Rust builds whose package or version is gone from the workspace's `Cargo.lock`. Local crates' re-hashed builds. Local build configurations unused for 3 hours. Incremental caches a newer cache of the same crate replaced 30 minutes ago. |
 | Below `--floor` (30 GiB free) | Everything else that is not the newest of its kind (registry crates' older builds, alternate configurations, younger incremental caches), least recently built first, until `--target` (40 GiB). |
 | Still below `--floor` | Whole unused Rust, SwiftPM and Xcode build folders idle a day outside the protected project (`--repo`, default Bomcad). |
@@ -69,6 +71,16 @@ It keeps the newest build of every configuration, anything built within `--min-i
 busy builds and refreshed fingerprints. A missing process or open-file
 inventory defers removal. Symlinks and paths outside the current user's
 ownership are excluded from removal.
+
+Agent temp copies are checked by file timestamps so touching a build's
+asset directory leaves its idle clock alone. Both shared scratch roots
+(`claude-<uid>` and `bomcad-<uid>`) stay. A temporary checkout needs clean
+files, including untracked files, and a permanent checkout that retains its
+commits, refs and reflog history. Git checks leave the index unchanged.
+Linked worktrees, alternate object stores, unfamiliar outputs and evidence
+without a verified source stay. The watcher rechecks activity and file state
+before removing a whole copy. It defers this step when Antigravity or OpenCode
+is running because the recent-reference scan covers Claude and Codex.
 
 ## How it finds things
 
@@ -89,5 +101,9 @@ ownership are excluded from removal.
 
 Regular measurements and cleanup runs append one JSON line to
 `~/.local/state/disk-watch/history.jsonl`. The sparkline shows the last 12 runs.
+The ten-minute LaunchAgent writes its check-ins to
+`~/.local/state/disk-watch/loop.log`. It honors a paused local Disk space
+heartbeat when one is configured. The after-run free space is the actual
+gain measurement, because allocated sizes include shared APFS blocks.
 
 Tests: `python3 test_disk_watch.py`.
