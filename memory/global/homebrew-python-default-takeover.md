@@ -10,7 +10,7 @@ metadata:
 
 Homebrew's default Python formula is `python@3.15`. Whenever it is installed or upgraded, also as a dependency of something else, it takes over the unversioned links: `bin/python3`, `bin/pip3`, `bin/pydoc3`, `bin/idle3`, `bin/python3-config`, `lib/pkgconfig/python3.pc`, `lib/pkgconfig/python3-embed.pc`, `share/man/man1/python3.1`, and `opt/python`, `opt/python3`, `opt/python@3`.
 
-**What happened on 2026-12-17.** A subagent of a Claude Code session (claude-fable-5-2) that was comparing art tools ran `brew install synfig`. The install took 16 minutes, brought 62 new formulae (among them `mlt`, `opencv`, `vtk`, `proj`, `gcc`, `boost`, Qt 6 and `python@3.15`) and upgraded 51 (ffmpeg 7.1.1 to 9.1, ImageMagick 7.1.1-47 to 7.1.2-38, cairo, pango, glib, harfbuzz, libpng and others; the old kegs stayed in the Cellar). From 01:14:51 to 01:29:52 `python3` was 3.15.3 and `press-python` failed with `No module named 'weasyprint'`. As of 01:45 that day Synfig and `python@3.15` are still installed, waiting on Derek's choice of pen.
+**What happened on 2026-12-17.** A subagent of a Claude Code session (claude-fable-5-2) that was comparing art tools ran `brew install synfig`. The install took 16 minutes, brought 62 new formulae (among them `mlt`, `opencv`, `vtk`, `proj`, `gcc`, `boost`, Qt 6 and `python@3.15`) and upgraded 51 (ffmpeg 7.1.1 to 9.1, ImageMagick 7.1.1-47 to 7.1.2-38, cairo, pango, glib, harfbuzz, libpng and others; the old kegs stayed in the Cellar). From 01:14:51 to 01:29:52 `python3` was 3.15.3 and `press-python` failed with `No module named 'weasyprint'`. Synfig, `python@3.15` and the 55 other formulae only Synfig needed were removed at about 02:00 the same night, after Derek chose another pen. That removal had a side effect of its own: see [[homebrew-slim-ffmpeg-imagemagick]].
 
 **The symptom.** `craft-press` says `Python module 'PIL' is not installed for /opt/homebrew/opt/python@3.15/bin/python3.15`. Confirm with `readlink /opt/homebrew/bin/python3`.
 
@@ -26,7 +26,7 @@ done
 for a in python python3 python@3; do ln -sfn ../Cellar/python@3.13/3.13.5 opt/$a; done
 ```
 
-It will happen again at the next install or upgrade of `python@3.15`, for as long as `press-python` depends on the unversioned link.
+It will happen again whenever `python@3.15` is installed or upgraded, for as long as `press-python` depends on the unversioned link.
 
 **Before a large `brew install`.** `brew install --dry-run <formula>` lists what it would install and upgrade, and `brew deps --tree <formula>` shows why. Synfig's tree is 3.1 GB because `mlt` needs `opencv`, which needs `vtk`.
 

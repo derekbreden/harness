@@ -20,6 +20,12 @@ On 2026-12-17 one cartoon panel, kept as a model file (parts, pivots, shapes, wo
 
 All seven posed the model identically, changed with one number, and animated from parts.
 
+**Derek picked perfect-freehand**, showing two drawings of his own made in Paper by FiftyThree: "I hope you can see here why I like this perfect free hand the most." The strips were then built on it with no browser at all:
+
+- The pen runs in Node. Each stroke's outline goes into a list of filled paths, written out as SVG and drawn to pixels by `@napi-rs/canvas` (`new Path2D(d)`), so the two match. Seventeen panels build in 0.7 s and two builds give identical files.
+- Lettering is `fontkit` 2 turning Shantell Sans into outlines, so nothing downstream needs the font. `getVariation()` fails on the WOFF2 file (`cmap` is undefined): give it the TTF. With `layout()` the font's three cuts of each letter take turns, so neighbours never repeat.
+- A stroke that is thin at its ends, fat through the middle of a long run and thinner round a tight bend reads like Paper's pen.
+
 **Lettering.** A hand-lettering font read best: Shantell Sans (variable: weight, informality, bounce, spacing) and Patrick Hand, from npm `@fontsource-variable/shantell-sans` and `@fontsource/patrick-hand` as WOFF2. `fontTools` with `brotli` converts them to TTF for tools that need it. Hershey single-stroke letters through a brush looked like Futura.
 
 **A headless browser that repeats.** `puppeteer` 26.2.0 with `cacheDirectory` set in a `.puppeteerrc.cjs` beside the project keeps its Chromium (592 MB) inside the project folder. With `headless: 'shell'`, `--use-angle=swiftshader`, `--force-color-profile=srgb`, `--font-render-hinting=none` and `--disable-lcd-text`, two runs of a page gave the same PNG hash. Run one browser at a time on this Mac: a `mkdir` lock did that across six subagents.

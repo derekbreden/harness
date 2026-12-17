@@ -24,4 +24,6 @@ When the reply to that began writing a pen renderer from scratch, he added: "Ple
 - Keep the drawing as data: parts joined at pivots, shapes, words, poses, a loop. Then every tool draws the same thing and the pen can change later.
 - Hold each tool to his needs with evidence: two runs with the same hash, one number that changes the result, a second pose made by turning parts, a short loop.
 
-What the tools did when this was run is in [[programmatic-art-tools-tried]]. How to bring him options is in [[open-ended-asks]].
+His taste in line: he drew with Paper by FiftyThree when it came out and has one of those drawings on canvas. What he liked is the ink under the filters he later applied: a bold line that swells and tapers over big simple shapes.
+
+What the tools did when this was run, and which he picked, is in [[programmatic-art-tools-tried]]. How to bring him options is in [[open-ended-asks]].
