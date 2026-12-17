@@ -14,6 +14,7 @@ Notes live in `~/Developer/harness/memory/global/`.
 - [Lockbox secret store](lockbox-secrets.md) — API keys live in the login keychain via `lockbox` (`lockbox list`); use `lockbox run -e <name> -- cmd`, never print a value, export one from `.zshrc`, or run `security dump-keychain -d`; give Derek `lockbox set <name>` for new keys
 - [Mac Bluetooth tools](mac-bluetooth-tools.md) — a CoreBluetooth binary from a Claude shell dies in TCC; bundle as an ad-hoc-signed `.app`
 - [Modal cloud compute](modal-cloud.md) — `~/.local/bin/modal` and `modal-python` (`harness/tools/modal/`, `~/.local/share/harness/modal-venv`) auto-auth via lockbox (`MODAL_TOKEN_ID=modal-token-id`, `MODAL_TOKEN_SECRET=modal`) for workspace `derekbreden`; use `enumerate`/`list` on `.map(...)`
+- [Open-ended asks](open-ended-asks.md) — answer the whole opening; his examples are samples of taste, not the job; options that differ in kind as pictures, name your frame, he picks; never pin down an aim he is still forming
 - [OpenCode API returns keys](opencode-api-returns-keys.md) — `opencode-cli api model.list` puts each provider's key in `settings.apiKey`; print ids and variant ids only
 - [OpenCode Desktop is patched](opencode-desktop-patched.md) — ad-hoc-signed 2.4.2 with Archive in Side tabs menus; restore original before updating
 - [Prime means the logo](amazon-prime-logo-check.md) — "FREE delivery for Prime members" isn't Prime; verify `✓prime` logo or `#desktop_buybox i.a-icon-prime`
