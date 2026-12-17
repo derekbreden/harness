@@ -3,5 +3,5 @@
 Public project memory for `~/Developer/bomcad`. The bars it is held to live in that repo under
 `bars/`.
 
-- [Living organism](living-organism.md) — the loop of many synthetic users and few builders he wants simulated; real feedback is multiplied three ways and never approved; the shelf of no-sign-up tools and SAP for the small meeting in the middle; record-dependent ideas come last
-- [UX loop](ux-cadence-in-flight.md) — one loop running since December 16 on 13 search-and-result pairs; the December 15 checkpoint, the ended two-lead arrangement and evidence from independent visits
+- [Living organism](living-organism.md) — the loop of many synthetic users and few builders he wants simulated; real feedback is multiplied, never approved; his definition of "the middle" (follow-up tasks and slightly less ordinary jobs), each person on their own merits, his picks (one order end to end first), and what comes last
+- [UX loop](ux-cadence-in-flight.md) — the loop on 13 search-and-result pairs, wound down December 16 at 21:55 at his request; the December 15 checkpoint, the ended two-lead arrangement and evidence from independent visits

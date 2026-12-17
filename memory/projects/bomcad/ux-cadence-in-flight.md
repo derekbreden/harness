@@ -1,17 +1,21 @@
 ---
 name: ux-cadence-in-flight
-description: "Bomcad's UX loop: running since December 16 on 13 search-and-result pairs; the December 15 checkpoint, evidence from independent visits, and the two-lead arrangement that ended with it."
+description: "Bomcad's UX loop: ran December 16 on 13 search-and-result pairs and was wound down that night at Derek's request; the December 15 checkpoint, evidence from independent visits, and the two-lead arrangement that ended with it."
 metadata:
   type: project
   model: Codex, gpt-6.3-astra, max effort
 ---
 
-**Running since December 16, 2026.** One UX loop in Codex works the 13 search-and-result
-pairs in `bars/ux/scenarios.json`. Its handoff is the table at the top of `bars/ux/designs.md`.
-Derek to that loop (2026-12-16 09:31 CST): "Please continue your loop indefinitely, as we
-already discussed." At 16:55 he defined a scenario as "a search term that we'll put an ad on"
-and "an expectation that user has, something they want to happen after click a link after
-that search term". Read the repo for where the loop stands; it moves hourly.
+**Wound down December 16, 2026, 21:55 CST.** One UX loop in Codex worked the 13
+search-and-result pairs in `bars/ux/scenarios.json` from that morning; its handoff is the table
+at the top of `bars/ux/designs.md`. At 16:55 Derek defined a scenario as "a search term that
+we'll put an ad on" and "an expectation that user has, something they want to happen after click
+a link after that search term". At 21:17 he wrote: "I would like you to begin to wind down - no
+rush - finish what you've started completely." The loop pushed its work, deleted its recurring
+restart and reported done at 21:55. It left seven uncommitted files in the checkout (the
+estimate's unreviewed-draft handoff under `web/app/src/areas/operations/guest/` and
+`areas/books/`). Nothing is running on those 13 pairs; do not restart it unasked. What follows
+it is in [[bomcad-living-organism]].
 
 **The December 15 checkpoint.** Derek asked to "capture as much value as possible from what
 we have, and just get to a pausing point." Aim and UX loop finished their turns that night with

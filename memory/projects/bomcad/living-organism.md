@@ -32,12 +32,47 @@ How the feedback arrives "doesn't matter": he expects to paste each morsel to ev
 himself. Pointing the whole token supply at one real person's words is "just obviously what
 will happen", so it is never an option to weigh against others.
 
-**Framings he wants worked from (2026-12-16).** "A shelf of no-sign-up tools" ("high on my
+**Framings he wants worked from (2026-12-16, 20:50).** "A shelf of no-sign-up tools" ("high on my
 list of things I'd like to keep working from") and "SAP for the small" ("great. It's on my
 list for what we continue to work on"). He asked: "Can we build from both directions on
 these and have them meet in a structurally sound way in the middle?" "Beside the tool they
 keep" is "at least" an option. These are a dated sample of his list, which he has not shown
 in full.
+
+**The middle he wants met at (to Codex, 2026-12-16 22:03).** Between "one ordinary job" and
+"sustained periods" he sees "a large gap", and that gap "is "the middle" I want to meet at".
+Growing up from the stranger's side: "(A) we find some follow up task needed with that ordinary
+job" and "(B) we find some slightly less ordinary job". His one example of (B), "NOT to be taken
+as the only example": "generating same/similar quotes from a spreadsheet, which they don't know
+means importing customers, but we make seamless so it is just "spreadsheet to quotes" like they
+wanted from their perspective ... where data is prepped and ready for a follow up task like
+"something else with those same customers"". Growing down: "some need that more complicated
+business may have that is not over sustained periods". Simulating an established business over
+sustained periods "is on the horizon, but not the immediate plans".
+
+**Each person on their own merits (22:07).** When Codex got excited about two businesses linked
+through one quote: "I'd like to focus more on the value we can offer to each independently than
+on the combined value - it really is the wrong priority". "Be excited about providing so much
+value so well for one person for one ordinary thing that they actually complete the entire
+experience happy with everything that happened."
+
+**His picks among ways the two ends could meet (22:30, to Claude Code).**
+
+- "One order, end to end" (a free company holding one real order from quote to invoice):
+  "love it! Let's keep this top of the list of things I want us to be working on".
+- "Through the customer's hands" (a document the customer answers with no account): "I think I
+  like this one a lot too".
+- Keeping work on the device, in a file, at a link: these are one expectation, not options.
+  "customers will have an expectation of flexibility here from us, that such things are just
+  available and just work - a QR code available when it may be useful, links that just work for
+  others as you'd expect, files available to save and to load and saved where I expect when
+  installed".
+- Agents migrating a company's records for them: "I'm not interested".
+
+**In flight, 2026-12-16 22:09.** A Codex chat named "The middle" (GPT-6.3 Astra) proposed to
+run a fresh effort on four questions (what happens next, what if they arrive with more, what
+else could they do with what they brought, what if we enter an established business halfway
+through Tuesday) and was waiting for his go-ahead. He asked Claude Code whether to let it loose.
 
 **What he leaves for last.** Anything that only makes sense once a company's records are in
 Bomcad (a manager's view of a whole company, a preparer serving twenty clients, cross-feature
