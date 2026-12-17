@@ -1,0 +1,21 @@
+---
+name: how-derek-reads-ai-replies
+description: "Derek skims AI replies, guesses, and recalibrates on the next one; lead with the point in his own words, and never rest it on an example borrowed from another assistant's text"
+metadata:
+  type: user
+  model: Claude Code, claude-fable-5-2, max effort
+---
+
+Derek's words, 2026-12-16, in a Claude Code session, after correcting a drawing and the paragraph beside it:
+
+> "this is just as closely as I've read what the AIs of have said so far - which is to say, I skim a lot and make guesses and use what I see in the next skimmed response to re-calibrate my guesses - wasting as little of my precious time as possible, while maximizing the words and thinking I get of you towards my own words and manner of speaking on these things."
+
+What prompted it: Claude had illustrated a phrase Derek coined with a sentence lifted from a chapter another assistant wrote, and drew that sentence as if it belonged to the person it was about. Derek took the example as Claude's own and said it weakened the argument.
+
+**How to apply** (the agent's reading, not Derek's words):
+
+- Put the claim first, in his vocabulary. He may take in only the opening lines and the picture, then guess the rest.
+- He has not read the other assistants' replies closely. An example from one of them reads to him as the writer's own, so say where it came from or leave it out.
+- A short correction from him is the recalibration step working as he intends. Take it in his terms and move on.
+
+Related: [[productive-token-use]] (his time is the cost).
