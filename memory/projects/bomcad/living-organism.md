@@ -90,11 +90,21 @@ v2.4.32:
   workspace;
 - the estimate PDF that carries its record, and one table reader with labels;
 - the 24-quotes job, and the order from quote to paid.
-Open questions for him, not started: the Books chain beside the workspace chain, and an
-estimate becoming a sales quote when the job is a made part. A fresh reader holding a customer
-spreadsheet wanted "a way to open my phone tomorrow and see everyone still waiting for a price"
-instead. The Codex chat "The middle" had not been given a go-ahead; nothing ran there after
-22:15.
+A fresh reader holding a customer spreadsheet wanted "a way to open my phone tomorrow and see
+everyone still waiting for a price" instead. The Codex chat "The middle" went on to release
+2.4.33 to 2.4.35 on December 17, the last before 12:10.
+
+**One chain per job, 2026-12-17 23:00.** He chose the card "Make Bomcad's two sales chains one"
+("Do this task here") and said "Go". Claude Code (Opus 5.5) released v2.4.36:
+- an estimate is a sales quote written with one editor, Money In's included;
+- service work goes from it to an invoice, and goods go through Create order;
+- purchase orders, receipts, builds (work orders with one serial per unit) and shipments each
+  have one writer, and Books reads what they post.
+A fresh reader, an electrician returning with his estimate PDF, set up a company and billed it
+unaided. The visit harness blocks file selection inside the desktop preview, so no reader has
+yet brought their own file into a company. Still doubled: returns (Money In's credit memo and
+Sales' RMAs), the standalone Books vault, four other purchase order forms, and engineering
+corrections that make a new quote instead of a revision.
 
 **What he leaves for last.** Anything that only makes sense once a company's records are in
 Bomcad (a manager's view of a whole company, a preparer serving twenty clients, cross-feature
