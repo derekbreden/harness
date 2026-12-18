@@ -41,7 +41,10 @@ and CLI, and OpenCode conversations. [Transcript search](../transcript-index/REA
 checks for new local messages between runs. Any iCloud copy under
 `Agent transcripts` (excluding `.DS_Store`) is
 evicted from disk once iCloud reports it uploaded and it has gone a day without
-a write.
+a write. A file inside a package, such as an app bundle, goes with its package,
+because iCloud uploads and evicts a package as one item and reports no upload
+state for the files inside. The walk skips evicted folders and packages, since
+looking inside an evicted package downloads it again.
 
 The Claude desktop app reads a transcript only from a regular file inside real
 directories, so it shows an offloaded session's transcript as unavailable.

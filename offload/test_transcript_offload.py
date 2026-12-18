@@ -107,6 +107,14 @@ class ArchiveTest(unittest.TestCase):
             off.offload(source, off.ANTIGRAVITY_MIRROR / source.name)
         self.assertEqual(source.read_bytes(), b"a" * off.MIN_BYTES)
 
+    def test_resident_walk_skips_evicted_folders(self):
+        kept = self.write(off.ICLOUD / "brain" / "kept.png")
+        evicted = off.ICLOUD / "brain" / "Old.app"
+        self.write(evicted / "Contents" / "MacOS" / "old")
+        with patch.object(off, "dataless", side_effect=lambda p: p == evicted):
+            found = dict(off.resident(self.cutoff))
+        self.assertEqual(list(found), [kept])
+
 
 if __name__ == "__main__":
     unittest.main()

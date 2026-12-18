@@ -110,17 +110,41 @@ def sync_local_index():
         print(f"  index sync warn: {e}")
 
 # Evicts each listed path that iCloud reports uploaded; the rest stay pending.
+# iCloud uploads and evicts a package (an app bundle, say) as one item, and the
+# files inside it report no upload state, so a path inside one goes with its
+# outermost package below argv[1]. Every package is found before the first
+# eviction, because looking inside an evicted package downloads it again.
 EVICT_JS = r"""
 ObjC.import('Foundation');
 function run(argv) {
-  const fm = $.NSFileManager.defaultManager;
+  const fm = $.NSFileManager.defaultManager, root = argv[1];
   const paths = ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(
       argv[0], $.NSUTF8StringEncoding, null)).split('\n').filter(Boolean);
-  return paths.map(p => {
-    const url = $.NSURL.fileURLWithPath(p), up = Ref();
-    url.getResourceValueForKeyError(up, $.NSURLUbiquitousItemIsUploadedKey, null);
-    if (ObjC.unwrap(up[0]) !== true) return 'pending\t' + p;
-    return (fm.evictUbiquitousItemAtURLError(url, null) ? 'evicted' : 'failed') + '\t' + p;
+  const isPackage = {}, outcome = {};
+  const item = p => {
+    let top = p;
+    for (let dir = p.slice(0, p.lastIndexOf('/')); dir.length > root.length;
+         dir = dir.slice(0, dir.lastIndexOf('/'))) {
+      if (!(dir in isPackage)) {
+        const pkg = Ref();
+        $.NSURL.fileURLWithPathIsDirectory(dir, true).getResourceValueForKeyError(
+            pkg, $.NSURLIsPackageKey, null);
+        isPackage[dir] = ObjC.unwrap(pkg[0]) === true;
+      }
+      if (isPackage[dir]) top = dir;
+    }
+    return top;
+  };
+  const units = paths.map(item);
+  return paths.map((p, i) => {
+    const unit = units[i];
+    if (!(unit in outcome)) {
+      const url = $.NSURL.fileURLWithPath(unit), up = Ref();
+      url.getResourceValueForKeyError(up, $.NSURLUbiquitousItemIsUploadedKey, null);
+      outcome[unit] = ObjC.unwrap(up[0]) !== true ? 'pending'
+          : fm.evictUbiquitousItemAtURLError(url, null) ? 'evicted' : 'failed';
+    }
+    return outcome[unit] + '\t' + p;
   }).join('\n');
 }
 """
@@ -416,9 +440,18 @@ def antigravity(args, cutoff, stamp):
     return failed
 
 
+def dataless(path):
+    try:
+        return bool(path.lstat().st_flags & SF_DATALESS)
+    except OSError:
+        return True
+
+
 def resident(cutoff):
     """iCloud copies still held on this disk that have gone the idle time unwritten."""
-    for dirpath, _, names in os.walk(ICLOUD):
+    for dirpath, dirs, names in os.walk(ICLOUD):
+        # An evicted folder holds nothing on disk, and looking inside an evicted package downloads it again.
+        dirs[:] = [d for d in dirs if not dataless(Path(dirpath) / d)]
         for name in names:
             if name == ".DS_Store":
                 continue
@@ -432,7 +465,7 @@ def evict(paths):
     with tempfile.NamedTemporaryFile("w", suffix=".txt") as listing:
         listing.write("\n".join(str(p) for p in paths))
         listing.flush()
-        out = subprocess.run(["osascript", "-l", "JavaScript", "-e", EVICT_JS, listing.name],
+        out = subprocess.run(["osascript", "-l", "JavaScript", "-e", EVICT_JS, listing.name, str(ICLOUD)],
                              capture_output=True, text=True, check=True).stdout
     return dict(line.split("\t", 1)[::-1] for line in out.splitlines() if "\t" in line)
 
