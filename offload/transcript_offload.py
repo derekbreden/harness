@@ -110,7 +110,7 @@ def sync_local_index():
         print(f"  index sync warn: {e}")
 
 # Evicts each listed path that iCloud reports uploaded; the rest stay pending.
-# iCloud uploads and evicts a package (an app bundle, say) as one item, and the
+# iCloud uploads and evicts a package (an .rtfd document, say) as one item, and the
 # files inside it report no upload state, so a path inside one goes with its
 # outermost package below argv[1]. Every package is found before the first
 # eviction, because looking inside an evicted package downloads it again.
@@ -450,8 +450,9 @@ def dataless(path):
 def resident(cutoff):
     """iCloud copies still held on this disk that have gone the idle time unwritten."""
     for dirpath, dirs, names in os.walk(ICLOUD):
-        # An evicted folder holds nothing on disk, and looking inside an evicted package downloads it again.
-        dirs[:] = [d for d in dirs if not dataless(Path(dirpath) / d)]
+        # An evicted folder holds nothing on disk, and looking inside an evicted package downloads it
+        # again. Launch Services keeps reading the app bundles it has registered, so apps stay on disk.
+        dirs[:] = [d for d in dirs if not d.endswith(".app") and not dataless(Path(dirpath) / d)]
         for name in names:
             if name == ".DS_Store":
                 continue
