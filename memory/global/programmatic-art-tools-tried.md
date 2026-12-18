@@ -26,6 +26,8 @@ All seven posed the model identically, changed with one number, and animated fro
 - Lettering is `fontkit` 2 turning Shantell Sans into outlines, so nothing downstream needs the font. `getVariation()` fails on the WOFF2 file (`cmap` is undefined): give it the TTF. With `layout()` the font's three cuts of each letter take turns, so neighbours never repeat.
 - A stroke that is thin at its ends, fat through the middle of a long run and thinner round a tight bend reads like Paper's pen.
 
+**Page size.** On 2026-12-18 the grail notebook (derekbreden.com/grail, `grail/` in the derekbreden.com repo) drew its pages with this pen. Lettering set as outlines was most of a page's SVG: 19 lines were 380 KB of 520 KB. Defining each letter shape once in `<defs>` and placing it with `<use transform>` brought a page to 200 to 340 KB, 38 to 51 KB with Brotli.
+
 **Lettering.** A hand-lettering font read best: Shantell Sans (variable: weight, informality, bounce, spacing) and Patrick Hand, from npm `@fontsource-variable/shantell-sans` and `@fontsource/patrick-hand` as WOFF2. `fontTools` with `brotli` converts them to TTF for tools that need it. Hershey single-stroke letters through a brush looked like Futura.
 
 **A headless browser that repeats.** `puppeteer` 26.2.0 with `cacheDirectory` set in a `.puppeteerrc.cjs` beside the project keeps its Chromium (592 MB) inside the project folder. With `headless: 'shell'`, `--use-angle=swiftshader`, `--force-color-profile=srgb`, `--font-render-hinting=none` and `--disable-lcd-text`, two runs of a page gave the same PNG hash. Run one browser at a time on this Mac: a `mkdir` lock did that across six subagents.
