@@ -1,6 +1,6 @@
 ---
 name: visual-proof
-description: "Run visual QA with visual-proof across books, films, CAD renders, UIs, and thumbnails: contact sheets, Rec.709 grayscale squint tests, 150px silhouette checks, 1:1 loupe crops, print and YouTube safe-zone overlays, before/after heat-diffs, and video pop/flicker checks."
+description: "Run visual QA with visual-proof across books, films, CAD renders, UIs, and thumbnails: contact sheets, Rec.709 grayscale squint tests, 150px silhouette checks, 1:1 loupe crops, print and YouTube safe-zone overlays, before/after heat-diffs, video pop/flicker checks, and dead-air cadence."
 ---
 
 # Visual proof
@@ -22,6 +22,7 @@ and JSON are still written for diagnosis).
 | `visual-proof crops <img\|pdf> -o <out.png>` | 1:1 native-pixel loupe PNG (+ `--json`) | Checking typography hinting, thin strokes, CAD edges, seams, or book gutters lost to full-frame downscaling (`--grid 3x3`, `--roi x,y,w,h`, `--gutter`, `--page N` for PDFs). |
 | `visual-proof diff <before> <after> -o <out.png\|dir>` | `Before \| After \| 5x Heat-Diff` PNG (+ `--json`) | Proving a fix landed without collateral change, across two images, two PDFs (every page), or two directories of same-named images. |
 | `visual-proof sequence <mp4\|dir> -o <dir>` | `pops.png` (sparkline + proof rows), `sequence.json` | Catching single-frame flicker, flashes, and dropped or repeated frames in a render. |
+| `visual-proof cadence <mp4> -o <dir>` | `cadence.png` (novelty strip, red bands, thumbnails of the longest gaps), `cadence.json` | Finding dead air: how long a film goes without anything new appearing, and how much of it shows new picture. |
 | `visual-proof pdf <file.pdf> -o <dir>` | `geometry.png`, per-page PNGs, `pdf_proof.json` (+ `tac.png` when ink coverage is measurable) | Checking interior and reader PDFs for page size against trim + bleed, safe and gutter margins, embedded fonts, bleed white-slivers, and ink coverage. |
 
 Images are read upright (EXIF orientation applied). Transparency is kept: it
@@ -147,6 +148,22 @@ rather than treating the count as the verdict. `--fps N` samples a long video
 instead of reading every frame; it is for surveying cuts and large changes, and
 it can step straight over a single-frame pop.
 
+**Cadence (dead air).**
+
+```sh
+visual-proof cadence film.mp4 -o /tmp/vp-cad --mask 0,0.82,1,0.18 --fail-gap 4
+```
+
+Samples 10 frames a second at 320 px and compares each with the picture half a
+second earlier, patch by patch, after letting each patch shift up to 4 px: drift,
+slow pans and small zooms cost little, while anything that appears, disappears or
+changes shape counts as new picture. It reports the longest stretch with nothing
+new, the share of moments with new picture, and the longest frozen picture.
+`--mask x,y,w,h` (fractions of the frame, repeatable) keeps a caption band or a
+clock from counting as news. Continuous motion keeps novelty up without new
+rising edges, so read `longest_gap_s` and `novel_share`, not the event count, and
+look at `cadence.png`: the red bands are where a viewer waits.
+
 ### Pass 4 — Before/after regression diff
 
 After every revision, prove both that the intended fix changed pixels and that
@@ -175,6 +192,7 @@ alongside `changed_pixels`, `max_delta`, and `mean_abs_delta`.
   / `--fail-if-identical` (true only when not one pixel differs): enforces
   regression budgets or proves a revision had visible effect.
 - `sequence --fail-pops` / `--fail-max-pops <n>`: blocks pops and stutters.
+- `cadence --fail-gap <seconds>` / `--fail-frozen <seconds>`: blocks dead air.
 - `pdf --fail-unembedded-fonts` / `--fail-bleed` (needs `--trim`) / `--fail-tac <pct>`
   (needs CMYK content or `--cmyk-profile`): enforces press-readiness before
   upload or print proof submission. A gate that cannot be evaluated is an error,

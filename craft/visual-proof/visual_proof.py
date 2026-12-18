@@ -1397,10 +1397,17 @@ def probe_video(src: Path, vf: str | None) -> tuple[tuple[int, int], float | Non
     return size, parse_frame_rate(rate)
 
 
-def iter_video_frames(src: Path, vf: str | None, size: tuple[int, int]) -> Iterator[np.ndarray]:
+def iter_video_frames(
+    src: Path, vf: str | None, size: tuple[int, int], start: float | None = None, end: float | None = None
+) -> Iterator[np.ndarray]:
     """Decoded frames streamed straight from ffmpeg at analysis size: no frame files on disk."""
     w, h = size
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(src)]
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
+    if start:
+        cmd += ["-ss", f"{start:.3f}"]
+    if end is not None:
+        cmd += ["-to", f"{end:.3f}"]
+    cmd += ["-i", str(src)]
     if vf:
         cmd += ["-vf", vf]
     cmd += ["-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
@@ -1873,6 +1880,270 @@ def cmd_sequence(args: argparse.Namespace) -> int:
     # Stdout carries the verdict only; the per-transition list stays in sequence.json.
     print(compact_json(summary))
     note_skipped(skipped)
+    return EXIT_GATE_FAILED if failed_gates else 0
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: cadence
+# ---------------------------------------------------------------------------
+def novelty_patches(
+    cur: np.ndarray, prev: np.ndarray, reach: int, rows: int, cols: int, ignore: np.ndarray | None = None
+) -> np.ndarray:
+    """Per-patch mean |cur - prev| after the best shift of prev within +/-reach pixels.
+
+    Each patch takes its own best shift, so drift, slow pans and small zooms cost little,
+    while something that appears, disappears or changes shape keeps its full difference.
+    Pixels where ``ignore`` is True (a caption bar, a clock) never count.
+    """
+    h, w = cur.shape
+    r = max(0, min(reach, (min(h, w) - 2) // 2))
+    core = cur[r : h - r, r : w - r]
+    ch, cw = core.shape
+    bh, bw = max(1, ch // rows), max(1, cw // cols)
+    nr, nc = max(1, ch // bh), max(1, cw // bw)
+    keep = None if ignore is None else ~ignore[r : h - r, r : w - r][: bh * nr, : bw * nc]
+    best: np.ndarray | None = None
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            shifted = prev[r + dy : h - r + dy, r + dx : w - r + dx]
+            diff = np.abs(core - shifted)[: bh * nr, : bw * nc]
+            if keep is not None:
+                diff = diff * keep
+            blocks = diff.reshape(nr, bh, nc, bw).mean(axis=(1, 3))
+            best = blocks if best is None else np.minimum(best, blocks)
+    assert best is not None
+    return best
+
+
+def parse_fraction_rect(spec: str) -> tuple[float, float, float, float]:
+    try:
+        x, y, w, h = (float(v) for v in spec.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected x,y,w,h as fractions of the frame, got {spec!r}") from exc
+    if not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 - x + 1e-9 and 0 < h <= 1 - y + 1e-9):
+        raise argparse.ArgumentTypeError(f"mask must lie inside the frame (fractions 0-1), got {spec!r}")
+    return (x, y, w, h)
+
+
+def runs_below(flags: list[bool]) -> list[tuple[int, int]]:
+    """Index ranges [start, end) where flags is False."""
+    out: list[tuple[int, int]] = []
+    start: int | None = None
+    for i, f in enumerate(flags):
+        if not f and start is None:
+            start = i
+        elif f and start is not None:
+            out.append((start, i))
+            start = None
+    if start is not None:
+        out.append((start, len(flags)))
+    return out
+
+
+def clock(seconds: float) -> str:
+    m, s = divmod(max(0.0, seconds), 60.0)
+    return f"{int(m)}:{s:04.1f}"
+
+
+def draw_cadence_strip(
+    times: list[float],
+    novelty: list[float],
+    threshold: float,
+    gaps: list[dict[str, Any]],
+    flag_gap: float,
+    t0: float,
+    t1: float,
+    width: int,
+    height: int = 190,
+) -> Image.Image:
+    chart = Image.new("RGB", (width, height), CARD_BG)
+    draw = ImageDraw.Draw(chart)
+    pad_l, pad_r, pad_t, pad_b = 54, 18, 28, 26
+    pw = max(10, width - pad_l - pad_r)
+    ph = max(10, height - pad_t - pad_b)
+    f = load_font(11)
+    draw.text(
+        (pad_l, 7),
+        f"Novelty per sample (amber), threshold (dashed); red bands = no new picture for {flag_gap:g}s or longer",
+        fill=TEXT_LIGHT,
+        font=f,
+    )
+    draw.rectangle((pad_l, pad_t, pad_l + pw, pad_t + ph), fill=(18, 21, 27), outline=BORDER_SUBTLE, width=1)
+    span = max(t1 - t0, 1e-6)
+    ymax = max(max(novelty, default=1.0), threshold * 2.0, 4.0)
+
+    def x_of(t: float) -> float:
+        return pad_l + pw * (t - t0) / span
+
+    def y_of(v: float) -> float:
+        return pad_t + ph - ph * min(v, ymax) / ymax
+
+    for g in gaps:
+        if g["length_s"] >= flag_gap:
+            draw.rectangle((x_of(g["start_s"]), pad_t + 1, x_of(g["end_s"]), pad_t + ph - 1), fill=(92, 30, 36))
+    ty = y_of(threshold)
+    draw_dashed_line(draw, (pad_l, ty), (pad_l + pw, ty), ACCENT_RED, width=1, dash=6, gap=4)
+    if len(times) >= 2:
+        draw.line([(x_of(t), y_of(v)) for t, v in zip(times, novelty)], fill=ACCENT_AMBER, width=2)
+    step = 10.0 if span <= 180 else 60.0
+    tick = math.ceil(t0 / step) * step
+    while tick <= t1 + 1e-9:
+        x = x_of(tick)
+        draw.line([(x, pad_t + ph), (x, pad_t + ph + 4)], fill=TEXT_MUTED, width=1)
+        draw.text((x - 12, pad_t + ph + 6), clock(tick)[:-2], fill=TEXT_MUTED, font=f)
+        tick += step
+    draw.text((6, pad_t - 4), f"{ymax:.0f}", fill=TEXT_MUTED, font=f)
+    draw.text((6, pad_t + ph - 10), "0", fill=TEXT_MUTED, font=f)
+    return chart
+
+
+def cmd_cadence(args: argparse.Namespace) -> int:
+    src = Path(args.source).expanduser()
+    out_dir = Path(args.output_dir)
+    if not src.is_file() or src.suffix.lower() not in VIDEO_EXTS:
+        raise ProofError(f"cadence expects a video file, got: {src}")
+    if args.sample_fps <= 0 or args.lag <= 0:
+        raise ProofError("--sample-fps and --lag must be positive")
+    rows, cols = parse_grid_spec(args.grid)[::-1]
+    k = max(1, round(args.lag * args.sample_fps))
+    vf = video_filter_chain(args.sample_fps, args.analysis_size)
+    size, _native = probe_video(src, vf)
+    start = max(0.0, args.start or 0.0)
+    if args.end is not None and args.end <= start:
+        raise ProofError("--end must be later than --start")
+
+    times: list[float] = []
+    novelty: list[float] = []
+    still: list[float] = []
+    thumbs: dict[int, Image.Image] = {}
+    history: deque = deque(maxlen=k + 1)
+    prev_luma: np.ndarray | None = None
+    ignore: np.ndarray | None = None
+    for i, rgb in enumerate(iter_video_frames(src, vf, size, start=start or None, end=args.end)):
+        t = start + i / args.sample_fps
+        luma = luma_of(rgb)
+        sec = int(t)
+        if sec not in thumbs:
+            thumbs[sec] = Image.fromarray(rgb).resize((192, max(1, round(192 * rgb.shape[0] / rgb.shape[1]))), Image.Resampling.BILINEAR)
+        history.append(luma)
+        times.append(round(t, 4))
+        if ignore is None and args.mask:
+            ignore = np.zeros(luma.shape, dtype=bool)
+            mh, mw = luma.shape
+            for fx, fy, fw, fh in args.mask:
+                ignore[round(fy * mh) : round((fy + fh) * mh), round(fx * mw) : round((fx + fw) * mw)] = True
+        novelty.append(float(novelty_patches(luma, history[0], args.reach, rows, cols, ignore).max()) if len(history) > k else 0.0)
+        moved = np.abs(luma - prev_luma) if prev_luma is not None else None
+        still.append(float(moved[~ignore].mean() if ignore is not None else moved.mean()) if moved is not None else 0.0)
+        prev_luma = luma
+    if len(times) <= k:
+        raise ProofError(f"cadence needs more than {args.lag:g}s of video in the analysed window")
+
+    # The first k samples have nothing to compare against yet; they count as neither news nor gap.
+    times_a, nov_a, still_a = times[k:], novelty[k:], still[k:]
+    dt = 1.0 / args.sample_fps
+    t0, t1 = times[0], times[-1] + dt
+    novel = [v >= args.event_delta for v in nov_a]
+    events = [times_a[i] for i in range(len(novel)) if novel[i] and (i == 0 or not novel[i - 1])]
+    gaps = [
+        {"start_s": round(times_a[a], 3), "end_s": round(times_a[b - 1] + dt, 3), "length_s": round((b - a) * dt, 3)}
+        for a, b in runs_below(novel)
+    ]
+    frozen_flags = [v >= args.frozen_delta for v in still_a]
+    frozen = [
+        {"start_s": round(times_a[a], 3), "end_s": round(times_a[b - 1] + dt, 3), "length_s": round((b - a) * dt, 3)}
+        for a, b in runs_below(frozen_flags)
+        if (b - a) * dt >= 0.5
+    ]
+    gaps.sort(key=lambda g: -g["length_s"])
+    frozen.sort(key=lambda g: -g["length_s"])
+    longest_gap = gaps[0]["length_s"] if gaps else 0.0
+    longest_frozen = frozen[0]["length_s"] if frozen else 0.0
+    minutes = max((t1 - t0) / 60.0, 1e-6)
+    novel_share = sum(novel) / max(len(novel), 1)
+    flag_gap = args.fail_gap if args.fail_gap is not None else 4.0
+    flagged = [g for g in gaps if g["length_s"] >= flag_gap]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pad, title_h, sheet_w = 12, 64, 1240
+    strip = draw_cadence_strip(times_a, nov_a, args.event_delta, gaps, flag_gap, t0, t1, sheet_w - 2 * pad)
+    shown = flagged[: args.top] if flagged else gaps[:1]
+    row_h = 0
+    rows_img: list[Image.Image] = []
+    font = load_font(13)
+    for g in shown:
+        secs = sorted({int(g["start_s"]), int((g["start_s"] + g["end_s"]) / 2), max(int(g["start_s"]), int(g["end_s"] - 1e-6))})
+        tiles = [thumbs[s] for s in secs if s in thumbs]
+        if not tiles:
+            continue
+        th = max(t.height for t in tiles)
+        row = Image.new("RGB", (sheet_w - 2 * pad, th + 30), CARD_BG)
+        d = ImageDraw.Draw(row)
+        d.rectangle((0, 0, 5, row.height), fill=ACCENT_RED if g["length_s"] >= flag_gap else TEXT_MUTED)
+        d.text((14, 6), f"{g['length_s']:.1f}s with nothing new: {clock(g['start_s'])} to {clock(g['end_s'])}  (thumbs at {', '.join(clock(s) for s in secs)})", fill=TEXT_LIGHT, font=font)
+        x = 14
+        for tile in tiles:
+            row.paste(tile, (x, 26))
+            x += tile.width + 8
+        rows_img.append(row)
+        row_h += row.height + pad
+    sheet = Image.new("RGB", (sheet_w, title_h + pad + strip.height + pad + row_h), BG_DARK)
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle((0, 0, sheet_w, title_h), fill=HEADER_BG)
+    draw.text((pad, 10), fit_text(draw, f"Cadence: {src.name}  ({clock(t0)} to {clock(t1)})", load_font(16), sheet_w - 2 * pad), fill=TEXT_LIGHT, font=load_font(16))
+    draw.text(
+        (pad, 36),
+        f"{len(events) / minutes:.1f} new-picture events per minute; longest stretch with nothing new {longest_gap:.1f}s; "
+        f"new picture in {100 * novel_share:.0f}% of samples; longest frozen picture {longest_frozen:.1f}s",
+        fill=TEXT_MUTED,
+        font=load_font(13),
+    )
+    sheet.paste(strip, (pad, title_h + pad))
+    cy = title_h + pad + strip.height + pad
+    for r in rows_img:
+        sheet.paste(r, (pad, cy))
+        cy += r.height + pad
+    png_path = out_dir / "cadence.png"
+    sheet.save(png_path)
+
+    failed_gates: list[str] = []
+    if args.fail_gap is not None and longest_gap > args.fail_gap:
+        failed_gates.append(f"gap-exceeds:{longest_gap:g}>{args.fail_gap:g}")
+    if args.fail_frozen is not None and longest_frozen > args.fail_frozen:
+        failed_gates.append(f"frozen-exceeds:{longest_frozen:g}>{args.fail_frozen:g}")
+    json_path = Path(args.json) if args.json else out_dir / "cadence.json"
+    summary = {
+        "subcommand": "cadence",
+        "source": str(src.resolve()),
+        "window_s": [round(t0, 3), round(t1, 3)],
+        "analysis_size": list(size),
+        "sample_fps": args.sample_fps,
+        "lag_s": round(k / args.sample_fps, 4),
+        "event_delta": args.event_delta,
+        "events_per_minute": round(len(events) / minutes, 2),
+        "event_count": len(events),
+        "novel_share": round(novel_share, 4),
+        "longest_gap_s": longest_gap,
+        "gaps_over_flag": len(flagged),
+        "flag_gap_s": flag_gap,
+        "top_gaps": gaps[:5],
+        "longest_frozen_s": longest_frozen,
+        "outputs": {"cadence": str(png_path.resolve()), "json": str(json_path.resolve())},
+        "failed_gates": failed_gates,
+    }
+    payload = {
+        **summary,
+        "grid": args.grid,
+        "reach_px": args.reach,
+        "mask": [list(m) for m in args.mask],
+        "frozen_delta": args.frozen_delta,
+        "events_s": [round(e, 3) for e in events],
+        "gaps": gaps,
+        "frozen": frozen,
+        "samples": [{"t": t, "novelty": round(v, 3)} for t, v in zip(times_a, nov_a)],
+    }
+    write_json_if(json_path, payload)
+    print(compact_json(summary))
     return EXIT_GATE_FAILED if failed_gates else 0
 
 
@@ -2514,6 +2785,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_seq.add_argument("--fail-max-pops", type=int, default=None, help="Fail if pops plus stutters exceed this count.")
     p_seq.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/sequence.json).")
     p_seq.set_defaults(func=cmd_sequence)
+
+    p_cad = sub.add_parser(
+        "cadence",
+        help="Measure how long a video goes without new picture (dead air): novelty events per minute and the longest stretch with nothing new.",
+    )
+    p_cad.add_argument("source", help="Video file (.mp4/.mov/...).")
+    p_cad.add_argument("-o", "--output-dir", required=True, help="Output directory for cadence.png and cadence.json.")
+    p_cad.add_argument("--sample-fps", type=float, default=10.0, help="Analyse this many frames per second (default 10).")
+    p_cad.add_argument("--lag", type=float, default=0.5, help="Compare each sample with the picture this many seconds earlier (default 0.5).")
+    p_cad.add_argument("--analysis-size", type=int, default=320, help="Long side of the analysed frames in px (default 320).")
+    p_cad.add_argument("--grid", default="8x5", help="Patch grid CxR for locating change (default 8x5).")
+    p_cad.add_argument("--reach", type=int, default=4, help="Shift allowance in analysis px before a change counts, so drift and slow pans are not news (default 4).")
+    p_cad.add_argument("--event-delta", type=float, default=10.0, help="Patch novelty (mean gray levels, 0-255) that counts as new picture (default 10).")
+    p_cad.add_argument("--frozen-delta", type=float, default=0.25, help="Mean frame-to-frame change below which the picture counts as frozen (default 0.25).")
+    p_cad.add_argument(
+        "--mask",
+        type=parse_fraction_rect,
+        action="append",
+        default=[],
+        help="Repeatable x,y,w,h in fractions of the frame (e.g. 0,0.8,1,0.2 for a caption band) that never counts as new picture.",
+    )
+    p_cad.add_argument("--start", type=float, default=None, help="Analyse from this time in seconds.")
+    p_cad.add_argument("--end", type=float, default=None, help="Analyse up to this time in seconds.")
+    p_cad.add_argument("--top", type=int, default=6, help="Thumbnail rows for the longest gaps (default 6).")
+    p_cad.add_argument("--fail-gap", type=float, default=None, help="Fail if any stretch with nothing new is longer than this many seconds.")
+    p_cad.add_argument("--fail-frozen", type=float, default=None, help="Fail if the picture is frozen for longer than this many seconds.")
+    p_cad.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/cadence.json).")
+    p_cad.set_defaults(func=cmd_cadence)
 
     p_pdf = sub.add_parser("pdf", help="Inspect print PDF geometry, embedded fonts, bleed, and CMYK TAC.")
     p_pdf.add_argument("pdf", help="Input PDF file.")

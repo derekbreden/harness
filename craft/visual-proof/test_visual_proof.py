@@ -873,6 +873,85 @@ class SequenceTests(CliCase):
 
 
 # ---------------------------------------------------------------------------
+# cadence
+# ---------------------------------------------------------------------------
+def cadence_frame(t: float) -> Image.Image:
+    """320x180 at time t: news at 1s and 2s, a slow whole-frame drift from 3s, a ticking caption from 6.5s."""
+    ss = 4
+    w, h = 320, 180
+    drift = max(0.0, t - 3.0) * 4.0  # 4 px/s: 2 px per half second, inside the shift allowance
+    im = Image.new("RGB", (w * ss, h * ss), (40, 46, 58))
+    d = ImageDraw.Draw(im)
+    for k in range(-40, w + 40, 16):
+        x = (k + drift) * ss
+        d.line([(x, 0), (x, h * ss)], fill=(66, 74, 92), width=2 * ss)
+    if t >= 1.0:
+        d.rectangle(((30 + drift) * ss, 40 * ss, (110 + drift) * ss, 100 * ss), fill=(235, 170, 60))
+    if t >= 2.0:
+        d.ellipse(((190 + drift) * ss, 40 * ss, (260 + drift) * ss, 110 * ss), fill=(90, 200, 230))
+    if t >= 6.5:
+        tick = int((t - 6.5) / 0.3)
+        d.rectangle((0, 150 * ss, w * ss, h * ss), fill=(20, 20, 24))
+        for j in range(6):
+            if (tick + j) % 3:
+                d.rectangle(((20 + 48 * j) * ss, 156 * ss, (56 + 48 * j) * ss, 174 * ss), fill=(250, 250, 250))
+    return im.resize((w, h), Image.Resampling.LANCZOS)
+
+
+class CadenceTests(CliCase):
+    def make_clip(self) -> Path:
+        frames_dir = self.root / "cad_src"
+        frames_dir.mkdir()
+        for i in range(80):
+            cadence_frame(i / 10).save(frames_dir / f"f_{i:03d}.png")
+        clip = self.root / "cadence.mp4"
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-framerate", "10", "-i", str(frames_dir / "f_%03d.png"),
+             "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", str(clip)],
+            check=True,
+        )
+        return clip
+
+    def test_new_shapes_are_news_and_drift_is_not(self):
+        clip = self.make_clip()
+        out = self.root / "cad_masked"
+        res = self.run_cli("cadence", str(clip), "-o", str(out), "--mask", "0,0.8,1,0.2", "--fail-gap", "4")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        data = json.loads(res.stdout)
+        full = json.loads((out / "cadence.json").read_text(encoding="utf-8"))
+        self.assertEqual([round(e) for e in full["events_s"]], [1, 2], full["events_s"])
+        self.assertAlmostEqual(data["longest_gap_s"], 5.5, delta=0.3)
+        self.assertGreaterEqual(data["top_gaps"][0]["start_s"], 2.3)
+        self.assertEqual(data["failed_gates"], [f"gap-exceeds:{data['longest_gap_s']:g}>4"])
+        self.assertLess(data["longest_frozen_s"], 1.2)
+        self.assertTrue((out / "cadence.png").is_file())
+
+    def test_unmasked_caption_ticks_count_and_window_limits_the_span(self):
+        clip = self.make_clip()
+        res = self.run_cli("cadence", str(clip), "-o", str(self.root / "cad_open"), "--fail-gap", "4.5")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertGreater(data["event_count"], 2)
+        self.assertAlmostEqual(data["longest_gap_s"], 4.0, delta=0.3)
+
+        window = self.run_cli("cadence", str(clip), "-o", str(self.root / "cad_win"), "--start", "3", "--end", "6")
+        self.assertEqual(window.returncode, 0, window.stderr)
+        win = json.loads(window.stdout)
+        self.assertEqual(win["window_s"][0], 3.0)
+        self.assertLessEqual(win["window_s"][1], 6.2)
+        self.assertEqual(win["event_count"], 0)
+
+    def test_bad_mask_and_non_video_are_one_line_errors(self):
+        img = self.root / "still.png"
+        Image.new("RGB", (64, 36), (10, 10, 10)).save(img)
+        self.assert_one_line_error(self.run_cli("cadence", str(img), "-o", str(self.root / "x")), "cadence expects a video file")
+        self.assert_one_line_error(
+            self.run_cli("cadence", str(img), "-o", str(self.root / "x"), "--mask", "0,0.9,1,0.5"),
+            "mask must lie inside the frame",
+        )
+
+
+# ---------------------------------------------------------------------------
 # pdf
 # ---------------------------------------------------------------------------
 class PdfTests(CliCase):
