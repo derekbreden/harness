@@ -79,11 +79,23 @@ async function launch() {
     });
     proc.on("exit", (code) => reject(new Error(`Chrome exited (${code}) before DevTools came up`)));
   });
-  const cleanup = () => {
+  // Wait for Chrome to exit before removing its profile, so a failed run leaves nothing behind.
+  const cleanup = async () => {
+    const exited = proc.exitCode !== null ? Promise.resolve() : new Promise((res) => proc.once("exit", res));
     try {
       proc.kill("SIGTERM");
     } catch {}
-    setTimeout(() => fs.rmSync(profile, { recursive: true, force: true }), 300);
+    await Promise.race([exited, new Promise((res) => setTimeout(res, 5000))]);
+    // Helper processes can still be writing for a moment after the browser exits.
+    for (let i = 0; i < 20; i++) {
+      try {
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        return;
+      } catch {
+        await new Promise((res) => setTimeout(res, 250));
+      }
+    }
+    console.error(`capture: could not remove ${profile}`);
   };
   return { wsUrl, cleanup };
 }
@@ -233,14 +245,15 @@ async function main() {
       .sort((a, b) => b.seconds - a.seconds);
     console.log(JSON.stringify({ frames: n, fps, from, to, out, seconds: +((Date.now() - started) / 1000).toFixed(1), small_text: small.slice(0, 20) }));
   } finally {
+    await Promise.race([cdp.send("Browser.close").catch(() => {}), new Promise((res) => setTimeout(res, 3000))]);
     try {
       cdp.ws.close();
     } catch {}
-    cleanup();
+    await cleanup();
   }
 }
 
 main().catch((e) => {
   console.error(`capture: ${e.message}`);
-  process.exit(1);
+  process.exitCode = 1;
 });
