@@ -85,6 +85,16 @@ class PlanTest(unittest.TestCase):
         garbage, superseded = dw.plan(dw.scan_root(self.root), NOW, running, min_idle * 60)
         return {u.path for u in garbage}, [u.path for u in superseded]
 
+    def test_agent_worktree_builds_are_scanned_but_never_removed_whole(self):
+        home = Path(self.tmp.name) / "home"
+        project = home / "Developer" / "bomcad"
+        worktree = project / ".claude" / "worktrees" / "agent-a985dc8f0d07db6ab" / "target"
+        (worktree / "debug" / "build").mkdir(parents=True)
+        with patch.object(dw, "HOME", home), patch.object(dw, "DEVELOPER", home / "Developer"), \
+                patch.object(dw, "STALE_GLOBS", ()), patch.object(dw, "owned", return_value=True):
+            self.assertIn(worktree, dw.target_roots())
+            self.assertFalse(list(dw.stale_folders([worktree], NOW + 25 * 3600, project, {"/dev/null"}, "codex")))
+
     def test_newest_build_of_each_target_stays(self):
         garbage, superseded = self.plan()
         for kept in (self.app_new, self.app_test, self.serde_new, self.inc_new):

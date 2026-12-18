@@ -48,7 +48,8 @@ SCRATCH = TEMP / f"claude-{os.getuid()}"
 DEVELOPER = HOME / "Developer"
 UPDATER = HOME / "Library/Application Support/Google/GoogleUpdater/crx_cache"
 SESSIONS = HOME / "Library/Application Support/Claude/claude-code-sessions"
-TARGET_GLOBS = ("Developer/*/target", "Developer/*/*/target", "Developer/*/*/*/src-tauri/target")
+TARGET_GLOBS = ("Developer/*/target", "Developer/*/*/target", "Developer/*/*/*/src-tauri/target",
+                "Developer/*/.claude/worktrees/*/target")
 STALE_GLOBS = ("Developer/*/app/Packages/*/.build", "Developer/*/app/build/DerivedData")
 STALE_AFTER = 24 * 3600
 STALE_CONFIG = 3 * 3600

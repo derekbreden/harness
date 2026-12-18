@@ -90,7 +90,12 @@ is running because the recent-reference scan covers Claude and Codex.
   state come from `~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json`
   (`cliSessionId`, `lastAssistantCliSessionId`, `isArchived`).
 - **Rust build folders**: `~/Developer/*/target`, `~/Developer/*/*/target`,
-  `~/Developer/*/*/*/src-tauri/target`, build folders inside Claude scratch, and `/private/tmp/<project>-*/target` for local projects. Cargo 1.100
+  `~/Developer/*/*/*/src-tauri/target`, Claude Code agent worktrees'
+  `~/Developer/*/.claude/worktrees/*/target`, build folders inside Claude scratch, and `/private/tmp/<project>-*/target` for local projects.
+  Each agent worktree compiles its own build, and much of it shares blocks with
+  other builds as APFS clones: on 2026-12-18 two Bomcad agents' worktree builds
+  measured 46 GiB allocated and 20 GiB unshared, and removing 9.0 GiB of their
+  dead builds freed 1.5 GiB. Cargo 1.100
   lays a build out as `<profile>/build/<package>/<hash>/{fingerprint,out}`; the fingerprint
   names the target and holds its configuration, and the dep-info in `out/` says whether the
   sources are local or which registry version they came from. Incremental caches are
