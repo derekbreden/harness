@@ -102,9 +102,23 @@ everyone still waiting for a price" instead. The Codex chat "The middle" went on
   have one writer, and Books reads what they post.
 A fresh reader, an electrician returning with his estimate PDF, set up a company and billed it
 unaided. The visit harness blocks file selection inside the desktop preview, so no reader has
-yet brought their own file into a company. Still doubled: returns (Money In's credit memo and
-Sales' RMAs), the standalone Books vault, four other purchase order forms, and engineering
-corrections that make a new quote instead of a revision.
+yet brought their own file into a company.
+
+**Returns, purchase orders and the vault, 2026-12-18 02:15.** He chose the three follow-up
+cards ("Do this task here") and said "Spawn all the help you need." and "Continue until
+completion." Claude Code (Opus 5.5) released v2.4.37:
+- a return is one chain: Sales authorizes and receives it, and Books restocks and credits it;
+  Money In's counter returns show on the same customer;
+- every place that buys opens Purchasing's one drawer, a BOM short parts opens one order per
+  usual supplier, and procurement is the only writer of purchase orders, agent proposals
+  included;
+- a company's books live only in its workspace, and the standalone vault is gone.
+Two fresh readers never reached the changed screens. Austin came back with his buy list and
+searched "turn BOM CSV into draft purchase orders by supplier check open POs", which the BOM
+now does inside a company, but nothing on the site or in his buy list led there, so he stayed
+with SAP. Jo, with a gift return, looked for Square's own store-credit help. Still doubled:
+engineering corrections that make a new quote instead of a revision, purchase orders listed
+again in Master Data, and the iOS app's Books still saying vault.
 
 **What he leaves for last.** Anything that only makes sense once a company's records are in
 Bomcad (a manager's view of a whole company, a preparer serving twenty clients, cross-feature
