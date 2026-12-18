@@ -2093,8 +2093,8 @@ def cmd_cadence(args: argparse.Namespace) -> int:
     draw.text((pad, 10), fit_text(draw, f"Cadence: {src.name}  ({clock(t0)} to {clock(t1)})", load_font(16), sheet_w - 2 * pad), fill=TEXT_LIGHT, font=load_font(16))
     draw.text(
         (pad, 36),
-        f"{len(events) / minutes:.1f} new-picture events per minute; longest stretch with nothing new {longest_gap:.1f}s; "
-        f"new picture in {100 * novel_share:.0f}% of samples; longest frozen picture {longest_frozen:.1f}s",
+        f"Longest stretch with nothing new {longest_gap:.1f}s; new picture in {100 * novel_share:.0f}% of samples; "
+        f"longest frozen picture {longest_frozen:.1f}s; {len(events) / minutes:.1f} onsets of new picture a minute",
         fill=TEXT_MUTED,
         font=load_font(13),
     )

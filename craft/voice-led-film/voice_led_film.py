@@ -663,8 +663,8 @@ def cmd_render(args: argparse.Namespace) -> int:
     small = min((s["px"] for s in lingering), default=None)
     body = (
         f"# Render check\n\n`{out.name}`: {clock(t0)} to {clock(t1)}, {cap.get('frames')} frames at {fps} fps in {cap.get('seconds')}s.\n\n"
-        f"- Cadence: {cad_summary.get('events_per_minute')} new-picture events a minute; longest stretch with nothing new "
-        f"{cad_summary.get('longest_gap_s')}s (limit {limit:g}s). Sheet: `cadence/cadence.png`.\n"
+        f"- Cadence: longest stretch with nothing new {cad_summary.get('longest_gap_s')}s (limit {limit:g}s); "
+        f"new picture in {round(100 * (cad_summary.get('novel_share') or 0))}% of moments. Sheet: `cadence/cadence.png`.\n"
         f"- Text under {min_px:g}px for {linger:g}s or longer: {len(lingering)} (entrances that scale up from small pass through the floor briefly and are not counted).\n"
         f"- Captions: `captions.vtt` ({len(chunks)} cues). Chapters: `chapters.txt`.\n"
         f"- Still to do by a person: watch it once with sound, start to finish.\n"
