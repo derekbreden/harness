@@ -1,0 +1,146 @@
+/* voice-led-film kit: stage, captions and chapter tracker. A film restyles these in film.css
+   and through the colours, type and sizes in _shared/design.json. */
+:root {
+  --bg: #101820;
+  --ink: #ffffff;
+  --paper: #eef1f6;
+  --accent: #ff9152;
+  --muted: rgba(255, 255, 255, 0.62);
+  --display: system-ui, sans-serif;
+  --mono: ui-monospace, monospace;
+  --cap-size: 60px;
+  --cap-bottom: 60px;
+  --cap-bg: rgba(4, 10, 32, 0.88);
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #000;
+  overflow: hidden;
+}
+#stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--display), system-ui, sans-serif;
+  transform-origin: 0 0;
+}
+.vlf-scenes,
+.vlf-overlays,
+.vlf-chrome,
+.vlf-scene,
+.vlf-overlay {
+  position: absolute;
+  inset: 0;
+}
+.vlf-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.vlf-caption {
+  position: absolute;
+  left: 50%;
+  bottom: var(--cap-bottom);
+  transform: translateX(-50%);
+  padding: 14px 34px 18px;
+  border-radius: 20px;
+  background: var(--cap-bg);
+}
+.vlf-caption-line {
+  font-size: var(--cap-size);
+  font-weight: 760;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-align: center;
+}
+.vlf-word {
+  color: var(--ink);
+  opacity: 0.6;
+}
+.vlf-word.is-said {
+  opacity: 1;
+}
+.vlf-word.is-now {
+  color: var(--accent);
+  opacity: 1;
+}
+.vlf-tracker {
+  position: absolute;
+  left: 96px;
+  top: 56px;
+  display: flex;
+  gap: 14px;
+}
+.vlf-mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 22px 8px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.6);
+  font: 720 30px/1 var(--display), system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.vlf-mark-n {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 30px;
+  letter-spacing: 0;
+}
+.vlf-mark.is-done {
+  color: rgba(255, 255, 255, 0.9);
+}
+.vlf-mark.is-now {
+  background: var(--accent);
+  color: var(--bg);
+}
+.vlf-mark.is-now .vlf-mark-n {
+  background: rgba(0, 0, 0, 0.14);
+}
+/* Live preview only: the stage is scaled to the window with a sound bar below. */
+body.is-preview {
+  background: #0b0d12;
+}
+#bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px;
+  background: #15181f;
+  color: #c9ced8;
+  font: 13px/1 system-ui, sans-serif;
+}
+#bar[hidden] {
+  display: none;
+}
+#bar audio {
+  height: 32px;
+  width: 520px;
+}
+#clock {
+  font-variant-numeric: tabular-nums;
+}
+#cue {
+  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -140,6 +140,7 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/craft/print-press/craft-press" \
   "$REPO/craft/direct-shop/craft-shop" \
   "$REPO/craft/audio-post/audio-post" \
+  "$REPO/craft/voice-led-film/voice-led-film" \
   "$REPO/craft/pcb-gerber-check/gerber-check" \
   "$REPO/craft/pcb-gerber-check/setup.sh" 2>/dev/null || true
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
@@ -156,6 +157,7 @@ ln -sfn "$REPO/craft/print-press/press-python" "$HOME/.local/bin/press-python"
 ln -sfn "$REPO/craft/print-press/craft-press" "$HOME/.local/bin/craft-press"
 ln -sfn "$REPO/craft/direct-shop/craft-shop" "$HOME/.local/bin/craft-shop"
 ln -sfn "$REPO/craft/audio-post/audio-post" "$HOME/.local/bin/audio-post"
+ln -sfn "$REPO/craft/voice-led-film/voice-led-film" "$HOME/.local/bin/voice-led-film"
 ln -sfn "$REPO/craft/pcb-gerber-check/gerber-check" "$HOME/.local/bin/gerber-check"
 rm -f "$HOME/.local/bin/mlx_whisper"
 
@@ -182,7 +184,7 @@ echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
 echo "cli      -> ~/.local/bin/craft-mount"
-echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,gerber-check}"
+echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,gerber-check}"
 echo "cli      -> ~/.local/bin/{modal,modal-python,modal-whisper} -> $MODAL_VENV"
 if [ -x "${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}/bin/python3" ]; then
   echo "cli      -> ~/.local/bin/video-python -> ${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}"

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>voice-led-film stage</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="film.css">
+</head>
+<body>
+<div id="stage"></div>
+<div id="bar" hidden>
+  <audio id="audio" controls preload="auto"></audio>
+  <span id="clock">0:00.0</span>
+  <span id="cue"></span>
+</div>
+<script src="kit.js"></script>
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const json = (p) => fetch(p, { cache: "no-store" }).then((r) => {
+    if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`);
+    return r.json();
+  });
+  const [design, words, cues] = await Promise.all([
+    json("../_shared/design.json"), json("../02_words/words.json"), json("../03_cues/cues.json"),
+  ]);
+  await VLF.boot({ design, words, cues });
+  for (const src of design.scripts || ["scenes.js"]) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error(`could not load ${src}`));
+      document.body.appendChild(s);
+    });
+  }
+  await VLF.start();
+  if (q.has("play")) {
+    document.body.classList.add("is-preview");
+    const bar = document.getElementById("bar");
+    const audio = document.getElementById("audio");
+    bar.hidden = false;
+    audio.src = "../" + (cues.audio || "01_voice/voice.wav");
+    if (q.has("t")) audio.currentTime = parseFloat(q.get("t"));
+    const clock = document.getElementById("clock");
+    const cueEl = document.getElementById("cue");
+    VLF.play(audio);
+    setInterval(() => {
+      const t = audio.currentTime;
+      clock.textContent = `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+      const c = [...VLF.cues].reverse().find((x) => t >= x.start);
+      cueEl.textContent = c ? `${c.id}: ${c.show || ""}` : "";
+    }, 100);
+  } else if (q.has("t")) {
+    VLF.renderAt(parseFloat(q.get("t")));
+  }
+})().catch((e) => {
+  window.vlfError = String((e && e.stack) || e);
+  document.body.dataset.error = window.vlfError;
+  console.error(e);
+});
+</script>
+</body>
+</html>
