@@ -11,6 +11,7 @@ import io
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -2717,37 +2718,43 @@ def cmd_pdf(args: argparse.Namespace) -> int:
 # CLI parser & entrypoint
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-# Subcommand: walk (visual boundary + 1-5 word red/green screen walk)
+# Subcommand: walk (visual boundary + "why is this here?" screen walk)
 # ---------------------------------------------------------------------------
-def parse_walk_json(path: Path, img_size: tuple[int, int]) -> dict[str, Any]:
+WALK_KINDS = ("room", "distance", "pole-a", "pole-b")
+WALK_KIND_META: dict[str, tuple[str, tuple[int, int, int]]] = {
+    "room": ("ROOM", (86, 179, 132)),
+    "distance": ("DIST", (45, 184, 174)),
+    "pole-a": ("POLE A", (239, 98, 92)),
+    "pole-b": ("POLE B", (245, 166, 35)),
+}
+IDIOM_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def parse_walk_data(raw: Any, source_label: str, img_size: tuple[int, int]) -> dict[str, Any]:
     w_img, h_img = img_size
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise ProofError(f"cannot read walk JSON {path}: {exc}") from exc
     if not isinstance(raw, dict):
-        raise ProofError(f"{path}: walk JSON must be an object")
+        raise ProofError(f"{source_label}: walk JSON must be an object")
     items_raw = raw.get("items")
     if not isinstance(items_raw, list) or not items_raw:
-        raise ProofError(f"{path}: 'items' must be a non-empty list")
+        raise ProofError(f"{source_label}: 'items' must be a non-empty list")
     coords = str(raw.get("coords", "px")).lower()
     if coords not in ("px", "norm1000"):
-        raise ProofError(f"{path}: unsupported coords mode {coords!r} (use 'px' or 'norm1000')")
+        raise ProofError(f"{source_label}: unsupported coords mode {coords!r} (use 'px' or 'norm1000')")
 
     parsed_items: list[dict[str, Any]] = []
     for idx, item in enumerate(items_raw, start=1):
         if not isinstance(item, dict):
-            raise ProofError(f"{path}: items[{idx - 1}] must be an object")
+            raise ProofError(f"{source_label}: items[{idx - 1}] must be an object")
         box = item.get("box")
         if not isinstance(box, list) or len(box) != 4 or not all(isinstance(v, (int, float)) for v in box):
-            raise ProofError(f"{path}: items[{idx - 1}].box must be [x, y, w, h]")
+            raise ProofError(f"{source_label}: items[{idx - 1}].box must be [x, y, w, h]")
         bx, by, bw, bh = (float(v) for v in box)
         if coords == "norm1000":
             bx, by, bw, bh = bx * w_img / 1000.0, by * h_img / 1000.0, bw * w_img / 1000.0, bh * h_img / 1000.0
         if bw <= 0 or bh <= 0:
-            raise ProofError(f"{path}: items[{idx - 1}].box width and height must be positive")
+            raise ProofError(f"{source_label}: items[{idx - 1}].box width and height must be positive")
         if bx >= w_img or by >= h_img or (bx + bw) <= 0 or (by + bh) <= 0:
-            raise ProofError(f"{path}: items[{idx - 1}].box lies outside image ({w_img}x{h_img})")
+            raise ProofError(f"{source_label}: items[{idx - 1}].box lies outside image ({w_img}x{h_img})")
         x0 = max(0, min(w_img - 1, int(round(bx))))
         y0 = max(0, min(h_img - 1, int(round(by))))
         x1 = max(x0 + 1, min(w_img, int(round(bx + bw))))
@@ -2755,10 +2762,29 @@ def parse_walk_json(path: Path, img_size: tuple[int, int]) -> dict[str, Any]:
 
         status = str(item.get("status", "")).strip().lower()
         if status not in ("red", "green"):
-            raise ProofError(f"{path}: items[{idx - 1}].status must be 'red' or 'green', got {status!r}")
+            raise ProofError(f"{source_label}: items[{idx - 1}].status must be 'red' or 'green', got {status!r}")
         label = str(item.get("label", "")).strip()
         if not label:
-            raise ProofError(f"{path}: items[{idx - 1}].label must be non-empty")
+            raise ProofError(f"{source_label}: items[{idx - 1}].label must be non-empty")
+
+        kind_raw = item.get("kind")
+        kind: str | None = None
+        if kind_raw is not None and str(kind_raw).strip():
+            kind = str(kind_raw).strip().lower()
+            if kind not in WALK_KINDS:
+                raise ProofError(
+                    f"{source_label}: items[{idx - 1}].kind must be one of {', '.join(WALK_KINDS)}, got {kind!r}"
+                )
+
+        idiom_raw = item.get("idiom")
+        idiom: str | None = None
+        if idiom_raw is not None and str(idiom_raw).strip():
+            idiom = str(idiom_raw).strip().lower()
+            if not IDIOM_SLUG_RE.match(idiom):
+                raise ProofError(f"{source_label}: items[{idx - 1}].idiom must be a kebab-case slug, got {idiom!r}")
+
+        note = str(item.get("note") or "").strip()
+
         parsed_items.append(
             {
                 "num": idx,
@@ -2766,16 +2792,271 @@ def parse_walk_json(path: Path, img_size: tuple[int, int]) -> dict[str, Any]:
                 "status": status,
                 "label": label,
                 "absent": bool(item.get("absent", False)),
+                "kind": kind,
+                "idiom": idiom,
+                "note": note,
             }
         )
 
+    kinds_summary = {k: sum(1 for it in parsed_items if it["kind"] == k) for k in WALK_KINDS}
+    kinds_summary = {k: v for k, v in kinds_summary.items() if v > 0}
     return {
-        "author": str(raw.get("author") or path.stem),
+        "author": str(raw.get("author") or Path(source_label).stem),
         "title": str(raw.get("title") or ""),
         "items": parsed_items,
         "red": sum(1 for it in parsed_items if it["status"] == "red"),
         "green": sum(1 for it in parsed_items if it["status"] == "green"),
+        "absent": sum(1 for it in parsed_items if it["absent"]),
+        "kinds": kinds_summary,
     }
+
+
+def parse_walk_json(path: Path, img_size: tuple[int, int]) -> dict[str, Any]:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ProofError(f"cannot read walk JSON {path}: {exc}") from exc
+    return parse_walk_data(raw, str(path), img_size)
+
+
+def _box_intersection(a: list[int], b: list[int]) -> float:
+    ax0, ay0, aw, ah = a
+    bx0, by0, bw, bh = b
+    ix0 = max(ax0, bx0)
+    iy0 = max(ay0, by0)
+    ix1 = min(ax0 + aw, bx0 + bw)
+    iy1 = min(ay0 + ah, by0 + bh)
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    return float((ix1 - ix0) * (iy1 - iy0))
+
+
+def _box_iou(a: list[int], b: list[int]) -> float:
+    inter = _box_intersection(a, b)
+    if inter <= 0.0:
+        return 0.0
+    union = float(a[2] * a[3] + b[2] * b[3]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _box_containment(inner: list[int], outer: list[int]) -> float:
+    area = float(inner[2] * inner[3])
+    if area <= 0:
+        return 0.0
+    return _box_intersection(inner, outer) / area
+
+
+def analyze_walk_diff(wa: dict[str, Any], wb: dict[str, Any], img_size: tuple[int, int] | None = None) -> dict[str, Any]:
+    """Compare two independent walks for mega-box lumping, verdict flips, absent gaps, and unmatched regions."""
+    lumps: list[dict[str, Any]] = []
+    lump_pairs: set[tuple[int, int]] = set()
+    img_area = float(img_size[0] * img_size[1]) if img_size else 0.0
+
+    def find_lumps(outer_w: dict[str, Any], outer_side: str, inner_w: dict[str, Any], inner_side: str) -> None:
+        for oit in outer_w["items"]:
+            o_area = float(oit["box"][2] * oit["box"][3])
+            if img_area > 0 and o_area >= img_area * 0.65:
+                continue
+            kids = []
+            for iit in inner_w["items"]:
+                if iit["absent"] != oit["absent"]:
+                    continue
+                i_area = float(iit["box"][2] * iit["box"][3])
+                if i_area < o_area * 0.85 and _box_containment(iit["box"], oit["box"]) >= 0.45:
+                    kids.append(iit)
+            if len(kids) >= 2:
+                lumps.append(
+                    {
+                        "lumper": outer_w["author"],
+                        "lumper_side": outer_side,
+                        "lumper_num": oit["num"],
+                        "lumper_label": oit["label"],
+                        "lumper_status": oit["status"],
+                        "split_by": inner_w["author"],
+                        "split_side": inner_side,
+                        "split_nums": [k["num"] for k in kids],
+                        "split_labels": [k["label"] for k in kids],
+                        "split_reds": sum(1 for k in kids if k["status"] == "red"),
+                    }
+                )
+                for k in kids:
+                    pair = (oit["num"], k["num"]) if outer_side == "a" else (k["num"], oit["num"])
+                    lump_pairs.add(pair)
+
+    find_lumps(wa, "a", wb, "b")
+    find_lumps(wb, "b", wa, "a")
+
+    verdict_flips: list[dict[str, Any]] = []
+    for ia in wa["items"]:
+        for ib in wb["items"]:
+            if ia["status"] == ib["status"]:
+                continue
+            if (ia["num"], ib["num"]) in lump_pairs:
+                continue
+            iou = _box_iou(ia["box"], ib["box"])
+            ca = _box_containment(ia["box"], ib["box"])
+            cb = _box_containment(ib["box"], ia["box"])
+            if iou >= 0.20 or max(ca, cb) >= 0.55:
+                verdict_flips.append(
+                    {
+                        "a_num": ia["num"],
+                        "a_status": ia["status"],
+                        "a_label": ia["label"],
+                        "b_num": ib["num"],
+                        "b_status": ib["status"],
+                        "b_label": ib["label"],
+                        "iou": round(iou, 3),
+                    }
+                )
+
+    absent_gaps: list[dict[str, Any]] = []
+    for side, mine, other in (("a", wa, wb), ("b", wb, wa)):
+        for it in mine["items"]:
+            if not it["absent"]:
+                continue
+            matched_absent = any(
+                o["absent"] and (_box_iou(it["box"], o["box"]) >= 0.15 or max(_box_containment(it["box"], o["box"]), _box_containment(o["box"], it["box"])) >= 0.40)
+                for o in other["items"]
+            )
+            if not matched_absent:
+                absent_gaps.append(
+                    {"side": side, "author": mine["author"], "num": it["num"], "label": it["label"]}
+                )
+
+    only_in_a = [
+        {"num": ia["num"], "status": ia["status"], "label": ia["label"]}
+        for ia in wa["items"]
+        if not ia["absent"]
+        and max(
+            (max(_box_containment(ia["box"], ib["box"]), _box_containment(ib["box"], ia["box"])) for ib in wb["items"]),
+            default=0.0,
+        )
+        < 0.15
+    ]
+    only_in_b = [
+        {"num": ib["num"], "status": ib["status"], "label": ib["label"]}
+        for ib in wb["items"]
+        if not ib["absent"]
+        and max(
+            (max(_box_containment(ib["box"], ia["box"]), _box_containment(ia["box"], ib["box"])) for ia in wa["items"]),
+            default=0.0,
+        )
+        < 0.15
+    ]
+
+    return {
+        "granularity_lumps": lumps,
+        "verdict_flips": verdict_flips,
+        "absent_gaps": absent_gaps,
+        "only_in_a": only_in_a,
+        "only_in_b": only_in_b,
+    }
+
+
+def find_blind_run_bin() -> Path | None:
+    repo_candidate = Path(__file__).resolve().parents[2] / "tools" / "blind-run" / "blind-run"
+    for candidate in (
+        repo_candidate,
+        Path(shutil.which("blind-run")) if shutil.which("blind-run") else None,
+        Path.home() / ".local" / "bin" / "blind-run",
+    ):
+        if candidate and candidate.is_file():
+            return candidate
+    return None
+
+
+def build_blind_walk_prompt(context: str, role: str, img_size: tuple[int, int]) -> str:
+    w_img, h_img = img_size
+    if role == "stranger":
+        role_line = (
+            "You are a first-time visitor seeing this screen cold, with zero context "
+            "from the people who built it."
+        )
+    else:
+        role_line = (
+            "You are an insider-user who already knows this real-world activity cold "
+            "(you do NOT want rules tutorials, onboarding tips, or domain explanations). "
+            "You are seeing this screen fresh, with zero context from the people who built it."
+        )
+    return (
+        f"You are inspecting a rendered UI screenshot (`screen.png`, {w_img}x{h_img} pixels) "
+        f"alongside a pixel coordinate ruler overlay (`grid.png`, same {w_img}x{h_img} pixels).\n\n"
+        f"Scene: {context.strip()}\n"
+        f"Role: {role_line}\n\n"
+        "Inspect BOTH images carefully and perform a two-beat visual walk.\n\n"
+        "BEAT 1 — NECESSITY, TRANSLATION & INTERRUPTION (BEFORE judging visual polish):\n"
+        "Imagine turning your head away for 5 seconds mid-action and looking back. "
+        "Walk every distinct visible control, button, pill, header, line, label, game piece, or panel:\n"
+        "1. Origin (`kind`) — for every item, ask 'What is this for?' and classify its origin:\n"
+        "   - \"room\": already exists in the real-world activity.\n"
+        "   - \"distance\": genuinely repairs something moving to glass/distance broke, and earns its space quietly.\n"
+        "   - \"pole-a\": software-widget cliché that neither belongs in the real activity nor repairs distance "
+        "(e.g., premature back/nav chrome inside an active session, Undo where the real activity has none, "
+        "redundant toolbar pills, literally printed goal/instruction text). ALWAYS mark status \"red\".\n"
+        "   - \"pole-b\": decorative 'physical/vintage' costume nobody uses in real life (e.g., printed stationery "
+        "banners, double borders, 30 ruled gridlines when real humans use blank paper) OR messy realism that hides "
+        "sequence/who acted. ALWAYS mark status \"red\".\n"
+        "2. Zero translation — mark \"red\" any developer abbreviation, internal enum string, or unfamiliar code "
+        "that makes a fluent person pause to decode something they already recognize effortlessly in real life.\n"
+        "3. Look-away recovery & missing pieces — if looking back after 5 seconds leaves you unsure what happened, "
+        "whose turn it is, or what a tap will do, or if an essential piece of the experience is missing, draw a "
+        "box where it belongs with \"absent\": true and \"status\": \"red\".\n\n"
+        "BEAT 2 — CRAFT & LEGIBILITY:\n"
+        "Mark \"red\" genuine overlap, clipping, low contrast, cramped tap targets, or broken visual hierarchy.\n\n"
+        "HARD BOXING RULES:\n"
+        "- Skip device OS status bars (clock, date, wifi, battery) and NEVER draw a full-screen background box.\n"
+        "- In toolbars, corners, headers, and overlays: ONE CONTROL = ONE BOX. Never lump 2-3 separate buttons/pills "
+        "(such as Video, Undo, Score, or Last Trick) into a single box.\n"
+        "- For repeated uniform elements (ordinary cards in a hand, identical numbered bid buttons, repeated player "
+        "seats, ordinary table cells/grid rows): box the uniform group ONCE as a single green box, and draw a "
+        "separate individual box ONLY for specific elements inside the group that are red or notable (e.g., an "
+        "unreadable Joker card inside the hand, a faint disabled button, or a repeated redundant icon). Aim for "
+        "~10-25 high-signal boxes per screen so the visual overlay stays scannable.\n"
+        "- A visually crisp, well-outlined \"pole-a\" or \"pole-b\" control or jargon code is STILL \"red\" — "
+        "clean styling never excuses an illegitimate button, fake costume, or unreadable abbreviation.\n"
+        "- Keep `label` to 1-5 plain words stating what the item is for or why it fails. NEVER use empty "
+        "styling praise like 'calm', 'quiet', 'clean', 'crisp', 'sculpted', or 'distinct outlines'.\n"
+        "- Use exact pixel coordinates [x, y, w, h] measured from `grid.png` within 0.."
+        f"{w_img} and 0..{h_img}.\n\n"
+        "Return ONLY a single valid JSON object (no surrounding prose) matching this exact schema:\n"
+        "{\n"
+        '  "author": "Cold Manager",\n'
+        '  "title": "<short screen name>",\n'
+        '  "coords": "px",\n'
+        '  "items": [\n'
+        "    {\n"
+        '      "box": [x, y, w, h],\n'
+        '      "status": "red" | "green",\n'
+        '      "kind": "room" | "distance" | "pole-a" | "pole-b",\n'
+        '      "label": "1-5 plain words",\n'
+        '      "absent": false,\n'
+        '      "note": "one concise sentence explaining why"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+    )
+
+
+def extract_walk_json_from_reply(text: str) -> dict[str, Any]:
+    stripped = text.strip()
+    candidates: list[str] = []
+    if stripped.startswith("{"):
+        candidates.append(stripped)
+    for match in re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, flags=re.DOTALL):
+        candidates.append(match.group(1))
+    first_brace = stripped.find("{")
+    last_brace = stripped.rfind("}")
+    if first_brace != -1 and last_brace > first_brace:
+        candidates.append(stripped[first_brace : last_brace + 1])
+
+    for cand in candidates:
+        try:
+            obj = json.loads(cand)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("items"), list):
+            return obj
+    raise ProofError("blind walk reply did not contain a valid walk JSON object with an 'items' list")
 
 
 def render_walk_grid(img: Image.Image, step: int | None = None) -> Image.Image:
@@ -2858,6 +3139,7 @@ def render_walk_rail_block(walk: dict[str, Any], width: int) -> Image.Image:
     hfont = load_font(14)
     ifont = load_font(13)
     nfont = load_font(12)
+    kfont = load_font(10)
     summary = f"{walk['author']}  ({len(items)}: {walk['red']} red, {walk['green']} green)"
     draw.text((pad, pad), fit_text(draw, summary, hfont, width - pad * 2), fill=TEXT_LIGHT, font=hfont)
     draw.line([(pad, pad + header_h - 8), (width - pad, pad + header_h - 8)], fill=BORDER_SUBTLE, width=1)
@@ -2870,20 +3152,36 @@ def render_walk_rail_block(walk: dict[str, Any], width: int) -> Image.Image:
         ns = str(it["num"])
         tw, th = text_size(draw, ns, nfont)
         draw.text((cx - tw / 2, cy - th / 2 - 1), ns, fill=(11, 17, 15), font=nfont)
+        x_cur = pad + 28
+        if it.get("kind") in WALK_KIND_META:
+            ktag, kcol = WALK_KIND_META[it["kind"]]
+            kw, kh = text_size(draw, ktag, kfont)
+            pw = kw + 10
+            py0, py1 = y + 3, y + 19
+            draw.rounded_rectangle([x_cur, py0, x_cur + pw, py1], radius=4, outline=kcol, fill=(24, 28, 34), width=1)
+            draw.text((x_cur + 5, y + 5), ktag, fill=kcol, font=kfont)
+            x_cur += pw + 7
         lbl = f"{it['label']} (absent)" if it["absent"] else it["label"]
-        draw.text((pad + 28, y + 4), fit_text(draw, lbl, ifont, width - pad * 2 - 28), fill=TEXT_LIGHT, font=ifont)
+        if it.get("idiom"):
+            lbl = f"{lbl}  #{it['idiom']}"
+        draw.text((x_cur, y + 4), fit_text(draw, lbl, ifont, max(40, width - pad - x_cur)), fill=TEXT_LIGHT, font=ifont)
         y += row_h
     return panel
 
 
-def render_walk_png(base: Image.Image, walks: list[dict[str, Any]]) -> Image.Image:
+def render_walk_png(
+    base: Image.Image,
+    walks: list[dict[str, Any]],
+    diff: dict[str, Any] | None = None,
+) -> Image.Image:
     pad = 20
     header_h = 42
     hfont = load_font(16)
+    sfont = load_font(12)
     if len(walks) == 1:
         w0 = walks[0]
         shot = annotate_walk_canvas(base, w0, target_w=1040)
-        rail_w = 340
+        rail_w = 390
         rail = render_walk_rail_block(w0, rail_w)
         body_h = max(shot.height, rail.height)
         out = Image.new("RGB", (pad * 3 + shot.width + rail_w, header_h + pad * 2 + body_h), BG_DARK)
@@ -2904,21 +3202,47 @@ def render_walk_png(base: Image.Image, walks: list[dict[str, Any]]) -> Image.Ima
         col.paste(shot, (0, 0))
         col.paste(rail, (0, shot.height + 12))
         cols.append(col)
+    diff_bar_h = 0
+    diff_line = ""
+    if diff:
+        bits = []
+        if diff["granularity_lumps"]:
+            bits.append(f"MEGA-BOX LUMPS: {len(diff['granularity_lumps'])}")
+        if diff["verdict_flips"]:
+            bits.append(f"VERDICT FLIPS: {len(diff['verdict_flips'])}")
+        if diff["absent_gaps"]:
+            bits.append(f"ABSENT GAPS: {len(diff['absent_gaps'])}")
+        if diff["only_in_b"]:
+            bits.append(f"ONLY IN {walks[1]['author'].upper()}: {len(diff['only_in_b'])}")
+        if diff["only_in_a"]:
+            bits.append(f"ONLY IN {walks[0]['author'].upper()}: {len(diff['only_in_a'])}")
+        if bits:
+            diff_line = "  ·  ".join(bits)
+            diff_bar_h = 28
+
     total_w = pad * (len(cols) + 1) + sum(c.width for c in cols)
-    total_h = header_h + pad * 2 + max(c.height for c in cols)
+    total_h = header_h + diff_bar_h + pad * 2 + max(c.height for c in cols)
     out = Image.new("RGB", (total_w, total_h), BG_DARK)
     draw = ImageDraw.Draw(out)
     draw.rectangle([0, 0, total_w, header_h], fill=HEADER_BG)
     parts = "  vs  ".join(f"{w['author']} ({len(w['items'])} boxes: {w['red']} red, {w['green']} green)" for w in walks)
     draw.text((pad, 11), fit_text(draw, f"INDEPENDENT WALKS · {parts}", hfont, total_w - pad * 2), fill=TEXT_LIGHT, font=hfont)
+    if diff_bar_h:
+        draw.rectangle([0, header_h, total_w, header_h + diff_bar_h], fill=(38, 28, 26))
+        draw.line([(0, header_h + diff_bar_h - 1), (total_w, header_h + diff_bar_h - 1)], fill=(120, 62, 54), width=1)
+        draw.text((pad, header_h + 7), fit_text(draw, diff_line, sfont, total_w - pad * 2), fill=(253, 186, 116), font=sfont)
     x = pad
     for col in cols:
-        out.paste(col, (x, header_h + pad))
+        out.paste(col, (x, header_h + diff_bar_h + pad))
         x += col.width + pad
     return out
 
 
-def render_walk_html(base: Image.Image, walks: list[dict[str, Any]]) -> str:
+def render_walk_html(
+    base: Image.Image,
+    walks: list[dict[str, Any]],
+    diff: dict[str, Any] | None = None,
+) -> str:
     src_w, src_h = base.size
     thumb = base.copy()
     if max(src_w, src_h) > 1000:
@@ -2955,17 +3279,62 @@ def render_walk_html(base: Image.Image, walks: list[dict[str, Any]]) -> str:
         rows = []
         for it in wk["items"]:
             cls = "red" if it["status"] == "red" else "green"
-            note = " · absent" if it["absent"] else ""
+            kind = it.get("kind")
+            kpill = f'<span class="ktag k-{esc(kind)}">{esc(WALK_KIND_META[kind][0])}</span>' if kind in WALK_KIND_META else ""
+            idiom = it.get("idiom")
+            ipill = (
+                f'<a class="idiom" href="https://derekbreden.com/idioms/#{esc(idiom)}" target="_blank" rel="noopener">#{esc(idiom)}</a>'
+                if idiom
+                else ""
+            )
+            absent_txt = " · absent" if it["absent"] else ""
+            note_html = f'<div class="rnote">{esc(it["note"])}</div>' if it.get("note") else ""
             rows.append(
                 f'<div class="ritem" data-k="{prefix}-{it["num"]}">'
                 f'<span class="num {cls}">{it["num"]}</span>'
-                f'<span class="vtxt">{esc(it["label"])}{note}</span></div>'
+                f'<div class="rbody"><div class="rtop">{kpill}<span class="vtxt">{esc(it["label"])}{absent_txt}</span>{ipill}</div>{note_html}</div>'
+                f"</div>"
             )
         return "".join(rows)
 
+    def diff_bar_html(wa: dict[str, Any], wb: dict[str, Any], d: dict[str, Any] | None) -> str:
+        if not d:
+            return ""
+        chips: list[str] = []
+        for lp in d["granularity_lumps"]:
+            keys = [f"{lp['lumper_side']}-{lp['lumper_num']}"] + [f"{lp['split_side']}-{n}" for n in lp["split_nums"]]
+            reds = f" ({lp['split_reds']} red)" if lp["split_reds"] else ""
+            nums_txt = ", ".join(f"#{n}" for n in lp["split_nums"])
+            chips.append(
+                f'<span class="dchip lump" data-keys="{",".join(keys)}">'
+                f'Lump: {esc(lp["lumper"])} #{lp["lumper_num"]} ({lp["lumper_status"]}) covers {esc(lp["split_by"])} {nums_txt}{reds}</span>'
+            )
+        for fl in d["verdict_flips"][:6]:
+            keys = f"a-{fl['a_num']},b-{fl['b_num']}"
+            chips.append(
+                f'<span class="dchip flip" data-keys="{keys}">'
+                f'Flip: #{fl["a_num"]} {fl["a_status"]} vs #{fl["b_num"]} {fl["b_status"]} ({esc(fl["b_label"])})</span>'
+            )
+        if len(d["verdict_flips"]) > 6:
+            chips.append(f'<span class="dchip muted">+{len(d["verdict_flips"]) - 6} more flips</span>')
+        for ag in d["absent_gaps"][:4]:
+            chips.append(
+                f'<span class="dchip gap" data-keys="{ag["side"]}-{ag["num"]}">'
+                f'Absent gap: {esc(ag["author"])} #{ag["num"]} ({esc(ag["label"])})</span>'
+            )
+        if d["only_in_b"]:
+            keys = ",".join(f"b-{x['num']}" for x in d["only_in_b"])
+            chips.append(f'<span class="dchip muted" data-keys="{keys}">Only in {esc(wb["author"])}: {len(d["only_in_b"])}</span>')
+        if d["only_in_a"]:
+            keys = ",".join(f"a-{x['num']}" for x in d["only_in_a"])
+            chips.append(f'<span class="dchip muted" data-keys="{keys}">Only in {esc(wa["author"])}: {len(d["only_in_a"])}</span>')
+        if not chips:
+            return ""
+        return f'<div class="dbar"><span class="dlbl">Divergences</span>{"".join(chips)}</div>'
+
     css = """
-:root { color-scheme: light dark; --bg: #faf9f5; --card: #ffffff; --ink: #202825; --muted: #545f5c; --line: #d1d3ca; --pill: #eceae0; --hi: #f1efe4; }
-@media (prefers-color-scheme: dark) { :root { --bg: #141817; --card: #1d2321; --ink: #f7f4ea; --muted: #b5c0bc; --line: #343e3a; --pill: #262e2b; --hi: #293330; } }
+:root { color-scheme: light dark; --bg: #faf9f5; --card: #ffffff; --ink: #202825; --muted: #545f5c; --line: #d1d3ca; --pill: #eceae0; --hi: #f1efe4; --dbbg: #fdf3ed; --dbbd: #d9825b; --dbtx: #8c3416; }
+@media (prefers-color-scheme: dark) { :root { --bg: #141817; --card: #1d2321; --ink: #f7f4ea; --muted: #b5c0bc; --line: #343e3a; --pill: #262e2b; --hi: #293330; --dbbg: #2a1c17; --dbbd: #b85d3b; --dbtx: #ffb699; } }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--ink); font: 12.5px/1.35 system-ui, -apple-system, sans-serif; padding: 10px 12px; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -2974,19 +3343,41 @@ body { background: var(--bg); color: var(--ink); font: 12.5px/1.35 system-ui, -a
 .tabs { display: inline-flex; background: var(--pill); padding: 2px; border-radius: 7px; border: 1px solid var(--line); }
 .tabs button { border: 0; background: transparent; color: var(--muted); font: 600 11.5px/1 system-ui, sans-serif; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
 .tabs button.active { background: var(--ink); color: var(--bg); }
+.dbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 9px; margin-bottom: 8px; border-radius: 8px; background: var(--dbbg); border: 1px solid var(--dbbd); }
+.dlbl { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--dbtx); margin-right: 2px; }
+.dchip { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
+.dchip.lump { border-color: #d97706; color: #b45309; }
+.dchip.flip { border-color: #ef4444; color: #b91c1c; }
+.dchip.gap { border-color: #0e8aa3; color: #0b687b; }
+@media (prefers-color-scheme: dark) {
+  .dchip.lump { color: #fbbf24; } .dchip.flip { color: #fca5a5; } .dchip.gap { color: #67e8f9; }
+}
 .view { display: none; } .view.active { display: block; }
-.split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(195px, 0.85fr); gap: 10px; align-items: start; }
+.split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(220px, 0.9fr); gap: 10px; align-items: start; }
 .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 .stage { border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .stage svg { display: block; width: 100%; height: auto; }
 .rail { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 7px; display: grid; gap: 3px; }
 .rhead { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 2px 5px 4px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
-.ritem { display: flex; align-items: center; gap: 7px; font-size: 11.5px; padding: 2px 5px; border-radius: 5px; cursor: pointer; }
+.ritem { display: flex; align-items: flex-start; gap: 7px; font-size: 11.5px; padding: 3px 5px; border-radius: 5px; cursor: pointer; }
 .ritem.hot { background: var(--hi); }
-.num { width: 18px; height: 18px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #0b110f; flex: none; }
+.rbody { min-width: 0; flex: 1; }
+.rtop { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.rnote { font-size: 10.5px; color: var(--muted); margin-top: 1px; line-height: 1.3; }
+.ktag { font-size: 9.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; border: 1px solid; flex: none; }
+.k-room { color: #166534; border-color: #22c55e; background: rgba(34,197,94,0.10); }
+.k-distance { color: #0f766e; border-color: #14b8a6; background: rgba(20,184,166,0.10); }
+.k-pole-a { color: #b91c1c; border-color: #ef4444; background: rgba(239,68,68,0.10); }
+.k-pole-b { color: #b45309; border-color: #f59e0b; background: rgba(245,158,11,0.12); }
+@media (prefers-color-scheme: dark) {
+  .k-room { color: #86efac; } .k-distance { color: #5eead4; } .k-pole-a { color: #fca5a5; } .k-pole-b { color: #fcd34d; }
+}
+.idiom { font-size: 10px; font-weight: 600; color: var(--muted); text-decoration: none; padding: 1px 5px; border-radius: 99px; background: var(--pill); border: 1px solid var(--line); }
+.idiom:hover { color: var(--ink); border-color: var(--ink); }
+.num { width: 18px; height: 18px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #0b110f; flex: none; margin-top: 1px; }
 .num.red { background: #ef4444; } .num.green { background: #22c55e; }
 .bgrp { transition: opacity .12s ease; cursor: pointer; }
-svg.dim .bgrp:not(.hot) { opacity: .22; }
+svg.dim .bgrp:not(.hot) { opacity: .20; }
 .legend { display: flex; gap: 12px; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
 .sw { display: inline-block; width: 14px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 5px; }
 """
@@ -3009,6 +3400,7 @@ svg.dim .bgrp:not(.hot) { opacity: .22; }
     <button class="tbtn" data-t="both" type="button">Both Borders</button>
   </div>
 </div>
+{diff_bar_html(wa, wb, diff)}
 <div id="t-side" class="view active"><div class="cols2">
   <div>
     <div class="stage"><svg viewBox="0 0 {src_w} {src_h}" xmlns="http://www.w3.org/2000/svg"><image href="{data_uri}" width="{src_w}" height="{src_h}"/>{svg_boxes(wa, "a")}</svg></div>
@@ -3032,16 +3424,25 @@ document.querySelectorAll(".tbtn").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tbtn").forEach(x => x.classList.toggle("active", x === b));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "t-" + b.dataset.t));
 });
-function setHot(k) {
+function setHotKeys(keys) {
+  const ks = keys ? new Set(keys) : null;
   document.querySelectorAll(".stage svg").forEach(s => {
-    const has = k && s.querySelector(`[data-k="${k}"]`);
-    s.classList.toggle("dim", Boolean(has));
+    let any = false;
+    if (ks) {
+      ks.forEach(k => { if (s.querySelector(`[data-k="${k}"]`)) any = true; });
+    }
+    s.classList.toggle("dim", any);
   });
-  document.querySelectorAll("[data-k]").forEach(el => el.classList.toggle("hot", k !== null && el.dataset.k === k));
+  document.querySelectorAll("[data-k]").forEach(el => el.classList.toggle("hot", Boolean(ks && ks.has(el.dataset.k))));
 }
 document.querySelectorAll("[data-k]").forEach(el => {
-  el.addEventListener("mouseenter", () => setHot(el.dataset.k));
-  el.addEventListener("mouseleave", () => setHot(null));
+  el.addEventListener("mouseenter", () => setHotKeys([el.dataset.k]));
+  el.addEventListener("mouseleave", () => setHotKeys(null));
+});
+document.querySelectorAll("[data-keys]").forEach(el => {
+  const keys = el.dataset.keys.split(",").filter(Boolean);
+  el.addEventListener("mouseenter", () => setHotKeys(keys));
+  el.addEventListener("mouseleave", () => setHotKeys(null));
 });
 """
     return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><style>{css}</style></head><body>{body}<script>{script}</script></body></html>'
@@ -3063,10 +3464,109 @@ def cmd_walk(args: argparse.Namespace) -> int:
         print(compact_json(payload))
         return 0
 
-    if not args.walks or len(args.walks) > 2:
-        raise ProofError("walk expects 1 or 2 walk JSON files (or --grid-only)")
-    walks = [parse_walk_json(Path(w), base.size) for w in args.walks]
-    png = render_walk_png(base, walks)
+    if args.blind:
+        if args.walks:
+            raise ProofError("--blind does not take positional walk JSON files (use --compare <worker.json> to compare against a locked worker walk)")
+        if not (args.context and args.context.strip()):
+            raise ProofError("--blind requires --context with a concise neutral human scene")
+        save_walk_path = Path(args.save_walk) if args.save_walk else out_path.with_suffix(".blind-walk.json")
+        if args.json and Path(args.json).resolve() == save_walk_path.resolve():
+            raise ProofError("--save-walk and --json must point to different files")
+        prompt = build_blind_walk_prompt(args.context, args.role, base.size)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+        if args.runner == "dry-run":
+            sandbox_dir = out_path.parent / f"{out_path.stem}.blind-sandbox"
+            sandbox_dir.mkdir(parents=True, exist_ok=True)
+            base.save(sandbox_dir / "screen.png")
+            render_walk_grid(base, step=args.grid_step).save(sandbox_dir / "grid.png")
+            (sandbox_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
+            payload = {
+                "command": "walk",
+                "mode": "blind-dry-run",
+                "image": str(img_path),
+                "size": list(base.size),
+                "role": args.role,
+                "sandbox": str(sandbox_dir),
+                "prompt_file": str(sandbox_dir / "prompt.txt"),
+                "compare": str(Path(args.compare)) if args.compare else None,
+            }
+            write_json_if(Path(args.json) if args.json else None, payload)
+            print(compact_json(payload))
+            return 0
+
+        blind_bin = find_blind_run_bin()
+        if not blind_bin:
+            raise ProofError("blind-run CLI not found (run ~/Developer/harness/install.sh)")
+
+        tmp_ctx = None if args.keep_sandbox else tempfile.TemporaryDirectory(prefix="vp-blind-walk-")
+        if args.keep_sandbox:
+            sandbox_dir = out_path.parent / f"{out_path.stem}.blind-sandbox"
+            sandbox_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            sandbox_dir = Path(tmp_ctx.name)
+        try:
+            screen_file = sandbox_dir / "screen.png"
+            grid_file = sandbox_dir / "grid.png"
+            prompt_file = sandbox_dir / "prompt.txt"
+            reply_file = sandbox_dir / "reply.txt"
+            base.save(screen_file)
+            render_walk_grid(base, step=args.grid_step).save(grid_file)
+            prompt_file.write_text(prompt, encoding="utf-8")
+
+            cmd = [
+                sys.executable,
+                str(blind_bin),
+                "--runner",
+                args.runner,
+                "--sandbox",
+                str(sandbox_dir),
+                "--prompt-file",
+                str(prompt_file),
+                "--image",
+                str(screen_file),
+                "--image",
+                str(grid_file),
+                "--out",
+                str(reply_file),
+            ]
+            if args.model:
+                cmd.extend(["--model", args.model])
+            proc = subprocess.run(cmd, text=True, capture_output=True)
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+                raise ProofError(f"blind-run ({args.runner}) failed: {detail[:300]}")
+            reply_txt = reply_file.read_text(encoding="utf-8") if reply_file.is_file() else ""
+            try:
+                raw_walk = extract_walk_json_from_reply(reply_txt)
+            except ProofError:
+                raw_dump = out_path.with_suffix(".blind-raw.txt")
+                raw_dump.write_text(reply_txt, encoding="utf-8")
+                raise ProofError(f"blind walk reply was not valid walk JSON (raw reply saved to {raw_dump})")
+            if not raw_walk.get("author") or raw_walk.get("author") == "Cold Manager":
+                raw_walk["author"] = f"Cold Manager ({args.runner})"
+            save_walk_path.parent.mkdir(parents=True, exist_ok=True)
+            save_walk_path.write_text(json.dumps(raw_walk, indent=2) + "\n", encoding="utf-8")
+            blind_walk = parse_walk_data(raw_walk, str(save_walk_path), base.size)
+        finally:
+            if tmp_ctx is not None:
+                tmp_ctx.cleanup()
+
+        if args.compare:
+            worker_walk = parse_walk_json(Path(args.compare), base.size)
+            walks = [worker_walk, blind_walk]
+        else:
+            walks = [blind_walk]
+    else:
+        if args.compare:
+            raise ProofError("--compare is only used with --blind (pass 2 positional walk JSON files for offline comparison)")
+        if not args.walks or len(args.walks) > 2:
+            raise ProofError("walk expects 1 or 2 walk JSON files (or --grid-only / --blind)")
+        walks = [parse_walk_json(Path(w), base.size) for w in args.walks]
+        save_walk_path = None
+
+    diff = analyze_walk_diff(walks[0], walks[1], img_size=base.size) if len(walks) == 2 else None
+    png = render_walk_png(base, walks, diff=diff)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     png.save(out_path)
 
@@ -3074,9 +3574,9 @@ def cmd_walk(args: argparse.Namespace) -> int:
     if args.html:
         html_out = Path(args.html)
         html_out.parent.mkdir(parents=True, exist_ok=True)
-        html_out.write_text(render_walk_html(base, walks), encoding="utf-8")
+        html_out.write_text(render_walk_html(base, walks, diff=diff), encoding="utf-8")
 
-    payload = {
+    payload: dict[str, Any] = {
         "command": "walk",
         "mode": "compare" if len(walks) == 2 else "single",
         "image": str(img_path),
@@ -3084,10 +3584,22 @@ def cmd_walk(args: argparse.Namespace) -> int:
         "output": str(out_path),
         "html": str(html_out) if html_out else None,
         "walks": [
-            {"author": w["author"], "items": len(w["items"]), "red": w["red"], "green": w["green"]}
+            {
+                "author": w["author"],
+                "items": len(w["items"]),
+                "red": w["red"],
+                "green": w["green"],
+                "absent": w["absent"],
+                "kinds": w["kinds"],
+            }
             for w in walks
         ],
     }
+    if args.blind:
+        payload["blind_runner"] = args.runner
+        payload["blind_walk_json"] = str(save_walk_path)
+    if diff is not None:
+        payload["diff"] = diff
     write_json_if(Path(args.json) if args.json else None, payload)
     print(compact_json(payload))
     return 0
@@ -3224,12 +3736,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_pdf.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/pdf_proof.json).")
     p_pdf.set_defaults(func=cmd_pdf)
 
-    p_walk = sub.add_parser("walk", help="Render an item-by-item visual screen walk (chosen boundaries + 1-5 word red/green) or compare two independent walks side by side.")
+    p_walk = sub.add_parser(
+        "walk",
+        help="Render an item-by-item visual screen walk (origin kind, purpose, red/green) or run an isolated cold blind walk and compare against a worker walk.",
+    )
     p_walk.add_argument("image", help="Rendered screenshot image.")
     p_walk.add_argument("walks", nargs="*", help="1 walk JSON for a single walk, or 2 walk JSONs to compare independently chosen boundaries.")
     p_walk.add_argument("-o", "--output", required=True, help="Output annotated PNG path.")
     p_walk.add_argument("--grid-only", action="store_true", help="Output a coordinate grid overlay on the screenshot for measuring box coordinates.")
-    p_walk.add_argument("--grid-step", type=int, default=None, help="Grid line spacing in pixels for --grid-only.")
+    p_walk.add_argument("--grid-step", type=int, default=None, help="Grid line spacing in pixels for --grid-only or --blind.")
+    p_walk.add_argument("--blind", action="store_true", help="Run an isolated cold blind walk via blind-run (two-beat: necessity/translation then craft).")
+    p_walk.add_argument("--context", default=None, help="Neutral 1-sentence human scene for --blind (never pass builder checklists or fix lists).")
+    p_walk.add_argument("--role", choices=("insider-user", "stranger"), default="insider-user", help="Cold walker persona for --blind (default: insider-user).")
+    p_walk.add_argument("--runner", choices=("codex", "claude", "agy", "dry-run"), default="codex", help="Isolated runner for --blind (default: codex; dry-run writes sandbox without calling an LLM).")
+    p_walk.add_argument("--model", default=None, help="Optional model override for --blind.")
+    p_walk.add_argument("--compare", default=None, help="Optional locked Worker walk JSON to compare against AFTER --blind finishes independently.")
+    p_walk.add_argument("--save-walk", default=None, help="Optional path to save the cold blind walk JSON (default: <output>.blind-walk.json).")
+    p_walk.add_argument("--keep-sandbox", action="store_true", help="Keep the temporary blind sandbox directory beside -o for auditing.")
     p_walk.add_argument("--html", default=None, help="Optional self-contained hover-synced HTML path (for <agent-embed> or local-url).")
     p_walk.add_argument("--json", default=None, help="Optional path to write JSON summary.")
     p_walk.set_defaults(func=cmd_walk)

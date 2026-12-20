@@ -1193,6 +1193,116 @@ class PdfTests(CliCase):
         self.assert_one_line_error(self.run_cli("walk", str(shot), str(bad), "-o", str(self.root / "x.png")), "status must be 'red' or 'green'")
         self.assert_one_line_error(self.run_cli("walk", str(shot), "-o", str(self.root / "x.png")), "walk expects 1 or 2")
 
+    def test_walk_kinds_idioms_divergence_and_blind_dry_run(self):
+        shot = self.root / "pitch.png"
+        Image.new("RGB", (1000, 600), (24, 68, 54)).save(shot)
+
+        # Worker lumps Video + Undo + Score into one green mega-box and passes LO Joker green.
+        worker = self.root / "worker.json"
+        worker.write_text(
+            json.dumps(
+                {
+                    "author": "Worker",
+                    "title": "Pitch",
+                    "items": [
+                        {"box": [680, 20, 300, 90], "status": "green", "kind": "distance", "label": "Video, Undo & Score pills"},
+                        {"box": [200, 440, 140, 120], "status": "green", "kind": "room", "label": "LO Joker card"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        # Cold Manager splits the 3 pills, flags Undo & Score as pole-a red, flags LO Joker, and spots absent trick history.
+        manager = self.root / "manager.json"
+        manager.write_text(
+            json.dumps(
+                {
+                    "author": "Cold Manager",
+                    "items": [
+                        {"box": [685, 25, 90, 80], "status": "green", "kind": "distance", "label": "Video slot", "idiom": "visible-absence"},
+                        {"box": [785, 25, 90, 80], "status": "red", "kind": "pole-a", "label": "Undo button", "note": "No undo in live Pitch."},
+                        {"box": [885, 25, 90, 80], "status": "red", "kind": "pole-a", "label": "Score pill"},
+                        {"box": [205, 445, 130, 110], "status": "red", "kind": "pole-a", "label": "LO jargon code", "note": "Needs jester emblem."},
+                        {"box": [400, 220, 180, 120], "status": "red", "kind": "distance", "label": "Who led trick", "absent": True},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        out_png = self.root / "cmp_kind.png"
+        out_html = self.root / "cmp_kind.html"
+        res = self.run_cli("walk", str(shot), str(worker), str(manager), "-o", str(out_png), "--html", str(out_html))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["walks"][1]["kinds"], {"distance": 2, "pole-a": 3})
+        self.assertEqual(len(data["diff"]["granularity_lumps"]), 1)
+        lump = data["diff"]["granularity_lumps"][0]
+        self.assertEqual((lump["lumper"], lump["lumper_num"], lump["split_nums"], lump["split_reds"]), ("Worker", 1, [1, 2, 3], 2))
+        self.assertEqual(len(data["diff"]["verdict_flips"]), 1)
+        self.assertEqual((data["diff"]["verdict_flips"][0]["a_num"], data["diff"]["verdict_flips"][0]["b_num"]), (2, 4))
+        self.assertEqual(len(data["diff"]["absent_gaps"]), 1)
+
+        html_txt = out_html.read_text(encoding="utf-8")
+        self.assertIn("POLE A", html_txt)
+        self.assertIn("https://derekbreden.com/idioms/#visible-absence", html_txt)
+        self.assertIn("Lump: Worker #1", html_txt)
+        self.assertIn("No undo in live Pitch.", html_txt)
+
+        # Validation errors on bad kind or bad idiom
+        bad_kind = self.root / "bad_kind.json"
+        bad_kind.write_text(json.dumps({"items": [{"box": [10, 10, 50, 50], "status": "red", "kind": "widget", "label": "Bad"}]}), encoding="utf-8")
+        self.assert_one_line_error(self.run_cli("walk", str(shot), str(bad_kind), "-o", str(self.root / "bk.png")), "kind must be one of")
+
+        bad_idiom = self.root / "bad_idiom.json"
+        bad_idiom.write_text(json.dumps({"items": [{"box": [10, 10, 50, 50], "status": "red", "idiom": "Not A Slug!", "label": "Bad"}]}), encoding="utf-8")
+        self.assert_one_line_error(self.run_cli("walk", str(shot), str(bad_idiom), "-o", str(self.root / "bi.png")), "kebab-case slug")
+
+        # JSON extraction helper handles fenced code blocks cleanly
+        fenced = 'Sure, here is the walk:\n```json\n{"author":"Cold","items":[{"box":[0,0,10,10],"status":"green","label":"ok"}]}\n```\n'
+        extracted = vp.extract_walk_json_from_reply(fenced)
+        self.assertEqual(extracted["author"], "Cold")
+
+        # --blind --runner dry-run creates clean sandbox with screen.png, grid.png, prompt.txt and no worker leak
+        dry_png = self.root / "dry_walk.png"
+        res = self.run_cli(
+            "walk",
+            str(shot),
+            "--blind",
+            "--context",
+            "Sunday family Pitch on iPad; looked away 5s and looked back.",
+            "--role",
+            "insider-user",
+            "--runner",
+            "dry-run",
+            "--compare",
+            str(worker),
+            "-o",
+            str(dry_png),
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        dry_data = json.loads(res.stdout)
+        self.assertEqual(dry_data["mode"], "blind-dry-run")
+        sbox = Path(dry_data["sandbox"])
+        self.assertTrue((sbox / "screen.png").is_file())
+        self.assertTrue((sbox / "grid.png").is_file())
+        prompt_txt = (sbox / "prompt.txt").read_text(encoding="utf-8")
+        self.assertIn("BEAT 1", prompt_txt)
+        self.assertIn("ONE CONTROL = ONE BOX", prompt_txt)
+        self.assertIn("10-25 high-signal boxes", prompt_txt)
+        self.assertNotIn("Video, Undo & Score pills", prompt_txt)
+        self.assert_one_line_error(
+            self.run_cli("walk", str(shot), "--blind", "-o", str(self.root / "nc.png")),
+            "--blind requires --context",
+        )
+        # Full-canvas background boxes are ignored by lump detection.
+        bg_walk = {
+            "author": "BG",
+            "items": [{"box": [0, 0, 1000, 600], "status": "green", "label": "Full screen"}],
+        }
+        parsed_mgr = vp.parse_walk_json(manager, (1000, 600))
+        self.assertEqual(vp.analyze_walk_diff(vp.parse_walk_data(bg_walk, "bg", (1000, 600)), parsed_mgr, img_size=(1000, 600))["granularity_lumps"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

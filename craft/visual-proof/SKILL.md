@@ -1,6 +1,6 @@
 ---
 name: visual-proof
-description: "Run visual QA with visual-proof across books, films, CAD renders, UIs, and thumbnails: contact sheets, Rec.709 grayscale squint tests, 150px silhouette checks, 1:1 loupe crops, print and YouTube safe-zone overlays, before/after heat-diffs, video pop/flicker checks, and dead-air cadence."
+description: "Run visual QA with visual-proof across books, films, CAD renders, UIs, and thumbnails: contact sheets, Rec.709 grayscale squint tests, 150px silhouette checks, 1:1 loupe crops, print and YouTube safe-zone overlays, before/after heat-diffs, video pop/flicker checks, dead-air cadence, and two-pass visual screen walks (including isolated cold blind walks)."
 ---
 
 # Visual proof
@@ -24,7 +24,7 @@ and JSON are still written for diagnosis).
 | `visual-proof sequence <mp4\|dir> -o <dir>` | `pops.png` (sparkline + proof rows), `sequence.json` | Catching single-frame flicker, flashes, and dropped or repeated frames in a render. |
 | `visual-proof cadence <mp4> -o <dir>` | `cadence.png` (novelty strip, red bands, thumbnails of the longest gaps), `cadence.json` | Finding dead air: how long a film goes without anything new appearing, and how much of it shows new picture. |
 | `visual-proof pdf <file.pdf> -o <dir>` | `geometry.png`, per-page PNGs, `pdf_proof.json` (+ `tac.png` when ink coverage is measurable) | Checking interior and reader PDFs for page size against trim + bleed, safe and gutter margins, embedded fonts, bleed white-slivers, and ink coverage. |
-| `visual-proof walk <img.png> <walk.json> [walk2.json] -o <out.png>` | Annotated boundary PNG + optional hover-synced `--html` (+ `--grid-only` coordinate ruler) | Running an item-by-item visual screen walk (chosen boundaries + 1–5 word red/green reads, dashed for absent elements) or comparing two independent walks side by side to expose boundary ambiguities. |
+| `visual-proof walk <img.png> [walk.json...] [--blind] -o <out.png>` | Annotated boundary PNG + optional hover-synced `--html` (+ `--grid-only` ruler, `--blind` isolated cold walker, `--compare` divergence analysis) | Running a "Why is this here?" screen walk (origin `kind`, plain-purpose 1–5 word reads, optional `idiom` link, `absent` gaps) or comparing a Worker walk against an independent Cold Manager walk to expose mega-box lumps and verdict flips. |
 
 Images are read upright (EXIF orientation applied). Transparency is kept: it
 shows as a checkerboard on sheets and crops, is pasted through its alpha on the
@@ -187,23 +187,59 @@ alongside `changed_pixels`, `max_delta`, and `mean_abs_delta`.
 ### Visual screen walk (`walk`)
 
 A repeatable building block used across engineering drafts and triad passes to
-make an item-by-item screen read visible — and let a manager/builder and an
-independent reviewer choose their own borders separately before comparing:
+test **why every mark is on screen** (not merely whether its pixels look crisp)
+and expose boundary/necessity disagreements between the builder (Worker) and an
+independent cold reviewer (Cold Manager):
 
 ```sh
 # 1. Optional pixel coordinate grid so boxes land accurately
 visual-proof walk screen.png --grid-only -o /tmp/grid.png
 
-# 2. Single walk (chosen boundaries + 1-5 word red/green; absent:true draws a dashed box)
+# 2. Single walk (origin kind + plain-purpose 1-5 word red/green; absent:true draws a dashed box)
 visual-proof walk screen.png walk.json -o /tmp/walk.png --html /tmp/walk.html
 
-# 3. Independent comparison (each author locks their own walk.json BEFORE viewing the other)
-visual-proof walk screen.png manager.json reviewer.json -o /tmp/compare.png --html /tmp/compare.html
+# 3. Cold blind Manager walk + automatic comparison against a locked Worker walk
+#    (the blind runner sees ONLY screen.png, grid.png, and --context — never worker.json)
+visual-proof walk screen.png --blind \
+  --context "Sunday family Pitch on iPad; you looked away 5s to answer Grandma and looked back." \
+  --role insider-user --runner codex --compare worker.json \
+  -o /tmp/compare.png --html /tmp/compare.html --json /tmp/compare.json
+
+# 4. Offline comparison of two already-locked walk JSONs
+visual-proof walk screen.png worker.json manager.json -o /tmp/compare.png --html /tmp/compare.html
 ```
 
-`walk.json` holds `{"author": "...", "title": "...", "coords": "px"|"norm1000", "items": [{"box": [x,y,w,h], "status": "red"|"green", "label": "1-5 words", "absent": false}]}`.
-In two-walk mode, differences in *where* each author drew the boxes surface where
-the UI boundaries and visual hierarchy are ambiguous.
+`walk.json` schema:
+
+```json
+{
+  "author": "Worker",
+  "title": "Pitch mid-trick",
+  "coords": "px",
+  "items": [
+    {
+      "box": [2018, 144, 160, 68],
+      "status": "red",
+      "kind": "pole-a",
+      "label": "Undo button on live table",
+      "idiom": "exit-friction",
+      "absent": false,
+      "note": "No undo exists in multiplayer Pitch; clean outline does not justify it."
+    }
+  ]
+}
+```
+
+- **`kind` (optional origin tag):**
+  - `room` — already exists in the real-world activity.
+  - `distance` — genuinely repairs something moving to glass/distance broke.
+  - `pole-a` — software-widget cliché that neither belongs in the room nor repairs distance (always `red`).
+  - `pole-b` — decorative physical/vintage costume or unhelpful messy realism hiding sequence (always `red`).
+- **Plain-purpose labels, never styling praise:** `label` answers *"What is this for?"* or *"Why does it fail?"* in 1–5 plain words — avoid empty visual adjectives (`calm`, `quiet`, `clean`, `crisp`, `sculpted`).
+- **One control = one box in chrome/overlays:** never lump 2–3 distinct pills (`Video`, `Undo`, `Score`, `Last Trick`) into a single green box. Two-walk compare automatically flags **mega-box lumps**, **verdict flips**, **absent gaps**, and **unmatched regions** in PNG, HTML, and JSON.
+- **Fresh walk + honest reads:** Worker passes never clone Pass N−1's JSON or fake 0-red rubber stamps; pass honest reads up to the Cold Manager.
+- **Two-beat Cold Manager (`--blind`):** passes zero builder rubrics or fix lists. Beat 1 evaluates necessity, zero-translation decoding, Pole A/B, and 5-second look-away recovery *before* Beat 2 evaluates pixel craft.
+- **What to walk:** walk **lived mid-action moments** (multiple pieces already in play, hard edge-case symbols like both Jokers) and **every newly built secondary surface** (such as a 3-round Score Pad) — never freeze the walk set on clean setup frames.
 
 ## Falsifiable verification gates
 

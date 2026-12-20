@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Run an isolated blind agent (codex, claude, or agy) inside a clean sandbox directory.
+
+The agent sees only the files staged in --sandbox and the prompt provided via
+--prompt-file or stdin. Global rules, repo AGENTS.md, web search, browser/MCP
+plugins, and conversation memory are stripped so evaluations stay genuinely cold.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def find_codex_bin() -> str | None:
+    for candidate in (
+        "/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex",
+        "/Applications/Codex.app/Contents/Resources/codex",
+        shutil.which("codex"),
+    ):
+        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def base_path_env(real_home: Path) -> str:
+    return ":".join(
+        [
+            str(real_home / ".local" / "bin"),
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+        ]
+    )
+
+
+def run_blind(
+    runner: str,
+    sandbox_dir: Path,
+    prompt: str,
+    model: str | None = None,
+    effort: str = "high",
+    images: list[Path] | None = None,
+    timeout_sec: int = 600,
+) -> tuple[int, str, str]:
+    real_home = Path.home()
+    bpath = base_path_env(real_home)
+    sandbox_dir = sandbox_dir.resolve()
+    sandbox_dir.mkdir(parents=True, exist_ok=True)
+
+    if runner == "codex":
+        codex_bin = find_codex_bin()
+        if not codex_bin:
+            raise RuntimeError("codex CLI not found (checked /Applications/Codex.app and PATH)")
+        iso_home = sandbox_dir / ".iso-home"
+        codex_home = sandbox_dir / ".codex-home"
+        iso_home.mkdir(parents=True, exist_ok=True)
+        codex_home.mkdir(parents=True, exist_ok=True)
+        orig_codex = Path(os.environ.get("CODEX_HOME", str(real_home / ".codex")))
+        for fname in ("auth.json", "auth.json.lock"):
+            src = orig_codex / fname
+            if src.exists():
+                dst = codex_home / fname
+                if dst.exists() or dst.is_symlink():
+                    dst.unlink()
+                dst.symlink_to(src)
+        (codex_home / "config.toml").write_text(
+            'web_search = "disabled"\n'
+            'approval_policy = "never"\n'
+            'sandbox_mode = "workspace-write"\n'
+            f'model_reasoning_effort = "{effort}"\n'
+            "\n[features]\n"
+            "apps = false\n"
+            "computer_use = false\n"
+            "browser_use = false\n"
+            "browser_use_external = false\n"
+            "in_app_browser = false\n"
+            "plugins = false\n"
+            "image_generation = false\n"
+            "memories = false\n",
+            encoding="utf-8",
+        )
+        cmd = [codex_bin, "exec", "--ephemeral", "--skip-git-repo-check", "--json"]
+        if model:
+            cmd.extend(["-m", model])
+        for img in images or ():
+            cmd.extend(["-i", str(img.resolve())])
+        cmd.append("-")
+        env = {
+            "PATH": bpath,
+            "HOME": str(iso_home),
+            "TMPDIR": tempfile.gettempdir(),
+            "CODEX_HOME": str(codex_home),
+        }
+        proc = subprocess.run(
+            cmd,
+            cwd=sandbox_dir,
+            input=prompt,
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=timeout_sec,
+        )
+        chunks: list[str] = []
+        for line in proc.stdout.splitlines():
+            if not line.startswith("{"):
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            if obj.get("type") == "item.completed" and obj.get("item", {}).get("type") == "agent_message":
+                txt = obj["item"].get("text")
+                if isinstance(txt, str) and txt.strip():
+                    chunks.append(txt)
+        return proc.returncode, "\n\n".join(chunks) or proc.stdout, proc.stderr
+
+    if runner == "claude":
+        iso_home = sandbox_dir / ".claude-home"
+        iso_home.mkdir(parents=True, exist_ok=True)
+        claude_args = [
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+            "--setting-sources",
+            "",
+            "--strict-mcp-config",
+            "--permission-mode",
+            "bypassPermissions",
+            "--add-dir",
+            str(sandbox_dir),
+        ]
+        if model:
+            claude_args.extend(["--model", model])
+        use_lockbox = not os.environ.get("ANTHROPIC_API_KEY")
+        if use_lockbox:
+            cmd = ["lockbox", "run", "-e", "anthropic", "--", "env", f"HOME={iso_home}", "claude", *claude_args]
+            env = {"PATH": bpath, "HOME": str(real_home), "TMPDIR": tempfile.gettempdir()}
+        else:
+            cmd = ["claude", *claude_args]
+            env = {
+                "PATH": bpath,
+                "HOME": str(iso_home),
+                "TMPDIR": tempfile.gettempdir(),
+                "ANTHROPIC_API_KEY": os.environ["ANTHROPIC_API_KEY"],
+            }
+        proc = subprocess.run(
+            cmd,
+            cwd=sandbox_dir,
+            input=prompt,
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=timeout_sec,
+        )
+        result_text = ""
+        for line in proc.stdout.splitlines():
+            if not line.startswith("{"):
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            if obj.get("type") == "result" and isinstance(obj.get("result"), str):
+                result_text = obj["result"]
+        return proc.returncode, result_text or proc.stdout, proc.stderr
+
+    if runner == "agy":
+        iso_home = sandbox_dir / ".agy-home"
+        (iso_home / "Library").mkdir(parents=True, exist_ok=True)
+        (iso_home / ".gemini" / "config").mkdir(parents=True, exist_ok=True)
+        keychains = real_home / "Library" / "Keychains"
+        if keychains.exists():
+            dst_kc = iso_home / "Library" / "Keychains"
+            if not dst_kc.exists():
+                dst_kc.symlink_to(keychains)
+        (iso_home / ".gemini" / "config" / "config.json").write_text("{}\n", encoding="utf-8")
+        cmd = [
+            "agy",
+            "-p",
+            prompt,
+            "--no-server",
+            "--disable-slash-commands",
+            "--dangerously-skip-permissions",
+            "--output-format",
+            "stream-json",
+            "--print-timeout",
+            f"{max(1, timeout_sec // 60)}m",
+        ]
+        if model:
+            cmd.extend(["--model", model])
+        env = {"PATH": bpath, "HOME": str(iso_home), "TMPDIR": tempfile.gettempdir()}
+        proc = subprocess.run(
+            cmd,
+            cwd=sandbox_dir,
+            input="",
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=timeout_sec,
+        )
+        result_text = ""
+        for line in proc.stdout.splitlines():
+            if not line.startswith("{"):
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            if obj.get("event") == "result" and isinstance(obj.get("result", {}).get("response"), str):
+                result_text = obj["result"]["response"]
+        return proc.returncode, result_text or proc.stdout, proc.stderr
+
+    raise ValueError(f"unsupported runner {runner!r} (expected codex, claude, or agy)")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="blind-run",
+        description="Run an isolated cold agent (codex, claude, or agy) inside a clean sandbox directory.",
+    )
+    parser.add_argument("--runner", choices=("codex", "claude", "agy"), default="codex")
+    parser.add_argument("--sandbox", required=True, help="Isolated working directory holding only the neutral inputs.")
+    parser.add_argument("--prompt-file", default=None, help="Read prompt text from this file (default: stdin).")
+    parser.add_argument("--out", default=None, help="Write extracted agent response to this file (default: stdout).")
+    parser.add_argument("--image", action="append", default=[], help="Repeatable image path to attach (passed via -i to codex).")
+    parser.add_argument("--model", default=None, help="Optional model override.")
+    parser.add_argument("--effort", default="high", help="Codex reasoning effort (default: high).")
+    parser.add_argument("--timeout", type=int, default=600, help="Subprocess timeout in seconds (default: 600).")
+    args = parser.parse_args(argv)
+
+    prompt = (
+        Path(args.prompt_file).read_text(encoding="utf-8")
+        if args.prompt_file
+        else sys.stdin.read()
+    )
+    if not prompt.strip():
+        print("blind-run: prompt is empty", file=sys.stderr)
+        return 1
+
+    try:
+        rc, text, stderr = run_blind(
+            runner=args.runner,
+            sandbox_dir=Path(args.sandbox),
+            prompt=prompt,
+            model=args.model,
+            effort=args.effort,
+            images=[Path(p) for p in args.image],
+            timeout_sec=args.timeout,
+        )
+    except Exception as exc:
+        print(f"blind-run: {exc}", file=sys.stderr)
+        return 1
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+        if text and not text.endswith("\n"):
+            sys.stdout.write("\n")
+
+    if rc != 0:
+        if stderr.strip():
+            print(stderr.strip(), file=sys.stderr)
+        return rc
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

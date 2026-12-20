@@ -132,6 +132,7 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/tools/harness-sync/harness-sync" \
   "$REPO/tools/walkguard/walkguard" \
   "$REPO/tools/disk-watch/disk-watch" \
+  "$REPO/tools/blind-run/blind-run" \
   "$REPO/tools/craft-mount/craft-mount" \
   "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
   "$REPO/tools/modal/modal-whisper" "$REPO/tools/modal/modal_whisper.py" \
@@ -152,6 +153,7 @@ ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcrip
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
 ln -sfn "$REPO/tools/harness-sync/harness-sync" "$HOME/.local/bin/harness-sync"
+ln -sfn "$REPO/tools/blind-run/blind-run" "$HOME/.local/bin/blind-run"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
 ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
@@ -192,6 +194,7 @@ echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
 echo "cli      -> ~/.local/bin/local-url"
 echo "cli      -> ~/.local/bin/harness-sync"
+echo "cli      -> ~/.local/bin/blind-run"
 echo "cli      -> ~/.local/bin/craft-mount"
 echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,golden-critiques,gerber-check}"
 echo "cli      -> ~/.local/bin/{modal,modal-python,modal-whisper} -> $MODAL_VENV"
