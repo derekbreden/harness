@@ -9,8 +9,13 @@ LLM looking up files.
   screenshots, interactive views) and short, scannable prose — not walls of text
   or identifier dumps.
 - **No dead references**: never mention an image, screenshot, HTML view, or page
-  only by name or in `` `backticks` ``; show it inline or link it
-  (`[label](file:///abs/path)` or URL), and verify every path exists on disk.
+  only by name or in `` `backticks` ``; show it inline or link a working URL or
+  verified path on disk.
+- **Open web pages in a browser, never `file://`**: never link local `.html` or
+  `.svg` pages as `file://` (Antigravity opens them as raw code in its sidebar,
+  and browsers restrict `file://`). Run `local-url <path>` and link the live
+  `http://localhost:4777/...` URL instead (add `--open` to open a tab in
+  Chrome). Only link `file://` for HTML when Derek explicitly asks to read code.
 - **Link visuals, not code**: link rendered outputs, not source files or scratch
   logs, unless Derek asks to read code.
 

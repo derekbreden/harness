@@ -124,10 +124,11 @@ for proj_dir in "$REPO"/memory/projects/*; do
 done
 
 # 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, lockbox,
-#    modal, video-venv, craft-mount, craft studio benches, disk-watch, and walkguard.
+#    local-url, modal, video-venv, craft-mount, craft studio benches, disk-watch, and walkguard.
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/harness"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
-  "$REPO/tools/lockbox/lockbox" "$REPO/tools/walkguard/walkguard" \
+  "$REPO/tools/lockbox/lockbox" "$REPO/tools/local-url/local-url" \
+  "$REPO/tools/walkguard/walkguard" \
   "$REPO/tools/disk-watch/disk-watch" \
   "$REPO/tools/craft-mount/craft-mount" \
   "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
@@ -146,6 +147,7 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
+ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
 ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
@@ -183,6 +185,7 @@ echo
 echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
+echo "cli      -> ~/.local/bin/local-url"
 echo "cli      -> ~/.local/bin/craft-mount"
 echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,gerber-check}"
 echo "cli      -> ~/.local/bin/{modal,modal-python,modal-whisper} -> $MODAL_VENV"
@@ -223,6 +226,38 @@ echo "agent    -> $PLIST  (log: ~/.config/transcript-offload/offload.log)"
 
 # 8) Share the disk cleanup skill and install the ten-minute disk watcher.
 install_disk
+
+# 8b) Always-on loopback preview server for local HTML/SVG/web views (localhost:4777).
+install_local_url() (
+  local label plist domain rendered tries
+  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.local/state/local-url"
+  label="com.derekbredensteiner.local-url"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  domain="gui/$(id -u)"
+  rendered="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
+  trap 'rm -f "$rendered"' EXIT
+  sed -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" \
+    "$REPO/launchd/$label.plist.in" > "$rendered"
+  /usr/bin/plutil -lint -s "$rendered"
+  if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+    tries=0
+    while launchctl print "$domain/$label" >/dev/null 2>&1 && [ "$tries" -lt 20 ]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+  fi
+  mv "$rendered" "$plist"
+  launchctl bootstrap "$domain" "$plist"
+  tries=0
+  while ! "$HOME/.local/bin/local-url" --status >/dev/null 2>&1 && [ "$tries" -lt 30 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  echo
+  echo "agent    -> $plist  (http://localhost:4777, log: ~/.local/state/local-url/server.log)"
+)
+install_local_url
 
 # 9) Sync per-repo mounted craft skills for any repo under ~/Developer with .agents/craft.json.
 echo
