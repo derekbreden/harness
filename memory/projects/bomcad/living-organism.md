@@ -120,6 +120,26 @@ with SAP. Jo, with a gift return, looked for Square's own store-credit help. Sti
 engineering corrections that make a new quote instead of a revision, purchase orders listed
 again in Master Data, and the iOS app's Books still saying vault.
 
+**Releases `v2.4.38`–`v2.4.44`, shared studio, 6th `Shop` studio, and verified `erp-kernel`
+(2026-12-18–19).**
+- **`v2.4.38`–`v2.4.44` (`b5413a63`–`3d7d9f4d`):** STEP part measurement, stock reservation
+  protection, seller quote validity, check register/voids, receipt charges and FIFO inventory
+  layers, vendor bills/credits/partial payments, and intercompany offsets.
+- **Shared studio, high-demand front doors, and 6th `Shop` studio (`cc13dd0a`–`28a42967`,
+  Antigravity `Expand`):** registered Bomcad in the shared studio (`~/Developer/browser-tools/studio`),
+  unblocked desktop file selection in the visit harness (`bars/ux/visit/room.mjs`), added
+  no-account high-demand front doors (local STEP-to-STL export, standalone OEE shift
+  calculator, standalone batch-traveler workflow), and added the 6th **Shop** studio
+  (discrete MES operation flow, APS overlap scheduling, downtime/scrap OEE, external-ERP
+  outbox, and modular `operations/shop/` UI). Blind first-visit reads on those new doors,
+  the desktop file-into-company crossing, and the `Shop` studio are still pending.
+- **Consolidated verified ERP kernel (`4dbc0175`, Antigravity `Proof`):** moved invariant
+  accounting, inventory/FIFO, deposit, and shop-floor laws into one zero-dependency crate
+  `crates/erp-kernel` (`#![forbid(unsafe_code)]`, private-field proof-carrying types, 191
+  Verus VCs verified under `--no-cheating` in CI via `scripts/verify_kernel.py`), deleted
+  scattered `#[cfg(verus_only)]` code from outer crates, and wired store-level journal
+  balance enforcement across `InMemoryEventStore`, `JsonlSqliteStore`, and `TenantDb`.
+
 **What he leaves for last.** Anything that only makes sense once a company's records are in
 Bomcad (a manager's view of a whole company, a preparer serving twenty clients, cross-feature
 connections): "no one - absolutely no one - is going to believe you that you can actually
