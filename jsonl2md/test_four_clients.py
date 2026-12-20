@@ -221,8 +221,13 @@ class FourClientFixtureTests(unittest.TestCase):
             db.commit()
 
     @contextlib.contextmanager
-    def isolated_env(self):
-        with patch.dict(os.environ, {"ANTIGRAVITY_APP_DATA_DIR": str(self.agy_dir)}), \
+    def isolated_env(self, extra=None):
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("ANTIGRAVITY_", "CLAUDE", "CODEX_", "OPENCODE_"))}
+        env["ANTIGRAVITY_APP_DATA_DIR"] = str(self.agy_dir)
+        if extra:
+            env.update(extra)
+        with patch.dict(os.environ, env, clear=True), \
                 patch.object(relay, "OPENCODE_DB", str(self.oc_db)):
             yield
 
@@ -355,10 +360,121 @@ class FourClientFixtureTests(unittest.TestCase):
                     ("antigravity", "AGY Waiting Parent", "working"),
                 ],
             )
+            codex_row = [r for r in rows if r["runtime"] == "codex"][0]
             oc_row = [r for r in rows if r["runtime"] == "opencode"][0]
             agy_row = [r for r in rows if r["runtime"] == "antigravity"][0]
+            self.assertEqual(codex_row["reach"], "(no live relay route; read: export-codex-session)")
             self.assertEqual(oc_row["reach"], 'send "Shared Title"')
             self.assertIn("no relay route", agy_row["reach"])
+
+        # Inside Codex, board points to native send_message_to_thread instead.
+        with self.isolated_env({"CODEX_THREAD_ID": "cx-caller"}), \
+                patch.object(relay, "list_sessions", return_value=[]), \
+                patch.object(relay, "list_codex_sessions", return_value=[
+                    {"id": "cx-1", "title": "Codex Task", "recency_at_ms": 1796434200000}
+                ]), \
+                patch.object(relay, "peer_addresses", return_value={}), \
+                patch.object(relay, "live_states", return_value={}), \
+                patch.object(relay, "opencode_service_url", return_value=""):
+            buf_cx = io.StringIO()
+            ns_cx = SimpleNamespace(cwd=str(self.proj), exclude=[], json=True)
+            with contextlib.redirect_stdout(buf_cx):
+                rc_cx = relay.cmd_board(ns_cx)
+            self.assertEqual(rc_cx, 0)
+            cx_rows = json.loads(buf_cx.getvalue())
+            cx_row = [r for r in cx_rows if r["runtime"] == "codex"][0]
+            self.assertEqual(cx_row["reach"], "send_message_to_thread threadId: cx-1")
+
+    def test_whoami_antigravity_subagents_and_cross_repo_active_precedence(self):
+        # Link a subagent ONLY through conversation_parents (empty parent_conversation_id).
+        with contextlib.closing(sqlite3.connect(self.agy_db)) as db:
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                ("88888888-8888-8888-8888-888888888888", "", "CASCADE_RUN_STATUS_RUNNING",
+                 "", 1, json.dumps(["file://" + str(self.proj)]),
+                 "2026-12-05 01:31:00+00:00", "", 2, 1, 0),
+            )
+            db.execute(
+                "INSERT INTO conversation_parents VALUES (?, ?)",
+                ("88888888-8888-8888-8888-888888888888", "22222222-2222-2222-2222-222222222222"),
+            )
+            # Mark "AGY Other Project" idle in self.other while "Shared Title" is working in self.proj.
+            db.commit()
+
+        logs = self.agy_dir / "brain" / "11111111-1111-1111-1111-111111111111" / ".system_generated" / "logs"
+        with (logs / "transcript_full.jsonl").open("a") as fh:
+            fh.write(json.dumps({"type": "PLANNER_RESPONSE", "model": "gemini-4-neon-xhigh", "content": "ok"}) + "\n")
+
+        # 1) Subagent linked only in conversation_parents resolves to parent title.
+        with self.isolated_env({"ANTIGRAVITY_CONVERSATION_ID": "88888888-8888-8888-8888-888888888888"}):
+            self.assertEqual(relay.own_session_name(str(self.proj)), "AGY Waiting Parent")
+
+        # 2) Unflushed subagent resolves via ANTIGRAVITY_ROOT_CONVERSATION_ID (both title & model).
+        with self.isolated_env({
+            "ANTIGRAVITY_CONVERSATION_ID": "99999999-9999-9999-9999-999999999999",
+            "ANTIGRAVITY_ROOT_CONVERSATION_ID": "11111111-1111-1111-1111-111111111111",
+        }):
+            self.assertEqual(relay.own_session_name(str(self.other)), "Shared Title")
+            self.assertEqual(relay.own_session_model(str(self.other)), "Antigravity, gemini-4-neon, xhigh effort")
+
+        # 3) Cross-repo active session (working in self.proj) beats idle session in self.other!
+        with self.isolated_env({"ANTIGRAVITY_AGENT": "1"}):
+            self.assertEqual(relay.own_session_name(str(self.other)), "Shared Title")
+
+        # 4) Outside any agent session returns None.
+        with self.isolated_env():
+            self.assertIsNone(relay.own_session_name(str(self.proj)))
+
+    def test_export_stdout_and_redirected_cwd_guard(self):
+        # Verify --out - and omitted --out on redirected stdout write NO files to CWD.
+        cwd_guard = self.root / "clean-cwd"
+        cwd_guard.mkdir()
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(cwd_guard)
+            with self.isolated_env():
+                # Antigravity --out -
+                buf = io.StringIO()
+                ns = SimpleNamespace(title="Shared Title", all=False, cwd=str(self.proj),
+                                     all_projects=False, tail=None, compact=0, out="-", allow_icloud=False)
+                with contextlib.redirect_stdout(buf):
+                    relay.cmd_export_antigravity_session(ns)
+                self.assertIn("First Antigravity ask", buf.getvalue())
+                self.assertEqual(list(cwd_guard.iterdir()), [])
+
+                # Antigravity omitted --out with redirected stdout (StringIO.isatty() is False)
+                buf2 = io.StringIO()
+                ns2 = SimpleNamespace(title="Shared Title", all=False, cwd=str(self.proj),
+                                      all_projects=False, tail=None, compact=0, out=None, allow_icloud=False)
+                with contextlib.redirect_stdout(buf2):
+                    relay.cmd_export_antigravity_session(ns2)
+                self.assertIn("First Antigravity ask", buf2.getvalue())
+                self.assertEqual(list(cwd_guard.iterdir()), [])
+
+                # OpenCode omitted --out with redirected stdout
+                buf3 = io.StringIO()
+                ns3 = SimpleNamespace(title="Shared Title", all=False, cwd=str(self.proj),
+                                      all_projects=False, tail=None, compact=0, out=None)
+                with contextlib.redirect_stdout(buf3):
+                    relay.cmd_export_opencode_session(ns3)
+                self.assertIn("First OC ask", buf3.getvalue())
+                self.assertEqual(list(cwd_guard.iterdir()), [])
+
+                # Codex omitted --out with redirected stdout
+                buf4 = io.StringIO()
+                fake_task = {"id": "cx-1", "title": "Proof", "history_mode": "rollout"}
+                ns4 = SimpleNamespace(title="Proof", all=False, cwd=str(self.proj),
+                                      tail=None, compact=0, out=None, allow_icloud=False)
+                with patch.object(relay, "list_codex_sessions", return_value=[fake_task]), \
+                        patch.object(relay, "resolve_codex_target", return_value=fake_task), \
+                        patch.object(relay, "codex_dialogue", return_value=[("user", "Ask"), ("assistant", "Ans")]), \
+                        contextlib.redirect_stdout(buf4):
+                    relay.cmd_export_codex_session(ns4)
+                self.assertIn("Ask", buf4.getvalue())
+                self.assertIn("Ans", buf4.getvalue())
+                self.assertEqual(list(cwd_guard.iterdir()), [])
+        finally:
+            os.chdir(orig_cwd)
 
     def test_recent_prompts_includes_opencode_and_antigravity(self):
         with self.isolated_env(), \

@@ -714,6 +714,22 @@ AGY_WRAPPER_RE = re.compile(
     r"</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>",
     re.S,
 )
+AGY_SYNTHETIC_APPROVAL_RE = re.compile(
+    r"^(?:Comments on artifact URI:\s*\S+\s*)?The user has approved this document\.?$",
+    re.I | re.S,
+)
+
+
+def _export_to_stdout(args):
+    """Write markdown to stdout for --tail, --out -, or omitted --out when stdout is redirected."""
+    if getattr(args, "tail", None):
+        return True
+    out = getattr(args, "out", None)
+    if out == "-":
+        return True
+    if out is None and not sys.stdout.isatty():
+        return True
+    return False
 
 
 def _antigravity_app_dir():
@@ -904,7 +920,7 @@ def antigravity_user_speech(content):
     match = AGY_USER_REQUEST_RE.search(content)
     text = match.group(1) if match else AGY_WRAPPER_RE.sub("", content)
     text = SYSTEM_REMINDER_RE.sub("", text).strip()
-    if not text or text.startswith(INJECTED):
+    if not text or text.startswith(INJECTED) or AGY_SYNTHETIC_APPROVAL_RE.match(text):
         return ""
     return text
 
@@ -1003,8 +1019,10 @@ def cmd_export_antigravity_session(args):
     else:
         print("export-antigravity-session: provide a title or --all", file=sys.stderr)
         sys.exit(2)
-    if not args.tail:
-        os.makedirs(args.out, exist_ok=True)
+    to_stdout = _export_to_stdout(args)
+    out_dir = args.out or "."
+    if not to_stdout:
+        os.makedirs(out_dir, exist_ok=True)
     allow_icloud = getattr(args, "allow_icloud", False)
     for conv in targets:
         try:
@@ -1021,10 +1039,10 @@ def cmd_export_antigravity_session(args):
         if args.tail:
             turns = turns[-args.tail:]
         md = render_blocks(turns, args.compact)
-        if args.tail:
+        if to_stdout:
             sys.stdout.write(md)
             continue
-        md_path = os.path.join(args.out, safe_name(conv["title"]) + ".md")
+        md_path = os.path.join(out_dir, safe_name(conv["title"]) + ".md")
         with open(md_path, "w") as f:
             f.write(md)
         print(md_path)
@@ -1300,8 +1318,10 @@ def cmd_export_opencode_session(args):
     else:
         print("export-opencode-session: provide a title or --all", file=sys.stderr)
         sys.exit(2)
-    if not args.tail:
-        os.makedirs(args.out, exist_ok=True)
+    to_stdout = _export_to_stdout(args)
+    out_dir = args.out or "."
+    if not to_stdout:
+        os.makedirs(out_dir, exist_ok=True)
     for sess in targets:
         turns = opencode_dialogue(sess["id"])
         if not turns:
@@ -1313,10 +1333,10 @@ def cmd_export_opencode_session(args):
         if args.tail:
             turns = turns[-args.tail:]
         md = render_blocks(turns, args.compact)
-        if args.tail:
+        if to_stdout:
             sys.stdout.write(md)
             continue
-        md_path = os.path.join(args.out, safe_name(sess["title"]) + ".md")
+        md_path = os.path.join(out_dir, safe_name(sess["title"]) + ".md")
         with open(md_path, "w") as f:
             f.write(md)
         print(md_path)
@@ -1487,8 +1507,10 @@ def cmd_export_codex_session(args):
     else:
         print("export-codex-session: provide a title or --all", file=sys.stderr)
         sys.exit(2)
-    if not args.tail:
-        os.makedirs(args.out, exist_ok=True)
+    to_stdout = _export_to_stdout(args)
+    out_dir = args.out or "."
+    if not to_stdout:
+        os.makedirs(out_dir, exist_ok=True)
     allow_icloud = getattr(args, "allow_icloud", False)
     for task in targets:
         try:
@@ -1506,12 +1528,12 @@ def cmd_export_codex_session(args):
         if args.tail:
             turns = turns[-args.tail:]
         md = render_blocks(turns, args.compact)
-        # --tail is the "just show me the end of it" path the relay uses on a long
-        # task, so it goes to stdout: a file would only be read straight back.
-        if args.tail:
+        # --tail, --out -, and redirected stdout with omitted --out emit directly to
+        # stdout instead of silently dropping <Title>.md into the current directory.
+        if to_stdout:
             sys.stdout.write(md)
             continue
-        md_path = os.path.join(args.out, safe_name(task["title"]) + ".md")
+        md_path = os.path.join(out_dir, safe_name(task["title"]) + ".md")
         with open(md_path, "w") as f:
             f.write(md)
         print(md_path)
@@ -2289,7 +2311,7 @@ def cmd_board(args):
             if dropped_by(exclude, t["id"], t["title"]):
                 continue
             reach = (f'send_message_to_thread threadId: {t["id"]}' if caller_is_codex()
-                     else f'send "{t["title"]}"')
+                     else "(no live relay route; read: export-codex-session)")
             rows.append(("codex", t["id"], "-", t["title"], reach,
                          _ms_stamp(t.get("recency_at_ms"))))
     except FileNotFoundError:
@@ -2393,7 +2415,10 @@ def cmd_export_session(args):
     else:
         print("export-session: provide a title or --all", file=sys.stderr)
         sys.exit(2)
-    os.makedirs(args.out, exist_ok=True)
+    to_stdout = _export_to_stdout(args)
+    out_dir = args.out or "."
+    if not to_stdout:
+        os.makedirs(out_dir, exist_ok=True)
     allow_icloud = getattr(args, "allow_icloud", False)
     for s in targets:
         cli_id = s.get("cliSessionId")
@@ -2406,8 +2431,11 @@ def cmd_export_session(args):
             print(exc, file=sys.stderr)
             continue
         md = render_md(records, args.compact)
+        if to_stdout:
+            sys.stdout.write(md)
+            continue
         base = safe_name(s["title"])
-        md_path = os.path.join(args.out, base + ".md")
+        md_path = os.path.join(out_dir, base + ".md")
         with open(md_path, "w") as f:
             f.write(md)
         print(md_path)
@@ -2430,12 +2458,18 @@ def cmd_export_chat(args):
     else:
         print("export-chat: provide a name or --all", file=sys.stderr)
         sys.exit(2)
-    os.makedirs(args.out, exist_ok=True)
+    to_stdout = _export_to_stdout(args)
+    out_dir = args.out or "."
+    if not to_stdout:
+        os.makedirs(out_dir, exist_ok=True)
     for c in targets:
         chat = fetch_chat(c["uuid"], cookies)
         md = render_md(chat_to_records(chat))
+        if to_stdout:
+            sys.stdout.write(md)
+            continue
         base = safe_name(c.get("name") or c["uuid"])
-        md_path = os.path.join(args.out, base + ".md")
+        md_path = os.path.join(out_dir, base + ".md")
         with open(md_path, "w") as f:
             f.write(md)
         print(md_path)
@@ -2479,9 +2513,10 @@ def cmd_export_chrome_chat(args):
         print(exc, file=sys.stderr)
         return 1
 
-    to_stdout = bool(args.tail) or args.out == "-"
+    to_stdout = _export_to_stdout(args)
+    out_dir = args.out or "."
     if not to_stdout:
-        os.makedirs(args.out, exist_ok=True)
+        os.makedirs(out_dir, exist_ok=True)
 
     had_error = False
     for item in targets:
@@ -2513,7 +2548,7 @@ def cmd_export_chrome_chat(args):
             sys.stdout.write(md)
             continue
         title = item.get("title") or chat.get("title") or item.get("id") or f"{item['site']}-chat"
-        md_path = os.path.join(args.out, safe_name(title) + ".md")
+        md_path = os.path.join(out_dir, safe_name(title) + ".md")
         with open(md_path, "w") as f:
             f.write(md)
         print(md_path)
@@ -2669,37 +2704,144 @@ def caller_is_codex():
 
 def caller_is_antigravity():
     """An Antigravity conversation's shell; its own send_message tool reaches Antigravity peers."""
-    return (bool(os.environ.get("ANTIGRAVITY_CONVERSATION_ID"))
+    return (bool(os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
+                 or os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID")
+                 or os.environ.get("ANTIGRAVITY_AGENT"))
             and not caller_has_peer_channel() and not caller_is_codex())
 
 
-def _antigravity_root(aid):
-    """(root_conversation_id, title) walking parent_conversation_id in Antigravity's DB."""
+def _antigravity_env_root():
+    """Root conversation id exported by Antigravity for subagents and nested shells."""
+    root = os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", "").strip()
+    if root:
+        return root
+    raw = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
+    if raw:
+        try:
+            meta = json.loads(raw)
+            val = meta.get("rootConversationId")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        except ValueError:
+            pass
+    return ""
+
+
+def _antigravity_root(aid, *, env_root=None):
+    """(root_conversation_id, title) walking parent_conversation_id, conversation_parents, and env_root."""
     db_path = os.path.join(_antigravity_app_dir(), "conversation_summaries.db")
     title = None
     current = aid
+    seen = set()
     try:
         with _sqlite_readonly(db_path) as db:
             for _ in range(8):
+                if not current or current in seen:
+                    break
+                seen.add(current)
                 row = db.execute(
                     "SELECT title, parent_conversation_id FROM conversation_summaries WHERE conversation_id = ?",
                     (current,),
                 ).fetchone()
-                if not row:
+                parent = ""
+                if row:
+                    if isinstance(row["title"], str) and row["title"].strip():
+                        title = row["title"].strip()
+                    parent = (row["parent_conversation_id"] or "").strip()
+                if not parent:
+                    try:
+                        prow = db.execute(
+                            "SELECT parent_id FROM conversation_parents WHERE conversation_id = ?",
+                            (current,),
+                        ).fetchone()
+                        if prow and prow["parent_id"]:
+                            parent = prow["parent_id"].strip()
+                    except sqlite3.OperationalError:
+                        pass
+                if not parent and env_root and env_root not in seen and (current == aid or not title):
+                    parent = env_root
+                if not parent:
                     break
-                title = row["title"]
-                if not row["parent_conversation_id"]:
-                    break
-                current = row["parent_conversation_id"]
+                current = parent
+            if not title and current:
+                try:
+                    frow = db.execute(
+                        "SELECT title FROM conversations_fts WHERE conversation_id = ? AND chunk_index = -1 AND trim(title) <> '' LIMIT 1",
+                        (current,),
+                    ).fetchone()
+                    if frow and frow["title"]:
+                        title = frow["title"].strip()
+                except sqlite3.OperationalError:
+                    pass
     except (OSError, sqlite3.Error):
+        if env_root and current == aid:
+            current = env_root
         title = None
-    return current, (title.strip() if isinstance(title, str) and title.strip() else None)
+    return current, (title if isinstance(title, str) and title.strip() else None)
 
 
-def _antigravity_model(aid):
+def _antigravity_active_session(cwd):
+    """Fallback when inside Antigravity without an explicit conversation id env var.
+
+    Active (`working` / `not_fully_idle`) conversations strictly outrank idle ones so a
+    cross-repo active conversation (e.g. Expand running in bomcad while committing in
+    another repo) never resolves to an idle conversation from hours earlier.
+    """
+    try:
+        sessions = list_antigravity_sessions(cwd, all_projects=True)
+    except (OSError, sqlite3.Error):
+        return None
+    if not sessions:
+        return None
+    real_cwd = os.path.realpath(os.path.expanduser(cwd))
+
+    def _cwd_rank(workspaces):
+        best = 0
+        for ws in workspaces:
+            if real_cwd == ws:
+                return 2
+            if real_cwd.startswith(ws + os.sep) or ws.startswith(real_cwd + os.sep):
+                best = max(best, 1)
+        return best
+
+    def _activity_epoch(sess):
+        ts = (sess.get("last_modified_ms") or 0) / 1000.0
+        path = _antigravity_transcript_path(sess["id"], allow_dataless=False)
+        if path:
+            try:
+                ts = max(ts, os.path.getmtime(path))
+            except OSError:
+                pass
+        return ts
+
+    best = max(
+        sessions,
+        key=lambda s: (
+            1 if s.get("status") == "working" else 0,
+            _cwd_rank(s.get("workspaces") or ()),
+            _activity_epoch(s),
+        ),
+    )
+    return best["id"]
+
+
+def _antigravity_caller_id(cwd):
+    """Best-effort Antigravity conversation id for the current process, or '' outside Antigravity."""
+    aid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
+    if aid:
+        return aid
+    env_root = _antigravity_env_root()
+    if env_root:
+        return env_root
+    if any(os.environ.get(k, "").strip() for k in ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_TRAJECTORY_ID")):
+        return _antigravity_active_session(cwd) or ""
+    return ""
+
+
+def _antigravity_model(aid, *, env_root=None):
     """(model, effort) from the newest PLANNER_RESPONSE record in an Antigravity transcript."""
     app_dir = _antigravity_app_dir()
-    root_id, _ = _antigravity_root(aid)
+    root_id, _ = _antigravity_root(aid, env_root=env_root)
     candidates = []
     for cid in ([aid] + ([root_id] if root_id and root_id != aid else [])):
         logs = os.path.join(app_dir, "brain", cid, ".system_generated", "logs")
@@ -2745,14 +2887,15 @@ def own_session_name(cwd=DEFAULT_CWD):
     CODEX_THREAD_ID, and the thread's name is the task title. OpenCode's shell tool exports
     OPENCODE_SESSION_ID, and its database holds the title; a subagent's session answers
     with the title of the session that started it. Antigravity exports
-    ANTIGRAVITY_CONVERSATION_ID, and conversation_summaries.db holds its title (walking
-    parent_conversation_id for subagents). A session titled nowhere comes back as its id.
-    Outside an agent session the answer is None.
+    ANTIGRAVITY_CONVERSATION_ID (and ANTIGRAVITY_ROOT_CONVERSATION_ID for subagents), and
+    conversation_summaries.db holds its title (walking parent_conversation_id,
+    conversation_parents, and ANTIGRAVITY_ROOT_CONVERSATION_ID). A session titled nowhere
+    comes back as its id. Outside an agent session the answer is None.
     """
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     tid = os.environ.get("CODEX_THREAD_ID", "").strip()
     oid = os.environ.get("OPENCODE_SESSION_ID", "").strip()
-    aid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
+    aid = _antigravity_caller_id(cwd)
     if sid and (caller_has_peer_channel() or (not tid and not aid)):
         for p in glob.glob(f"{META_ROOT}/*/*/local_*.json"):
             try:
@@ -2797,8 +2940,8 @@ def own_session_name(cwd=DEFAULT_CWD):
             title = None
         return title or oid
     if aid:
-        _, title = _antigravity_root(aid)
-        return title or aid
+        root_id, title = _antigravity_root(aid, env_root=_antigravity_env_root())
+        return title or root_id or aid
     return None
 
 
@@ -2869,7 +3012,7 @@ def _opencode_settings_effort(provider, model):
         return None
 
 
-def own_session_model():
+def own_session_model(cwd=DEFAULT_CWD):
     """The calling agent's app, model and effort, read from the session's own record.
 
     The desktop app's record for CLAUDE_CODE_SESSION_ID names the session's model; a session
@@ -2884,7 +3027,7 @@ def own_session_model():
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     tid = os.environ.get("CODEX_THREAD_ID", "").strip()
     oid = os.environ.get("OPENCODE_SESSION_ID", "").strip()
-    aid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
+    aid = _antigravity_caller_id(cwd)
     app = model = effort = None
     if sid and (caller_has_peer_channel() or (not tid and not aid)):
         app = "Claude Code"
@@ -2920,7 +3063,7 @@ def own_session_model():
             pass
     elif aid:
         app = "Antigravity"
-        model, effort = _antigravity_model(aid)
+        model, effort = _antigravity_model(aid, env_root=_antigravity_env_root())
     if not app:
         return None
     return ", ".join([app] + ([model] if model else []) + ([f"{effort} effort"] if effort else []))
@@ -2933,7 +3076,7 @@ def cmd_whoami(args):
                          "ANTIGRAVITY_CONVERSATION_ID here: this process is not inside an agent session.\n")
         return 1
     print(name)
-    print(f"Model: {own_session_model()}")
+    print(f"Model: {own_session_model(args.cwd)}")
     return 0
 
 
@@ -3286,6 +3429,15 @@ def cmd_selftest(args):
     check("Antigravity strips wrappers without USER_REQUEST",
           antigravity_user_speech("Plain ask<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"),
           "Plain ask")
+    check("Antigravity drops synthetic approval boilerplate",
+          antigravity_user_speech("Comments on artifact URI: file:///tmp/plan.md\n\nThe user has approved this document.\n\n<USER_REQUEST>\n\n</USER_REQUEST>"),
+          "")
+    check("Antigravity drops bare synthetic approval string",
+          antigravity_user_speech("The user has approved this document."),
+          "")
+    check("Antigravity keeps real comments attached to approval",
+          antigravity_user_speech("Comments on artifact URI: file:///tmp/plan.md\n\nThe user has approved this document.\n\nKeep the bold strokes."),
+          "Comments on artifact URI: file:///tmp/plan.md\n\nThe user has approved this document.\n\nKeep the bold strokes.")
     check("OpenCode strips system-update",
           opencode_user_speech("Ship it <system-update>internal</system-update>"),
           "Ship it")
@@ -3385,19 +3537,49 @@ def cmd_selftest(args):
 
             board_out = io.StringIO()
             board_ns = types.SimpleNamespace(cwd=proj, exclude=[], json=True)
-            with patch.dict(globals(), {
-                "list_sessions": lambda c: [{"cliSessionId": "c1", "title": "Claude One", "lastActivityAt": 1700000000000}],
-                "list_codex_sessions": lambda c: [{"id": "x1", "title": "Codex One", "recency_at_ms": 1700000000000}],
-                "peer_addresses": lambda: {},
-                "live_states": lambda c: {},
-                "opencode_service_url": lambda: "http://127.0.0.1:49374",
-            }), redirect_stdout(board_out):
+            with patch.dict(os.environ, {"ANTIGRAVITY_APP_DATA_DIR": agy_dir}, clear=True), \
+                    patch.dict(globals(), {
+                        "list_sessions": lambda c: [{"cliSessionId": "c1", "title": "Claude One", "lastActivityAt": 1700000000000}],
+                        "list_codex_sessions": lambda c: [{"id": "x1", "title": "Codex One", "recency_at_ms": 1700000000000}],
+                        "peer_addresses": lambda: {},
+                        "live_states": lambda c: {},
+                        "opencode_service_url": lambda: "http://127.0.0.1:49374",
+                    }), redirect_stdout(board_out):
                 rc = cmd_board(board_ns)
             parsed_board = json.loads(board_out.getvalue())
             check("board exits 0 with all 4 runtimes", rc, 0)
             check("board includes all 4 runtimes",
                   [r["runtime"] for r in parsed_board],
                   ["claude", "codex", "opencode", "antigravity"])
+            codex_row = next(r for r in parsed_board if r["runtime"] == "codex")
+            check("board marks Codex read-only for non-Codex caller",
+                  codex_row["reach"], "(no live relay route; read: export-codex-session)")
+
+            # whoami resolves Antigravity subagents via ANTIGRAVITY_ROOT_CONVERSATION_ID
+            with patch.dict(os.environ, {
+                "ANTIGRAVITY_APP_DATA_DIR": agy_dir,
+                "ANTIGRAVITY_CONVERSATION_ID": "agy-unflushed-sub",
+                "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-11111111",
+            }, clear=True):
+                check("whoami walks ANTIGRAVITY_ROOT_CONVERSATION_ID for subagent",
+                      own_session_name(proj), "AGY Active")
+            # export-antigravity-session writes to stdout on --out - or redirected stdout without --out
+            out_dash = io.StringIO()
+            with redirect_stdout(out_dash):
+                cmd_export_antigravity_session(types.SimpleNamespace(
+                    title="AGY Active", all=False, cwd=proj, all_projects=False,
+                    tail=None, compact=0, out="-", allow_icloud=False,
+                ))
+            check("export-antigravity-session --out - writes markdown to stdout",
+                  "Hello AGY" in out_dash.getvalue(), True)
+            out_pipe = io.StringIO()
+            with redirect_stdout(out_pipe):
+                cmd_export_antigravity_session(types.SimpleNamespace(
+                    title="AGY Active", all=False, cwd=proj, all_projects=False,
+                    tail=None, compact=0, out=None, allow_icloud=False,
+                ))
+            check("export-antigravity-session redirected stdout with omitted --out avoids CWD file",
+                  "Hello AGY" in out_pipe.getvalue(), True)
 
     for prefix in RELAY_PREFIXES + ("<cross-session-message",):
         check("peer envelope is not human speech: " + prefix,
@@ -3563,8 +3745,8 @@ def main():
     p_ces.add_argument("--compact", nargs="?", type=int, const=6, default=0, metavar="N",
                        help="coalesce each run of consecutive agent turns and cut its middle, "
                             "keeping N lines at either end (default 6); your own turns are never cut")
-    p_ces.add_argument("--out", default=".",
-                       help="output directory (default: current dir)")
+    p_ces.add_argument("--out", default=None,
+                       help="output directory, or '-' for stdout (default: stdout when redirected, else current dir)")
     p_ces.add_argument("--allow-icloud", action="store_true",
                        help="hydrate a dataless iCloud rollout if needed, then re-evict it")
     p_ces.set_defaults(func=cmd_export_codex_session)
@@ -3602,8 +3784,8 @@ def main():
     p_eos.add_argument("--compact", nargs="?", type=int, const=6, default=0, metavar="N",
                        help="coalesce each run of consecutive agent turns and cut its middle, "
                             "keeping N lines at either end (default 6); your own turns are never cut")
-    p_eos.add_argument("--out", default=".",
-                       help="output directory (default: current dir)")
+    p_eos.add_argument("--out", default=None,
+                       help="output directory, or '-' for stdout (default: stdout when redirected, else current dir)")
     p_eos.set_defaults(func=cmd_export_opencode_session)
 
     p_las = sub.add_parser(
@@ -3639,8 +3821,8 @@ def main():
     p_eas.add_argument("--compact", nargs="?", type=int, const=6, default=0, metavar="N",
                        help="coalesce each run of consecutive agent turns and cut its middle, "
                             "keeping N lines at either end (default 6); your own turns are never cut")
-    p_eas.add_argument("--out", default=".",
-                       help="output directory (default: current dir)")
+    p_eas.add_argument("--out", default=None,
+                       help="output directory, or '-' for stdout (default: stdout when redirected, else current dir)")
     p_eas.add_argument("--allow-icloud", action="store_true",
                        help="hydrate a dataless iCloud transcript instead of falling back to conversations_fts, then re-evict")
     p_eas.set_defaults(func=cmd_export_antigravity_session)
@@ -3724,8 +3906,8 @@ def main():
                      help="export every visible session in the target cwd")
     p_es.add_argument("--cwd", default=DEFAULT_CWD,
                      help=f"project path to filter by (default: {DEFAULT_CWD})")
-    p_es.add_argument("--out", default=".",
-                     help="output directory (default: current dir)")
+    p_es.add_argument("--out", default=None,
+                     help="output directory, or '-' for stdout (default: stdout when redirected, else current dir)")
     p_es.add_argument("--compact", nargs="?", type=int, const=6, default=0, metavar="N",
                      help="coalesce each run of consecutive assistant turns and cut its middle, keeping N lines at either end (default 6 when N is omitted); your own turns are never cut")
     p_es.add_argument("--allow-icloud", action="store_true",
@@ -3749,8 +3931,8 @@ def main():
                      help="export every chat in the top --limit window")
     p_ec.add_argument("--limit", type=int, default=30,
                      help="how many recent chats to consider (default: 30)")
-    p_ec.add_argument("--out", default=".",
-                     help="output directory (default: current dir)")
+    p_ec.add_argument("--out", default=None,
+                     help="output directory, or '-' for stdout (default: stdout when redirected, else current dir)")
     p_ec.set_defaults(func=cmd_export_chat)
 
     p_lcc = sub.add_parser(
@@ -3790,8 +3972,8 @@ def main():
     p_ecc.add_argument("--compact", nargs="?", type=int, const=6, default=0, metavar="N",
                        help="coalesce each run of consecutive assistant turns and cut its middle, "
                             "keeping N lines at either end (default 6); your own turns are never cut")
-    p_ecc.add_argument("--out", default=".",
-                       help="output directory, or '-' for stdout (default: current dir)")
+    p_ecc.add_argument("--out", default=None,
+                       help="output directory, or '-' for stdout (default: stdout when redirected, else current dir)")
     p_ecc.add_argument("--browser", default=None,
                        help="connected `browse` browser id or name (default: browse's default)")
     p_ecc.add_argument("--timeout", type=int, default=90, metavar="S",

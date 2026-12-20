@@ -16,7 +16,7 @@ jsonl2md.py board
 ```
 RUNTIME      STATUS   TITLE              REACH IT WITH                            LAST
 claude       working  C14                SendMessage to: C14                      2026-12-04 18:24
-codex        -        Cold core          send "Cold core"                         2026-12-04 14:55
+codex        -        Cold core          (no live relay route; read: export-codex-session)  2026-12-04 14:55
 opencode     idle     Fitted clearances  send "Fitted clearances"                 2026-12-04 15:53
 antigravity  working  Repo Overview      (no relay route; read: export-antigravity-session)  2026-12-04 19:39
 ```

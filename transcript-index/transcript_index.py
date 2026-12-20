@@ -1357,13 +1357,19 @@ def parse_codex_rollout(path):
 # ---- Antigravity parser (local JSONL + local conversations_fts fallback) ----
 
 
+AGY_SYNTHETIC_APPROVAL_RE = re.compile(
+    r"^(?:Comments on artifact URI:\s*\S+\s*)?The user has approved this document\.?$",
+    re.I | re.S,
+)
+
+
 def _clean_agy_user(content):
     if not isinstance(content, str) or not content.strip():
         return "", ""
     m = AGY_USER_REQUEST_RE.search(content)
     text = m.group(1) if m else AGY_WRAPPER_RE.sub("", content)
     text = SYSTEM_REMINDER_RE.sub("", text).strip()
-    if not text:
+    if not text or AGY_SYNTHETIC_APPROVAL_RE.match(text):
         return "", ""
     if text.startswith(RELAY_PREFIXES):
         return text, "relay"

@@ -305,6 +305,18 @@ class TranscriptIndexTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 ti.parse_claude_jsonl(str(p))
 
+    def test_antigravity_synthetic_approval_dropped(self):
+        self.assertEqual(
+            ti._clean_agy_user(
+                "Comments on artifact URI: file:///tmp/plan.md\n\n"
+                "The user has approved this document.\n\n<USER_REQUEST>\n\n</USER_REQUEST>"
+            ),
+            ("", ""),
+        )
+        self.assertEqual(ti._clean_agy_user("The user has approved this document."), ("", ""))
+        text, origin = ti._clean_agy_user("<USER_REQUEST>\nShip it.\n</USER_REQUEST>")
+        self.assertEqual((text, origin), ("Ship it.", "human"))
+
 
 if __name__ == "__main__":
     unittest.main()

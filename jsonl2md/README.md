@@ -61,11 +61,13 @@ Plus project-wide and cross-runtime verbs:
 - `selftest` — runs the in-file regression checks without touching live sessions.
 
 `export-session`, `export-codex-session`, `export-opencode-session`,
-`export-antigravity-session`, `export-chat`, and `export-chrome-chat` all accept `--all` and
-`--out <dir>` (`export-chrome-chat` also accepts `--out -` for stdout and `--from-turn K` to
-start at the K-th user turn). The Codex, OpenCode, Antigravity, and Chrome export verbs also
-support `--tail K` (emit the last K turns to stdout) and `--compact [N]`. OpenCode and
-Antigravity list/export verbs also accept `--all-projects`.
+`export-antigravity-session`, `export-chat`, and `export-chrome-chat` all accept `--all`,
+`--out <dir>`, and `--out -` for stdout (`export-chrome-chat` also accepts `--from-turn K` to
+start at the K-th user turn). When `--out` is omitted and stdout is piped/redirected, they
+write directly to stdout rather than dropping `<Title>.md` in the current directory. The Codex,
+OpenCode, Antigravity, and Chrome export verbs also support `--tail K` (emit the last K turns
+to stdout) and `--compact [N]`. OpenCode and Antigravity list/export verbs also accept
+`--all-projects`.
 
 Run `./jsonl2md.py` with no arguments to see the full help and example commands.
 
@@ -133,7 +135,7 @@ exit 1 when empty):
 ```
 RUNTIME      STATUS   TITLE                                  REACH IT WITH                            LAST
 claude       working  3mf                                    SendMessage to: 3mf                      2026-12-04 18:40
-codex        -        Cold core                              send "Cold core"                         2026-12-04 14:55
+codex        -        Cold core                              (no live relay route; read: export-codex-session)       2026-12-04 14:55
 opencode     idle     Fitted clearances                      send "Fitted clearances"                 2026-12-04 15:53
 antigravity  working  New Repository Overview And Status     (no relay route; read: export-antigravity-session)  2026-12-04 19:39
 ```

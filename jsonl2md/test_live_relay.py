@@ -278,8 +278,11 @@ class DeliveryPolicyTests(unittest.TestCase):
         target = {"kind": "claude", "id": "target", "label": "Target"}
         defaults = {"resolve_any_target": lambda *a: target,
                     "peer_addresses": lambda: {"target": {"name": "Target"}}, **patches}
+        clean_env = {k: v for k, v in os.environ.items()
+                     if not k.startswith(("ANTIGRAVITY_", "CLAUDE", "CODEX_", "OPENCODE_"))}
         output = io.StringIO()
-        with patch.multiple(relay, **defaults), contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
+        with patch.dict(os.environ, clean_env, clear=True), \
+                patch.multiple(relay, **defaults), contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
             rc = relay.cmd_send(self.args)
         return rc, output.getvalue()
 
