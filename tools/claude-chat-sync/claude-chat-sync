@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec /opt/homebrew/bin/python3 -u "$(dirname "$(readlink -f "$0")")/claude_chat_sync.py" "$@"

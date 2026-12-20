@@ -24,7 +24,7 @@ class TranscriptIndexTests(unittest.TestCase):
             CLAUDE_APP_SESSIONS=self.root / "desktop", CODEX_HOME=self.root / "codex",
             ANTIGRAVITY_DIR=self.root / "antigravity", ANTIGRAVITY_CLI_DIR=self.root / "cli",
             AGENT_TRANSCRIPTS=self.root / "cloud", OPENCODE_DB=self.root / "opencode.db",
-            LOCAL_MD_SAMPLES=self.root / "samples",
+            LOCAL_MD_SAMPLES=self.root / "samples", SOURCES_CONFIG=self.root / "sources.json",
         ))
 
     def tearDown(self):
@@ -316,6 +316,64 @@ class TranscriptIndexTests(unittest.TestCase):
         self.assertEqual(ti._clean_agy_user("The user has approved this document."), ("", ""))
         text, origin = ti._clean_agy_user("<USER_REQUEST>\nShip it.\n</USER_REQUEST>")
         self.assertEqual((text, origin), ("Ship it.", "human"))
+
+    def test_claude_web_synced_transcripts_and_memories(self):
+        sync_root = self.root / "claude-chats"
+        tdir = sync_root / "transcripts" / "2026" / "12"
+        mdir = sync_root / "memory" / "melange" / "areas"
+        tdir.mkdir(parents=True)
+        mdir.mkdir(parents=True)
+
+        (tdir / "2026-12-19--card-table--11111111.md").write_text(
+            "---\n"
+            "uuid: 11111111-2222-3333-4444-555555555555\n"
+            'title: "Online Card Table"\n'
+            "created_at: 2026-12-19T03:05:39Z\n"
+            "updated_at: 2026-12-19T03:10:00Z\n"
+            'model: "claude-fable-5-2"\n'
+            "archived: false\n"
+            "---\n\n"
+            "# Online Card Table\n\n"
+            "<!-- turn:1 role:user origin:human ts:2026-12-19T03:05:39Z uuid:u1 -->\n"
+            "## Derek (2026-12-19 03:05 UTC)\n\n"
+            "Let us build a better pitch card table for Sunday games.\n\n"
+            "---\n\n"
+            "<!-- turn:2 role:assistant origin:assistant ts:2026-12-19T03:06:00Z uuid:a1 -->\n"
+            "## Claude (2026-12-19 03:06 UTC)\n\n"
+            "Here is a clean architecture for the card table.\n",
+            encoding="utf-8",
+        )
+        mem_file = mdir / "card-table.md"
+        mem_file.write_text(
+            "---\n"
+            "name: online-card-table\n"
+            "description: Family Sunday pitch game table\n"
+            "---\n"
+            "- [stated] Prefers zero-clutter card table UI.\n",
+            encoding="utf-8",
+        )
+        (sync_root / "sync-manifest.json").write_text('{"version": 1}\n', encoding="utf-8")
+        ti.SOURCES_CONFIG.write_text(
+            json.dumps({"claude_web_dirs": [{"path": str(sync_root), "project": "claude-ai"}]}),
+            encoding="utf-8",
+        )
+
+        # Lookup-time auto-refresh picks up both chat and memory automatically
+        all_hits = self.lookup("search", "card table", "--runtime", "claude_web")
+        self.assertEqual(len(all_hits), 3)
+        human_hits = self.lookup("search", "card table", "--runtime", "claude_web", "--human-only")
+        self.assertEqual(len(human_hits), 1)
+        self.assertEqual(human_hits[0]["session_key"], "claude_web:11111111-2222-3333-4444-555555555555")
+        mem_hits = self.lookup("search", "zero-clutter", "--origin", "memory")
+        self.assertEqual(len(mem_hits), 1)
+        self.assertEqual(mem_hits[0]["project"], "claude-memory")
+
+        # Removing a memory file and bumping manifest prunes it from the index
+        mem_file.unlink()
+        (sync_root / "sync-manifest.json").write_text('{"version": 1, "rev": 2}\n', encoding="utf-8")
+        with closing(ti.open_db(self.db_path)) as con:
+            ti.ingest_claude_web(con)
+        self.assertEqual(self.lookup("search", "zero-clutter", "--origin", "memory", "--indexed-only"), [])
 
 
 if __name__ == "__main__":

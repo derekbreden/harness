@@ -44,6 +44,12 @@ ANTIGRAVITY_DIR = Path(
 )
 ANTIGRAVITY_CLI_DIR = ANTIGRAVITY_DIR.with_name("antigravity-cli")
 OPENCODE_DB = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
+SOURCES_CONFIG = Path(
+    os.environ.get(
+        "TRANSCRIPT_INDEX_SOURCES",
+        os.path.expanduser("~/.config/transcript-index/sources.json"),
+    )
+)
 LOCAL_MD_SAMPLES = Path.home() / "jsonl2md" / "samples"
 MAY_CHAT_DIRS = (
     ICLOUD_ROOT / "Archive" / "Developer" / "may20chats",
@@ -1838,6 +1844,280 @@ def ingest_opencode(con, *, force=False, recent=False):
 
 
 MD_TURN_RE = re.compile(r"^#\s+(User|Human|Assistant|Claude|ChatGPT|Model)\s*$", re.M | re.I)
+CLAUDE_WEB_MARKER_RE = re.compile(
+    r"^<!--\s*(?:turn:\d+|alt)\s+role:(user|assistant)\s+origin:([a-z_]+)\s+ts:([^\s]*)\s+uuid:([^\s>]*)\s*-->[ \t]*\n?",
+    re.M,
+)
+CLAUDE_WEB_SPEAKER_HEADING_RE = re.compile(r"^#{2,3}\s+(?:Derek|Claude|User|Assistant)\b[^\n]*\n+")
+
+
+def _parse_simple_frontmatter(text):
+    """Parse flat YAML frontmatter delimited by leading `---` lines; return (meta_dict, body)."""
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.find("\n---\n", 4)
+    if end == -1:
+        return {}, text
+    meta = {}
+    for line in text[4:end].splitlines():
+        if ":" not in line:
+            continue
+        k, _, v = line.partition(":")
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+            try:
+                v = json.loads(v)
+            except ValueError:
+                v = v[1:-1]
+        elif v == "true":
+            v = True
+        elif v == "false":
+            v = False
+        meta[k] = v
+    return meta, text[end + 5 :]
+
+
+def _load_claude_web_dirs():
+    """Load configured claude-chat-sync directories from SOURCES_CONFIG / env."""
+    dirs = []
+    seen = set()
+    env_dirs = os.environ.get("TRANSCRIPT_INDEX_CLAUDE_WEB_DIRS", "")
+    for raw in [d.strip() for d in env_dirs.split(":") if d.strip()]:
+        p = Path(os.path.expanduser(raw))
+        rp = os.path.realpath(p)
+        if rp not in seen and p.is_dir():
+            seen.add(rp)
+            dirs.append({"path": p, "project": "claude-ai"})
+    if SOURCES_CONFIG.is_file():
+        try:
+            cfg = json.loads(SOURCES_CONFIG.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cfg = {}
+        for item in cfg.get("claude_web_dirs") or []:
+            raw = item.get("path") if isinstance(item, dict) else item
+            if not raw:
+                continue
+            p = Path(os.path.expanduser(str(raw)))
+            rp = os.path.realpath(p)
+            if rp not in seen and p.is_dir():
+                seen.add(rp)
+                proj = (item.get("project") if isinstance(item, dict) else None) or "claude-ai"
+                dirs.append({"path": p, "project": proj})
+    return dirs
+
+
+def parse_claude_web_transcript(path, *, default_project="claude-ai"):
+    """Parse one `claude-chat-sync` Markdown transcript into (session, turns)."""
+    real = os.path.realpath(path)
+    st = os.lstat(real)
+    if st.st_flags & SF_DATALESS:
+        raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
+    raw_bytes = Path(real).read_bytes()
+    text = raw_bytes.decode("utf-8", errors="replace")
+    meta, _ = _parse_simple_frontmatter(text)
+
+    cid = str(meta.get("uuid") or Path(real).stem)
+    title = str(meta.get("title") or Path(real).stem).strip()
+    project = str(meta.get("project") or default_project or "claude-ai").strip()
+    created_at = _iso_from_epoch(meta.get("created_at")) or _iso_from_epoch(st.st_mtime)
+    updated_at = _iso_from_epoch(meta.get("updated_at")) or _iso_from_epoch(st.st_mtime)
+
+    matches = list(CLAUDE_WEB_MARKER_RE.finditer(text))
+    turns = []
+    for idx, m in enumerate(matches):
+        role = m.group(1)
+        origin = m.group(2)
+        ts = _iso_from_epoch(m.group(3)) or created_at
+        start = m.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        chunk = text[start:end]
+        chunk = CLAUDE_WEB_SPEAKER_HEADING_RE.sub("", chunk, count=1)
+        chunk = re.sub(r"\n+---\s*$", "", chunk)
+        chunk = re.sub(r"\n+## Alternate branches\s*$", "", chunk)
+        body = chunk.strip()
+        if not body:
+            continue
+        byte_off = len(text[: m.start()].encode("utf-8"))
+        byte_len = len(text[m.start() : end].encode("utf-8"))
+        turns.append({
+            "role": role,
+            "origin": origin,
+            "timestamp": ts,
+            "text": _strip_b64(body),
+            "raw_path": real,
+            "byte_offset": byte_off,
+            "byte_length": byte_len,
+        })
+
+    session = {
+        "session_key": f"claude_web:{cid}",
+        "runtime": "claude_web",
+        "session_id": cid,
+        "parent_id": None,
+        "is_subagent": False,
+        "title": title,
+        "project": project,
+        "cwd": str(Path(real).parent),
+        "git_branch": "",
+        "model": str(meta.get("model") or ""),
+        "started_at": created_at,
+        "ended_at": updated_at,
+        "archived": bool(meta.get("archived")),
+        "raw_path": real,
+        "raw_mtime": st.st_mtime,
+        "raw_size": st.st_size,
+    }
+    return session, turns
+
+
+def parse_claude_web_memory(path, *, rel_path):
+    """Parse one `claude-chat-sync` memory Markdown file into (session, turns)."""
+    real = os.path.realpath(path)
+    st = os.lstat(real)
+    if st.st_flags & SF_DATALESS:
+        raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
+    text = Path(real).read_text(encoding="utf-8", errors="replace")
+    meta, body = _parse_simple_frontmatter(text)
+    body = body.strip()
+
+    title = str(meta.get("name") or "").strip()
+    if not title:
+        hm = re.search(r"^#\s+(.+)$", body, re.M)
+        title = hm.group(1).strip() if hm else Path(rel_path).stem
+    desc = str(meta.get("description") or "").strip()
+    indexed_text = f"{title}\n{desc}\n\n{body}".strip() if desc else body
+    ts = _iso_from_epoch(meta.get("updated_at")) or _iso_from_epoch(st.st_mtime)
+
+    sid = f"memory/{rel_path}"
+    turns = []
+    if indexed_text:
+        turns.append({
+            "role": "assistant",
+            "origin": "memory",
+            "timestamp": ts,
+            "text": _strip_b64(indexed_text),
+            "raw_path": real,
+            "byte_offset": 0,
+            "byte_length": st.st_size,
+        })
+    session = {
+        "session_key": f"claude_web:{sid}",
+        "runtime": "claude_web",
+        "session_id": sid,
+        "parent_id": None,
+        "is_subagent": False,
+        "title": f"Claude Memory: {title}",
+        "project": "claude-memory",
+        "cwd": str(Path(real).parent),
+        "git_branch": "",
+        "model": "",
+        "started_at": ts,
+        "ended_at": ts,
+        "archived": False,
+        "raw_path": real,
+        "raw_mtime": st.st_mtime,
+        "raw_size": st.st_size,
+    }
+    return session, turns
+
+
+def ingest_claude_web(con, *, force=False, recent=False):
+    """Incrementally index synced claude.ai transcripts and memories from configured directories."""
+    dirs = _load_claude_web_dirs()
+    if not dirs:
+        return {"indexed": 0, "skipped": 0}
+
+    indexed = skipped = 0
+    for entry in dirs:
+        root = entry["path"]
+        default_proj = entry["project"]
+        manifest_file = root / "sync-manifest.json"
+        wm_key = f"claude_web:__manifest__:{os.path.realpath(root)}"
+
+        # Fast O(1) lookup-time skip when sync-manifest.json has not changed.
+        if recent and not force and manifest_file.is_file():
+            mst = safe_lstat(manifest_file)
+            if mst and _source_current(con, wm_key, mst.st_mtime, mst.st_size):
+                continue
+
+        # Build fast lookup map of already-indexed claude_web file mtime/size by raw_path and source_key.
+        known_by_path = {}
+        known_by_key = {}
+        for row in con.execute(
+            "SELECT source_key, raw_path, raw_mtime, raw_size FROM sources WHERE runtime = 'claude_web'"
+        ):
+            known_by_key[row["source_key"]] = (row["raw_mtime"], row["raw_size"])
+            if row["raw_path"]:
+                known_by_path[row["raw_path"]] = (row["raw_mtime"], row["raw_size"])
+
+        # 1. Transcripts
+        tdir = root / "transcripts"
+        if tdir.is_dir():
+            for md in sorted(tdir.rglob("*.md")):
+                if is_dataless(md):
+                    continue
+                real = os.path.realpath(md)
+                st = safe_lstat(real)
+                if not st:
+                    continue
+                prev = known_by_path.get(real)
+                if not force and prev and prev[1] == st.st_size and prev[0] is not None and abs(float(prev[0]) - st.st_mtime) <= 0.01:
+                    skipped += 1
+                    continue
+                session, turns = parse_claude_web_transcript(real, default_project=default_proj)
+                upsert_session(con, session["session_key"], session, turns)
+                indexed += 1
+
+        # 2. Memories (skipping _removed archive)
+        mdir = root / "memory"
+        active_mem_keys = set()
+        if mdir.is_dir():
+            for md in sorted(mdir.rglob("*.md")):
+                rel = md.relative_to(mdir).as_posix()
+                if "_removed" in Path(rel).parts or is_dataless(md):
+                    continue
+                real = os.path.realpath(md)
+                st = safe_lstat(real)
+                if not st:
+                    continue
+                skey = f"claude_web:memory/{rel}"
+                active_mem_keys.add(skey)
+                prev = known_by_key.get(skey)
+                if not force and prev and prev[1] == st.st_size and prev[0] is not None and abs(float(prev[0]) - st.st_mtime) <= 0.01:
+                    skipped += 1
+                    continue
+                session, turns = parse_claude_web_memory(real, rel_path=rel)
+                upsert_session(con, skey, session, turns)
+                indexed += 1
+
+            # Drop memory sessions that were archived into _removed/ on disk
+            prefix = str(mdir.resolve()) + "/"
+            for row in con.execute(
+                "SELECT session_key, raw_path FROM sessions WHERE runtime='claude_web' AND session_key LIKE 'claude_web:memory/%'"
+            ).fetchall():
+                if (row["raw_path"] or "").startswith(prefix) and row["session_key"] not in active_mem_keys:
+                    con.execute("DELETE FROM sessions WHERE session_key = ?", (row["session_key"],))
+                    con.execute("DELETE FROM sources WHERE source_key = ?", (row["session_key"],))
+
+        if manifest_file.is_file():
+            mst = safe_lstat(manifest_file)
+            if mst:
+                con.execute(
+                    """
+                    INSERT INTO sources (source_key, runtime, raw_path, raw_mtime, raw_size, indexed_at, is_subagent)
+                    VALUES (?, 'claude_web', ?, ?, ?, ?, 0)
+                    ON CONFLICT(source_key) DO UPDATE SET
+                        raw_path = excluded.raw_path,
+                        raw_mtime = excluded.raw_mtime,
+                        raw_size = excluded.raw_size,
+                        indexed_at = excluded.indexed_at
+                    """,
+                    (wm_key, os.path.realpath(manifest_file), mst.st_mtime, mst.st_size, time.time()),
+                )
+
+    con.commit()
+    return {"indexed": indexed, "skipped": skipped}
 
 
 def parse_markdown_transcript(path, *, project="archive"):
@@ -2021,7 +2301,8 @@ def sync_local_index(con, *, runtime="all", force=False, recent=False):
     """Keep manual, hourly and lookup-time ingestion on the same set of sources."""
     summary = {}
     for name, ingest in (("claude", ingest_claude), ("codex", ingest_codex_sqlite),
-                         ("antigravity", ingest_antigravity), ("opencode", ingest_opencode)):
+                         ("antigravity", ingest_antigravity), ("opencode", ingest_opencode),
+                         ("claude_web", ingest_claude_web)):
         if runtime not in ("all", name):
             continue
         key = "claude_local" if name == "claude" else name
@@ -2678,7 +2959,7 @@ def main(argv=None):
     p_search.add_argument("--project", help="filter by project name substring")
     p_search.add_argument("--role", choices=["user", "assistant", "tool_summary"])
     p_search.add_argument("--origin", choices=[*HUMAN_ORIGINS, "wrap_up_button", "agent_brief",
-                                               "relay", "system", "cli_input", "assistant", "tool"])
+                                               "relay", "system", "cli_input", "assistant", "tool", "memory"])
     p_search.add_argument("--human-only", action="store_true", help="only Derek's typed prompts (excludes wrap-up clicks, relays, agent briefs, assistant, tools)")
     p_search.add_argument("--no-subagents", action="store_true", help="exclude subagent sessions")
     p_search.add_argument("--no-tools", action="store_true", help="exclude tool_summary turns")
@@ -2709,7 +2990,7 @@ def main(argv=None):
     p_drill.set_defaults(func=cmd_drilldown)
 
     p_upd = sub.add_parser("update", help="incremental local-only index sync (never downloads iCloud files)")
-    p_upd.add_argument("--runtime", choices=["all", "claude", "codex", "antigravity", "opencode", "samples"], default="all")
+    p_upd.add_argument("--runtime", choices=["all", "claude", "codex", "antigravity", "opencode", "claude_web", "samples"], default="all")
     p_upd.add_argument("--force", action="store_true")
     p_upd.add_argument("--json", action="store_true")
     p_upd.set_defaults(func=cmd_update)

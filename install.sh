@@ -132,6 +132,8 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/tools/harness-sync/harness-sync" \
   "$REPO/tools/walkguard/walkguard" \
   "$REPO/tools/disk-watch/disk-watch" \
+  "$REPO/tools/claude-chat-sync/claude-chat-sync" \
+  "$REPO/tools/claude-chat-sync/claude_chat_sync.py" \
   "$REPO/tools/blind-run/blind-run" \
   "$REPO/tools/craft-mount/craft-mount" \
   "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
@@ -153,6 +155,7 @@ ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcrip
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
 ln -sfn "$REPO/tools/harness-sync/harness-sync" "$HOME/.local/bin/harness-sync"
+ln -sfn "$REPO/tools/claude-chat-sync/claude-chat-sync" "$HOME/.local/bin/claude-chat-sync"
 ln -sfn "$REPO/tools/blind-run/blind-run" "$HOME/.local/bin/blind-run"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
@@ -194,6 +197,7 @@ echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
 echo "cli      -> ~/.local/bin/local-url"
 echo "cli      -> ~/.local/bin/harness-sync"
+echo "cli      -> ~/.local/bin/claude-chat-sync"
 echo "cli      -> ~/.local/bin/blind-run"
 echo "cli      -> ~/.local/bin/craft-mount"
 echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,golden-critiques,gerber-check}"
@@ -267,6 +271,43 @@ install_local_url() (
   echo "agent    -> $plist  (http://localhost:4777, log: ~/.local/state/local-url/server.log)"
 )
 install_local_url
+
+# 8c) Ongoing claude.ai non-code chat & memory sync LaunchAgent (every 30 min;
+#     exits cleanly if ~/.config/claude-chat-sync/config.json is not configured).
+install_claude_chat_sync() (
+  local label plist domain rendered vision_bin vision_src
+  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.local/state/claude-chat-sync" "$HOME/.local/share/harness/claude-chat-sync"
+  vision_src="$REPO/tools/claude-chat-sync/vision_ocr.swift"
+  vision_bin="$HOME/.local/share/harness/claude-chat-sync/vision-ocr"
+  if command -v swiftc >/dev/null 2>&1 && [ -f "$vision_src" ]; then
+    if [ ! -x "$vision_bin" ] || [ "$vision_src" -nt "$vision_bin" ]; then
+      swiftc -O -framework Vision -framework AppKit -framework ImageIO -framework PDFKit \
+        "$vision_src" -o "$vision_bin"
+      chmod +x "$vision_bin"
+    fi
+  fi
+  label="com.derekbredensteiner.claude-chat-sync"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  domain="gui/$(id -u)"
+  rendered="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
+  trap 'rm -f "$rendered"' EXIT
+  sed -e "s|__PYTHON__|$PYTHON|g" -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" \
+    "$REPO/launchd/$label.plist.in" > "$rendered"
+  /usr/bin/plutil -lint -s "$rendered"
+  if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    if cmp -s "$rendered" "$plist"; then
+      echo
+      echo "agent    -> $plist  (log: ~/.local/state/claude-chat-sync/sync.log)"
+      return
+    fi
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+  fi
+  mv "$rendered" "$plist"
+  launchctl bootstrap "$domain" "$plist"
+  echo
+  echo "agent    -> $plist  (log: ~/.local/state/claude-chat-sync/sync.log)"
+)
+install_claude_chat_sync
 
 # 9) Sync per-repo mounted craft skills for any repo under ~/Developer with .agents/craft.json.
 echo

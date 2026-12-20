@@ -53,6 +53,7 @@ The `origin` field records how the message entered the conversation.
 - `cli_input`: Antigravity CLI input, which can come from a person or a script
 - `assistant`: visible assistant prose
 - `tool`: compact per-turn tool ledger (commands run, file paths read/edited, URLs fetched)
+- `memory`: synced `claude.ai` memory notes (Melange files, synthesized summary, project instructions)
 
 Pass `--human-only` to search `human`, `queue_op`, and `attachment` in main sessions.
 Search collapses Claude messages inherited by forks when project, timestamp,
@@ -68,7 +69,9 @@ that app. Use `--indexed-only` for a query against the stored snapshot. A
 separate database passed with `--db` also skips automatic imports.
 
 The hourly offload job and `transcript-index update` reconcile Claude Code,
-Codex, Antigravity desktop and CLI, and OpenCode. A failure in one app produces
+Codex, Antigravity desktop and CLI, OpenCode, and any `claude-chat-sync`
+directories configured in `~/.config/transcript-index/sources.json` (runtime
+`claude_web`). A failure in one app produces
 a warning and the other apps still refresh. Before a transcript moves to iCloud,
 the offload job indexes its local contents. Antigravity summaries can repair
 titles and agent labels even when the full log is offline.
