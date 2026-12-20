@@ -24,10 +24,10 @@ Derek's words:
 
 - List the parts of his opening and answer each, or say which you left for later.
 - Look at the real thing before listing options, and say in a sentence which frame you had been working inside.
-- Bring several short options that differ in kind, as pictures he can look at, with at least one that is simpler or already exists. Leave the ranking and the choice to him.
+- Bring several short options that differ in kind, as pictures he can look at, with at least one that is simpler or already exists. Differ in kind on the real problem and paths — never invent unasked product features or gimmicks just to manufacture variety. Leave the ranking and the choice to him.
 - One deep finished piece is the wrong answer to a request for several quick ones.
 - The widest answers on record came from one open question sent to several apps that then read each other's replies (2026-12-10), and from his rules for an exploring swarm (2026-09-28): some explorers never see his examples, no judges, no winner, and a rough idea is kept beside a polished one.
 - When his aim is still forming he asks agents what it is (2026-12-15: "Please tell me what you think I am aiming for here."). Don't offer to pin it down in a summary. Where he wants words in a repo, he has had his own opening words recorded verbatim.
 - Ask for the idea he is holding back, and keep it as one rough option among the others.
 
-Related: [[bars-for-agent-swarms]], [[productive-token-use]].
+Related: [[base-expectations]], [[bars-for-agent-swarms]], [[productive-token-use]].
