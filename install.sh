@@ -132,6 +132,8 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/tools/harness-sync/harness-sync" \
   "$REPO/tools/walkguard/walkguard" \
   "$REPO/tools/disk-watch/disk-watch" \
+  "$REPO/tools/notify-derek/notify-derek" \
+  "$REPO/tools/notify-derek/notify_derek.py" \
   "$REPO/tools/claude-chat-sync/claude-chat-sync" \
   "$REPO/tools/claude-chat-sync/claude_chat_sync.py" \
   "$REPO/tools/blind-run/blind-run" \
@@ -155,6 +157,7 @@ ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcrip
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
 ln -sfn "$REPO/tools/harness-sync/harness-sync" "$HOME/.local/bin/harness-sync"
+ln -sfn "$REPO/tools/notify-derek/notify-derek" "$HOME/.local/bin/notify-derek"
 ln -sfn "$REPO/tools/claude-chat-sync/claude-chat-sync" "$HOME/.local/bin/claude-chat-sync"
 ln -sfn "$REPO/tools/blind-run/blind-run" "$HOME/.local/bin/blind-run"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
@@ -197,6 +200,7 @@ echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
 echo "cli      -> ~/.local/bin/local-url"
 echo "cli      -> ~/.local/bin/harness-sync"
+echo "cli      -> ~/.local/bin/notify-derek"
 echo "cli      -> ~/.local/bin/claude-chat-sync"
 echo "cli      -> ~/.local/bin/blind-run"
 echo "cli      -> ~/.local/bin/craft-mount"
@@ -272,7 +276,7 @@ install_local_url() (
 )
 install_local_url
 
-# 8c) Ongoing claude.ai non-code chat & memory sync LaunchAgent (every 30 min;
+# 8c) Daily claude.ai non-code chat & memory sync LaunchAgent (every 24 hours;
 #     exits cleanly if ~/.config/claude-chat-sync/config.json is not configured).
 install_claude_chat_sync() (
   local label plist domain rendered vision_bin vision_src

@@ -45,7 +45,7 @@ automatically refresh and search synced chats and memories.
 ## Scheduled execution and failure recovery
 
 `~/Developer/harness/install.sh` installs the
-`com.derekbredensteiner.claude-chat-sync` LaunchAgent (every 30 minutes,
+`com.derekbredensteiner.claude-chat-sync` LaunchAgent (daily — every 24 hours,
 log at `~/.local/state/claude-chat-sync/sync.log`):
 
 - Uses a single background tab in Chrome via the `browse` CLI and always closes
@@ -55,9 +55,9 @@ log at `~/.local/state/claude-chat-sync/sync.log`):
   `--autostash`, and pushes to `origin/main`. Offline commits push
   automatically on the next run.
 - Classifies Chrome-closed / offline states as transient `deferred` (no spam;
-  notifies only after 48 hours without a sync).
-- Sends a throttled macOS notification if `claude.ai` sign-in expires
-  (`401`/`403`) or an unexpected error repeats, and clears alerts automatically
-  once sync recovers.
+  emails via `notify-derek` only after 72 hours without a sync).
+- Sends a throttled email via `notify-derek` (never macOS banners) if
+  `claude.ai` sign-in expires (`401`/`403`) or an unexpected error repeats, and
+  clears cooldowns automatically once sync recovers.
 
 Run tests with `python3 tools/claude-chat-sync/test_claude_chat_sync.py`.

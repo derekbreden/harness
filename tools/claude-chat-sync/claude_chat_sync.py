@@ -67,9 +67,9 @@ DEFAULT_CONFIG = {
     "extract_binaries": True,
     "max_file_bytes": 26_214_400,  # 25 MiB
     "batch_size": 12,
-    "notify_on_auth_hours": 12.0,
-    "notify_on_offline_hours": 48.0,
-    "notify_on_error_hours": 6.0,
+    "notify_on_auth_hours": 24.0,
+    "notify_on_offline_hours": 72.0,
+    "notify_on_error_hours": 24.0,
 }
 
 ROOT_PARENT_UUID = "00000000-0000-4000-8000-000000000000"
@@ -151,33 +151,41 @@ def _rotate_log_if_needed(log_path: Path = LOG_PATH):
         pass
 
 
-def notify_macos(title: str, subtitle: str, body: str) -> bool:
-    if sys.platform != "darwin" or os.environ.get("CLAUDE_SYNC_NO_NOTIFY") == "1":
+def notify_email(title: str, subtitle: str, body: str, *, action: str = "", dedup_key: str = "", cooldown_hours: float = 0.0) -> bool:
+    """Deliver actionable alerts to the user's inbox via `notify-derek` (never macOS banners)."""
+    if os.environ.get("CLAUDE_SYNC_NO_NOTIFY") == "1":
         return False
-    script = (
-        "on run argv\n"
-        "  display notification (item 1 of argv) with title (item 2 of argv) subtitle (item 3 of argv)\n"
-        "end run"
-    )
+    cli = shutil.which("notify-derek") or os.path.expanduser("~/.local/bin/notify-derek")
+    if not os.path.exists(cli):
+        return False
+    cmd = [cli, "--source", title, "--subject", subtitle, "--body", body]
+    if action:
+        cmd.extend(["--action", action])
+    if dedup_key:
+        cmd.extend(["--dedup-key", dedup_key])
+    if cooldown_hours > 0:
+        cmd.extend(["--cooldown-hours", str(cooldown_hours)])
     try:
-        proc = subprocess.run(
-            ["/usr/bin/osascript", "-e", script, "--", body, title, subtitle],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         return proc.returncode == 0
     except Exception:
         return False
 
 
-def _maybe_notify(kind: str, subtitle: str, body: str, cooldown_hours: float, alert_path: Path = ALERT_PATH):
+def _maybe_notify(kind: str, subtitle: str, body: str, cooldown_hours: float, alert_path: Path = ALERT_PATH, *, action: str = ""):
     state = _load_json(alert_path, {})
     now_ts = time.time()
     last_ts = float((state.get(kind) or {}).get("last_sent_at") or 0)
     if cooldown_hours > 0 and (now_ts - last_ts) < cooldown_hours * 3600.0:
         return False
-    sent = notify_macos("Claude Chat Sync", subtitle, body)
+    sent = notify_email(
+        "Claude Chat Sync",
+        subtitle,
+        body,
+        action=action,
+        dedup_key=f"claude-chat-sync:{kind}",
+        cooldown_hours=cooldown_hours,
+    )
     if sent:
         state[kind] = {"last_sent_at": now_ts, "last_sent_iso": utc_now_iso(), "subtitle": subtitle, "body": body}
         _atomic_write_json(alert_path, state)
@@ -186,6 +194,14 @@ def _maybe_notify(kind: str, subtitle: str, body: str, cooldown_hours: float, al
 
 def _clear_alerts(alert_path: Path = ALERT_PATH):
     if alert_path.exists():
+        state = _load_json(alert_path, {})
+        cli = shutil.which("notify-derek") or os.path.expanduser("~/.local/bin/notify-derek")
+        if os.path.exists(cli):
+            for kind in list(state.keys()):
+                try:
+                    subprocess.run([cli, "--clear-key", f"claude-chat-sync:{kind}"], capture_output=True, timeout=10)
+                except Exception:
+                    pass
         _atomic_write_json(alert_path, {})
 
 
@@ -1894,13 +1910,14 @@ def cmd_sync(args) -> int:
                 "deferred_hours": round(deferred_hours, 2),
                 "last_error": str(exc),
             })
-            threshold = float(cfg.get("notify_on_offline_hours", 48.0))
+            threshold = float(cfg.get("notify_on_offline_hours", 72.0))
             if threshold > 0 and deferred_hours >= threshold:
                 _maybe_notify(
                     "deferred",
                     f"Hasn't synced in {deferred_hours:.0f}h",
-                    f"{exc.reason}: open Chrome to resume automatic sync",
+                    f"Reason: {exc.reason}\nDetail: {exc}\nLog: {LOG_PATH}",
                     cooldown_hours=24.0,
+                    action="Open Chrome on this Mac (with the browse extension connected) so daily claude.ai sync can catch up.",
                 )
             print(f"{utc_now_iso()} deferred ({exc.reason}): {exc}", flush=True)
             return 0
@@ -1913,8 +1930,9 @@ def cmd_sync(args) -> int:
             _maybe_notify(
                 "auth_required",
                 "Sign in to claude.ai in Chrome",
-                "Your claude.ai session expired; sync will resume automatically once signed in.",
-                cooldown_hours=float(cfg.get("notify_on_auth_hours", 12.0)),
+                f"Detail: {exc}\nOnce signed in, run `claude-chat-sync sync` or let the next daily tick pick it up.",
+                cooldown_hours=float(cfg.get("notify_on_auth_hours", 24.0)),
+                action="Sign in to https://claude.ai in Chrome on this Mac; daily sync will resume automatically.",
             )
             sys.stderr.write(f"{utc_now_iso()} AUTH REQUIRED: {exc}\n")
             return 3
@@ -1926,9 +1944,10 @@ def cmd_sync(args) -> int:
             })
             _maybe_notify(
                 "error",
-                "Sync failed",
-                f"{type(exc).__name__}: {str(exc)[:120]} — see ~/.local/state/claude-chat-sync/sync.log",
-                cooldown_hours=float(cfg.get("notify_on_error_hours", 6.0)),
+                f"Sync failed ({type(exc).__name__})",
+                f"{type(exc).__name__}: {str(exc)[:300]}\nLog: {LOG_PATH}",
+                cooldown_hours=float(cfg.get("notify_on_error_hours", 24.0)),
+                action="Check ~/.local/state/claude-chat-sync/sync.log or ask an agent to inspect `claude-chat-sync status`.",
             )
             sys.stderr.write(f"{utc_now_iso()} ERROR: {type(exc).__name__}: {exc}\n")
             traceback.print_exc(file=sys.stderr)

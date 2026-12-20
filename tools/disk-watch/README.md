@@ -87,11 +87,11 @@ because the recent-reference scan covers Claude, Codex, and Antigravity
 ## Alerts
 
 When a non-dry-run check finishes below `--alert-below` (default `20` GiB free,
-`0` disables) or hits an unexpected error, `disk-watch` sends a macOS
-notification through `osascript`. State lives privately in
-`~/.local/state/disk-watch/alert.json`: repeats wait an hour unless free space
+`0` disables) or hits an unexpected error, `disk-watch` sends an email via
+`notify-derek` (never macOS banners). State lives privately in
+`~/.local/state/disk-watch/alert.json`: repeats wait 12 hours unless free space
 drops another 5 GiB or crosses below 10 GiB, and low-disk state resets once
-free space recovers to 5 GiB above the threshold. Notifications include only
+free space recovers to 5 GiB above the threshold. Alerts include only
 counts and status, never paths or secrets.
 
 ## How it finds things
