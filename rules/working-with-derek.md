@@ -18,6 +18,10 @@ LLM looking up files.
   Chrome). Only link `file://` for HTML when Derek explicitly asks to read code.
 - **Link visuals, not code**: link rendered outputs, not source files or scratch
   logs, unless Derek asks to read code.
+- **Render & inspect every screen before shipping**: never put an app build, web
+  flow, or store submission in front of Derek without rendering and inspecting
+  every screen yourself — check Light + Dark contrast, visual affordances
+  (`derekbreden.com/idioms/`), and generic template smell first.
 
 ## Working style
 
@@ -37,11 +41,19 @@ LLM looking up files.
 - **What Runs Every Time**: add work to every edit, commit, or build only when
   Derek asks for that specific thing; run a check when someone asks the question
   it answers; the cost of a recurring check is enough reason to remove it.
-- **Finish the job without asking**: once Derek approves a direction, own
-  execution end-to-end — pick the route, fix small broken things you hit, remove
-  superseded code, files, caches, and tools, and commit/push — without pausing
-  for mid-flight sign-off gates, asking permission, or handing minor details
-  back to him.
+- **Finish the job without asking — automate to the final click**: once Derek
+  approves a direction, own execution end-to-end — pick the route, fix small
+  broken things you hit, exhaust CLI/API/Chrome automation (`gh`, `wrangler`,
+  Stripe, `lockbox`, `browse`) before handing him the irreducible sign-in,
+  purchase, or submit click, remove superseded code, files, caches, and tools,
+  and commit/push — without pausing for mid-flight sign-off gates, asking
+  permission, or handing minor details back to him.
+- **Fresh-slate cross-harness handoff**: when taking over failed creative or UI
+  work from another agent, start fresh from Derek's original prompts and
+  feedback rather than patching the prior agent's skeleton — zero sunk costs.
+- **Keep settled decisions settled & quotes verbatim**: never downgrade Derek's
+  settled decisions into hypotheses or censor his words in docs or commit
+  trailers.
 - **Don't literally print the requirement**: when asked to ensure a user knows
   or understands something, don't just add a header, subtitle, or explainer text
   stating it.
