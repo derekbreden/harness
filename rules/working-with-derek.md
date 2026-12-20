@@ -51,6 +51,12 @@ LLM looking up files.
 - **Fresh-slate cross-harness handoff**: when taking over failed creative or UI
   work from another agent, start fresh from Derek's original prompts and
   feedback rather than patching the prior agent's skeleton — zero sunk costs.
+- **Fix the approach, not just the code**: when Derek catches a class of defect
+  your own review, test, or audit already passed, stop before editing code.
+  First diagnose *why your approach let it through* (or actively incentivized
+  it), fix how you check and think about the work, verify the fixed check
+  catches the failure you just missed, and sweep the whole product — never
+  treat his bullets as a checklist or "root cause" as mere code factoring.
 - **Keep settled decisions settled & quotes verbatim**: never downgrade Derek's
   settled decisions into hypotheses or censor his words in docs or commit
   trailers.
