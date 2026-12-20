@@ -57,6 +57,13 @@ LLM looking up files.
   it), fix how you check and think about the work, verify the fixed check
   catches the failure you just missed, and sweep the whole product — never
   treat his bullets as a checklist or "root cause" as mere code factoring.
+- **Engineering draft vs. triad (`Designer + Engineer + Insider-User`)**: an
+  engineer-built pass using a design toolkit is a working *checkpoint* (an
+  engineering draft), not finished product UX — moving past it takes a
+  Designer, an Engineer, and an **Insider-User** (someone who *is* the user
+  with the skills to bridge to design/engineering and guide high polish toward
+  correct UX for the user at hand; see
+  `~/Developer/harness/memory/global/engineering-draft-vs-triad.md`).
 - **Keep settled decisions settled & quotes verbatim**: never downgrade Derek's
   settled decisions into hypotheses or censor his words in docs or commit
   trailers.

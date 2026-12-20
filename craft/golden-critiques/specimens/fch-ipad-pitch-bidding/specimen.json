@@ -17,6 +17,10 @@
     {
       "speaker": "Derek",
       "text": "One other tiny point just to add to things not to distract you from your planning - it is okay and good that the video for users is small and the focus is on the cards - that is natural for the experience here where *no one* is the focus of attention - the cards are - that's what makes this comfortable I think, in ways socially that other video conferencing things are not - we are an entirely different experience - small videos only (still as high res as we can within that)\n\nMaybe just consider that another bullet to add"
+    },
+    {
+      "speaker": "Derek",
+      "text": "one thing I see even after your peer Golden addresses \"Physical card-table spatial model\" they are still going to be missing something we need for the digital world because we can and it replaces a lot of nonverbal things we lost - and that is the indicator that is the ONE indicator that is most important and has to be crystal clear in function and purpose, and that is whose bid it is - and so even when it lands on me as the bidder, it is clear with the exact same indicator that thing really is on me right now and not on my peer right now"
     }
   ],
   "failure_classes": [
@@ -68,6 +72,13 @@
       "why": "When nobody's face is the stage and the cards hold everyone's attention, hanging out stays socially comfortable in a way face-first video calls are not.",
       "excerpt": "where *no one* is the focus of attention - the cards are - that's what makes this comfortable I think, in ways socially that other video conferencing things are not - we are an entirely different experience - small videos only",
       "idioms": ["shared-focus"]
+    },
+    {
+      "id": "single-moving-turn-indicator",
+      "principle": "Dedicate ONE unmistakable, unoverloaded indicator to whose bid or turn it is — and land that exact same indicator on your own seat when the turn reaches you.",
+      "why": "Digital card tables lose physical nonverbal cues (eye gaze, leaning back, head turns); one singular turn beacon traveling across every chair including yours replaces them cleanly so you never wonder whether the table is waiting on you or a peer.",
+      "excerpt": "the ONE indicator that is most important and has to be crystal clear in function and purpose, and that is whose bid it is - and so even when it lands on me as the bidder, it is clear with the exact same indicator that thing really is on me right now and not on my peer right now",
+      "idioms": ["status-indicator", "signifier", "diegetic-interface"]
     }
   ],
   "idioms": [
@@ -77,6 +88,8 @@
     "diegetic-interface",
     "window-chrome",
     "visual-metaphor",
-    "placeholder"
+    "placeholder",
+    "status-indicator",
+    "signifier"
   ]
 }
