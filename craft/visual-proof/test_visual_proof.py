@@ -1129,6 +1129,70 @@ class PdfTests(CliCase):
         self.assertEqual(gone.returncode, 1)
         self.assertIn("unrecognized arguments: --barcode-back", gone.stderr)
 
+    def test_walk_grid_single_and_independent_compare(self):
+        shot = self.root / "screen.png"
+        Image.new("RGB", (600, 400), (24, 68, 54)).save(shot)
+
+        grid_out = self.root / "grid.png"
+        res = self.run_cli("walk", str(shot), "--grid-only", "-o", str(grid_out))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(grid_out.is_file())
+        self.assertEqual(json.loads(res.stdout)["mode"], "grid")
+
+        walk_a = self.root / "manager.json"
+        walk_a.write_text(
+            json.dumps(
+                {
+                    "author": "Manager",
+                    "title": "Pitch",
+                    "items": [
+                        {"box": [10, 10, 100, 40], "status": "red", "label": "1-tap exit"},
+                        {"box": [200, 100, 200, 80], "status": "green", "label": "Bid buttons"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        walk_b = self.root / "reviewer.json"
+        walk_b.write_text(
+            json.dumps(
+                {
+                    "author": "Reviewer",
+                    "coords": "norm1000",
+                    "items": [
+                        {"box": [15, 25, 160, 100], "status": "red", "label": "1-tap exit"},
+                        {"box": [330, 250, 160, 180], "status": "green", "label": "Legal bids"},
+                        {"box": [510, 250, 160, 180], "status": "red", "label": "Gold pulls eye"},
+                        {"box": [50, 500, 200, 200], "status": "red", "label": "No video slot", "absent": True},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        single_png = self.root / "single.png"
+        single_html = self.root / "single.html"
+        res = self.run_cli("walk", str(shot), str(walk_a), "-o", str(single_png), "--html", str(single_html))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(single_png.is_file())
+        self.assertIn("1-tap exit", single_html.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(res.stdout)["walks"][0]["red"], 1)
+
+        cmp_png = self.root / "compare.png"
+        cmp_html = self.root / "compare.html"
+        res = self.run_cli("walk", str(shot), str(walk_a), str(walk_b), "-o", str(cmp_png), "--html", str(cmp_html))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(cmp_png.is_file())
+        html_txt = cmp_html.read_text(encoding="utf-8")
+        self.assertIn("Both Borders", html_txt)
+        self.assertIn("Gold pulls eye", html_txt)
+        self.assertEqual(json.loads(res.stdout)["mode"], "compare")
+
+        bad = self.root / "bad.json"
+        bad.write_text(json.dumps({"items": [{"box": [10, 10, 50, 50], "status": "amber", "label": "Meh"}]}), encoding="utf-8")
+        self.assert_one_line_error(self.run_cli("walk", str(shot), str(bad), "-o", str(self.root / "x.png")), "status must be 'red' or 'green'")
+        self.assert_one_line_error(self.run_cli("walk", str(shot), "-o", str(self.root / "x.png")), "walk expects 1 or 2")
+
 
 if __name__ == "__main__":
     unittest.main()

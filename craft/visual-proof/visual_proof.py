@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import heapq
+import html as html_mod
 import io
 import json
 import math
@@ -2714,6 +2716,383 @@ def cmd_pdf(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # CLI parser & entrypoint
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Subcommand: walk (visual boundary + 1-5 word red/green screen walk)
+# ---------------------------------------------------------------------------
+def parse_walk_json(path: Path, img_size: tuple[int, int]) -> dict[str, Any]:
+    w_img, h_img = img_size
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ProofError(f"cannot read walk JSON {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ProofError(f"{path}: walk JSON must be an object")
+    items_raw = raw.get("items")
+    if not isinstance(items_raw, list) or not items_raw:
+        raise ProofError(f"{path}: 'items' must be a non-empty list")
+    coords = str(raw.get("coords", "px")).lower()
+    if coords not in ("px", "norm1000"):
+        raise ProofError(f"{path}: unsupported coords mode {coords!r} (use 'px' or 'norm1000')")
+
+    parsed_items: list[dict[str, Any]] = []
+    for idx, item in enumerate(items_raw, start=1):
+        if not isinstance(item, dict):
+            raise ProofError(f"{path}: items[{idx - 1}] must be an object")
+        box = item.get("box")
+        if not isinstance(box, list) or len(box) != 4 or not all(isinstance(v, (int, float)) for v in box):
+            raise ProofError(f"{path}: items[{idx - 1}].box must be [x, y, w, h]")
+        bx, by, bw, bh = (float(v) for v in box)
+        if coords == "norm1000":
+            bx, by, bw, bh = bx * w_img / 1000.0, by * h_img / 1000.0, bw * w_img / 1000.0, bh * h_img / 1000.0
+        if bw <= 0 or bh <= 0:
+            raise ProofError(f"{path}: items[{idx - 1}].box width and height must be positive")
+        if bx >= w_img or by >= h_img or (bx + bw) <= 0 or (by + bh) <= 0:
+            raise ProofError(f"{path}: items[{idx - 1}].box lies outside image ({w_img}x{h_img})")
+        x0 = max(0, min(w_img - 1, int(round(bx))))
+        y0 = max(0, min(h_img - 1, int(round(by))))
+        x1 = max(x0 + 1, min(w_img, int(round(bx + bw))))
+        y1 = max(y0 + 1, min(h_img, int(round(by + bh))))
+
+        status = str(item.get("status", "")).strip().lower()
+        if status not in ("red", "green"):
+            raise ProofError(f"{path}: items[{idx - 1}].status must be 'red' or 'green', got {status!r}")
+        label = str(item.get("label", "")).strip()
+        if not label:
+            raise ProofError(f"{path}: items[{idx - 1}].label must be non-empty")
+        parsed_items.append(
+            {
+                "num": idx,
+                "box": [x0, y0, x1 - x0, y1 - y0],
+                "status": status,
+                "label": label,
+                "absent": bool(item.get("absent", False)),
+            }
+        )
+
+    return {
+        "author": str(raw.get("author") or path.stem),
+        "title": str(raw.get("title") or ""),
+        "items": parsed_items,
+        "red": sum(1 for it in parsed_items if it["status"] == "red"),
+        "green": sum(1 for it in parsed_items if it["status"] == "green"),
+    }
+
+
+def render_walk_grid(img: Image.Image, step: int | None = None) -> Image.Image:
+    base = flatten(img, bg="checker").convert("RGB")
+    w, h = base.size
+    if step is None:
+        step = 100 if max(w, h) >= 800 else 50
+    if step <= 0:
+        raise ProofError("--grid-step must be positive")
+    draw = ImageDraw.Draw(base)
+    font = load_font(max(12, min(20, int(max(w, h) / 95))))
+    for x in range(0, w, step):
+        major = (x % (step * 2)) == 0
+        col = (245, 200, 66) if major else (170, 175, 185)
+        draw.line([(x, 0), (x, h)], fill=col, width=2 if major else 1)
+        lbl = str(x)
+        tw, th = text_size(draw, lbl, font)
+        draw.rectangle([x + 2, 2, x + tw + 8, th + 6], fill=(15, 20, 28))
+        draw.text((x + 5, 4), lbl, fill=(245, 220, 110), font=font)
+    for y in range(0, h, step):
+        major = (y % (step * 2)) == 0
+        col = (245, 200, 66) if major else (170, 175, 185)
+        draw.line([(0, y), (w, y)], fill=col, width=2 if major else 1)
+        if y > 0:
+            lbl = str(y)
+            tw, th = text_size(draw, lbl, font)
+            draw.rectangle([2, y + 2, tw + 8, y + th + 6], fill=(15, 20, 28))
+            draw.text((5, y + 4), lbl, fill=(245, 220, 110), font=font)
+    return base
+
+
+def annotate_walk_canvas(base: Image.Image, walk: dict[str, Any], target_w: int) -> Image.Image:
+    src_w, src_h = base.size
+    scale = min(1.0, target_w / float(src_w)) if target_w > 0 else 1.0
+    dst_w = max(1, int(round(src_w * scale)))
+    dst_h = max(1, int(round(src_h * scale)))
+    canvas = base.resize((dst_w, dst_h), Image.Resampling.LANCZOS).convert("RGBA")
+    overlay = Image.new("RGBA", (dst_w, dst_h), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    stroke_w = max(2, int(round(dst_w / 320)))
+    badge_r = max(9, min(14, int(round(dst_w / 72))))
+    badge_font = load_font(max(11, int(round(badge_r * 1.15))))
+
+    for it in walk["items"]:
+        x, y, bw, bh = it["box"]
+        x0, y0 = x * scale, y * scale
+        x1, y1 = (x + bw) * scale, (y + bh) * scale
+        rgb = ACCENT_RED if it["status"] == "red" else ACCENT_GREEN
+        tint = (*rgb, 34 if it["status"] == "red" else 24)
+        odraw.rectangle([x0, y0, x1, y1], fill=tint)
+        if it["absent"]:
+            draw_dashed_rect(odraw, (x0, y0, x1, y1), (*rgb, 245), width=stroke_w, dash=8, gap=6)
+        else:
+            odraw.rectangle([x0, y0, x1, y1], outline=(*rgb, 245), width=stroke_w)
+
+    composed = Image.alpha_composite(canvas, overlay).convert("RGB")
+    draw = ImageDraw.Draw(composed)
+    for it in walk["items"]:
+        x, y, _, _ = it["box"]
+        cx = max(badge_r + 2, min(dst_w - badge_r - 2, int(round(x * scale))))
+        cy = max(badge_r + 2, min(dst_h - badge_r - 2, int(round(y * scale))))
+        rgb = ACCENT_RED if it["status"] == "red" else ACCENT_GREEN
+        draw.ellipse([cx - badge_r - 2, cy - badge_r - 2, cx + badge_r + 2, cy + badge_r + 2], fill=HEADER_BG)
+        draw.ellipse([cx - badge_r, cy - badge_r, cx + badge_r, cy + badge_r], fill=rgb)
+        num_s = str(it["num"])
+        tw, th = text_size(draw, num_s, badge_font)
+        draw.text((cx - tw / 2, cy - th / 2 - 1), num_s, fill=(11, 17, 15), font=badge_font)
+    return composed
+
+
+def render_walk_rail_block(walk: dict[str, Any], width: int) -> Image.Image:
+    pad = 14
+    row_h = 28
+    header_h = 34
+    items = walk["items"]
+    height = pad * 2 + header_h + max(1, len(items)) * row_h
+    panel = Image.new("RGB", (width, height), CARD_BG)
+    draw = ImageDraw.Draw(panel)
+    draw.rectangle([0, 0, width - 1, height - 1], outline=BORDER_SUBTLE, width=1)
+    hfont = load_font(14)
+    ifont = load_font(13)
+    nfont = load_font(12)
+    summary = f"{walk['author']}  ({len(items)}: {walk['red']} red, {walk['green']} green)"
+    draw.text((pad, pad), fit_text(draw, summary, hfont, width - pad * 2), fill=TEXT_LIGHT, font=hfont)
+    draw.line([(pad, pad + header_h - 8), (width - pad, pad + header_h - 8)], fill=BORDER_SUBTLE, width=1)
+
+    y = pad + header_h
+    for it in items:
+        rgb = ACCENT_RED if it["status"] == "red" else ACCENT_GREEN
+        cx, cy, r = pad + 10, y + 11, 10
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=rgb)
+        ns = str(it["num"])
+        tw, th = text_size(draw, ns, nfont)
+        draw.text((cx - tw / 2, cy - th / 2 - 1), ns, fill=(11, 17, 15), font=nfont)
+        lbl = f"{it['label']} (absent)" if it["absent"] else it["label"]
+        draw.text((pad + 28, y + 4), fit_text(draw, lbl, ifont, width - pad * 2 - 28), fill=TEXT_LIGHT, font=ifont)
+        y += row_h
+    return panel
+
+
+def render_walk_png(base: Image.Image, walks: list[dict[str, Any]]) -> Image.Image:
+    pad = 20
+    header_h = 42
+    hfont = load_font(16)
+    if len(walks) == 1:
+        w0 = walks[0]
+        shot = annotate_walk_canvas(base, w0, target_w=1040)
+        rail_w = 340
+        rail = render_walk_rail_block(w0, rail_w)
+        body_h = max(shot.height, rail.height)
+        out = Image.new("RGB", (pad * 3 + shot.width + rail_w, header_h + pad * 2 + body_h), BG_DARK)
+        draw = ImageDraw.Draw(out)
+        draw.rectangle([0, 0, out.width, header_h], fill=HEADER_BG)
+        title = f"WALK · {w0['title'] + ' · ' if w0['title'] else ''}{w0['author']} ({len(w0['items'])} items: {w0['red']} red, {w0['green']} green)"
+        draw.text((pad, 11), fit_text(draw, title, hfont, out.width - pad * 2), fill=TEXT_LIGHT, font=hfont)
+        out.paste(shot, (pad, header_h + pad))
+        out.paste(rail, (pad * 2 + shot.width, header_h + pad))
+        return out
+
+    col_w = 720
+    cols: list[Image.Image] = []
+    for wk in walks:
+        shot = annotate_walk_canvas(base, wk, target_w=col_w)
+        rail = render_walk_rail_block(wk, shot.width)
+        col = Image.new("RGB", (shot.width, shot.height + 12 + rail.height), BG_DARK)
+        col.paste(shot, (0, 0))
+        col.paste(rail, (0, shot.height + 12))
+        cols.append(col)
+    total_w = pad * (len(cols) + 1) + sum(c.width for c in cols)
+    total_h = header_h + pad * 2 + max(c.height for c in cols)
+    out = Image.new("RGB", (total_w, total_h), BG_DARK)
+    draw = ImageDraw.Draw(out)
+    draw.rectangle([0, 0, total_w, header_h], fill=HEADER_BG)
+    parts = "  vs  ".join(f"{w['author']} ({len(w['items'])} boxes: {w['red']} red, {w['green']} green)" for w in walks)
+    draw.text((pad, 11), fit_text(draw, f"INDEPENDENT WALKS · {parts}", hfont, total_w - pad * 2), fill=TEXT_LIGHT, font=hfont)
+    x = pad
+    for col in cols:
+        out.paste(col, (x, header_h + pad))
+        x += col.width + pad
+    return out
+
+
+def render_walk_html(base: Image.Image, walks: list[dict[str, Any]]) -> str:
+    src_w, src_h = base.size
+    thumb = base.copy()
+    if max(src_w, src_h) > 1000:
+        thumb.thumbnail((1000, 1000), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    thumb.convert("RGB").save(buf, format="JPEG", quality=82)
+    data_uri = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    esc = html_mod.escape
+
+    def svg_boxes(wk: dict[str, Any], prefix: str, stroke_override: str | None = None, dashed_all: bool = False) -> str:
+        sw = max(3, int(round(src_w / 380)))
+        br = max(14, int(round(src_w / 88)))
+        fs = max(15, int(round(br * 1.05)))
+        out = []
+        for it in wk["items"]:
+            x, y, bw, bh = it["box"]
+            col = stroke_override or ("#ef4444" if it["status"] == "red" else "#22c55e")
+            fill = "none" if stroke_override else ("rgba(239,68,68,0.12)" if it["status"] == "red" else "rgba(34,197,94,0.09)")
+            dash = f' stroke-dasharray="{sw * 3} {sw * 2}"' if (dashed_all or it["absent"]) else ""
+            bx, by = max(br + 2, x), max(br + 2, y)
+            badge = "" if stroke_override else (
+                f'<circle cx="{bx}" cy="{by}" r="{br}" fill="{col}" stroke="#0d1412" stroke-width="{max(2, sw - 1)}"/>'
+                f'<text x="{bx}" y="{by + fs * 0.36:.1f}" fill="#0b110f" font-family="system-ui,-apple-system,sans-serif" '
+                f'font-size="{fs}" font-weight="800" text-anchor="middle">{it["num"]}</text>'
+            )
+            out.append(
+                f'<g class="bgrp" data-k="{prefix}-{it["num"]}">'
+                f'<rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="{sw * 2}" fill="{fill}" stroke="{col}" stroke-width="{sw}"{dash}/>'
+                f"{badge}</g>"
+            )
+        return "".join(out)
+
+    def rail_html(wk: dict[str, Any], prefix: str) -> str:
+        rows = []
+        for it in wk["items"]:
+            cls = "red" if it["status"] == "red" else "green"
+            note = " · absent" if it["absent"] else ""
+            rows.append(
+                f'<div class="ritem" data-k="{prefix}-{it["num"]}">'
+                f'<span class="num {cls}">{it["num"]}</span>'
+                f'<span class="vtxt">{esc(it["label"])}{note}</span></div>'
+            )
+        return "".join(rows)
+
+    css = """
+:root { color-scheme: light dark; --bg: #faf9f5; --card: #ffffff; --ink: #202825; --muted: #545f5c; --line: #d1d3ca; --pill: #eceae0; --hi: #f1efe4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #141817; --card: #1d2321; --ink: #f7f4ea; --muted: #b5c0bc; --line: #343e3a; --pill: #262e2b; --hi: #293330; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--ink); font: 12.5px/1.35 system-ui, -apple-system, sans-serif; padding: 10px 12px; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.title { font-weight: 700; font-size: 13px; }
+.sub { color: var(--muted); font-size: 11.5px; }
+.tabs { display: inline-flex; background: var(--pill); padding: 2px; border-radius: 7px; border: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; color: var(--muted); font: 600 11.5px/1 system-ui, sans-serif; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+.tabs button.active { background: var(--ink); color: var(--bg); }
+.view { display: none; } .view.active { display: block; }
+.split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(195px, 0.85fr); gap: 10px; align-items: start; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.stage { border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.stage svg { display: block; width: 100%; height: auto; }
+.rail { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 7px; display: grid; gap: 3px; }
+.rhead { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 2px 5px 4px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.ritem { display: flex; align-items: center; gap: 7px; font-size: 11.5px; padding: 2px 5px; border-radius: 5px; cursor: pointer; }
+.ritem.hot { background: var(--hi); }
+.num { width: 18px; height: 18px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #0b110f; flex: none; }
+.num.red { background: #ef4444; } .num.green { background: #22c55e; }
+.bgrp { transition: opacity .12s ease; cursor: pointer; }
+svg.dim .bgrp:not(.hot) { opacity: .22; }
+.legend { display: flex; gap: 12px; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.sw { display: inline-block; width: 14px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 5px; }
+"""
+
+    if len(walks) == 1:
+        w0 = walks[0]
+        hdr = f"{esc(w0['title'] or w0['author'])} · {len(w0['items'])} boxes ({w0['red']} red, {w0['green']} green)"
+        body = f"""<div class="bar"><div><span class="title">Visual Walk</span> <span class="sub">· {hdr} · hover any item</span></div></div>
+<div class="split">
+  <div class="stage"><svg id="svg-0" viewBox="0 0 {src_w} {src_h}" xmlns="http://www.w3.org/2000/svg"><image href="{data_uri}" width="{src_w}" height="{src_h}"/>{svg_boxes(w0, "a")}</svg></div>
+  <div class="rail"><div class="rhead">{esc(w0["author"])}</div>{rail_html(w0, "a")}</div>
+</div>"""
+    else:
+        wa, wb = walks[0], walks[1]
+        hdr = f"{esc(wa['author'])} ({len(wa['items'])} boxes) vs {esc(wb['author'])} ({len(wb['items'])} boxes)"
+        body = f"""<div class="bar">
+  <div><span class="title">Independent Walks</span> <span class="sub">· {hdr}</span></div>
+  <div class="tabs">
+    <button class="tbtn active" data-t="side" type="button">Side by Side</button>
+    <button class="tbtn" data-t="both" type="button">Both Borders</button>
+  </div>
+</div>
+<div id="t-side" class="view active"><div class="cols2">
+  <div>
+    <div class="stage"><svg viewBox="0 0 {src_w} {src_h}" xmlns="http://www.w3.org/2000/svg"><image href="{data_uri}" width="{src_w}" height="{src_h}"/>{svg_boxes(wa, "a")}</svg></div>
+    <div class="rail" style="margin-top:6px"><div class="rhead">{esc(wa["author"])} · {wa["red"]} red, {wa["green"]} green</div>{rail_html(wa, "a")}</div>
+  </div>
+  <div>
+    <div class="stage"><svg viewBox="0 0 {src_w} {src_h}" xmlns="http://www.w3.org/2000/svg"><image href="{data_uri}" width="{src_w}" height="{src_h}"/>{svg_boxes(wb, "b")}</svg></div>
+    <div class="rail" style="margin-top:6px"><div class="rhead">{esc(wb["author"])} · {wb["red"]} red, {wb["green"]} green</div>{rail_html(wb, "b")}</div>
+  </div>
+</div></div>
+<div id="t-both" class="view">
+  <div class="legend">
+    <span><i class="sw" style="border-color:#22d3ee"></i>{esc(wa["author"])} ({len(wa["items"])} borders, solid cyan)</span>
+    <span><i class="sw" style="border-color:#f59e0b;border-top-style:dashed"></i>{esc(wb["author"])} ({len(wb["items"])} borders, dashed amber)</span>
+  </div>
+  <div class="stage" style="max-width:640px;margin:0 auto"><svg viewBox="0 0 {src_w} {src_h}" xmlns="http://www.w3.org/2000/svg"><image href="{data_uri}" width="{src_w}" height="{src_h}"/>{svg_boxes(wa, "oa", stroke_override="#22d3ee")}{svg_boxes(wb, "ob", stroke_override="#f59e0b", dashed_all=True)}</svg></div>
+</div>"""
+
+    script = """
+document.querySelectorAll(".tbtn").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tbtn").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "t-" + b.dataset.t));
+});
+function setHot(k) {
+  document.querySelectorAll(".stage svg").forEach(s => {
+    const has = k && s.querySelector(`[data-k="${k}"]`);
+    s.classList.toggle("dim", Boolean(has));
+  });
+  document.querySelectorAll("[data-k]").forEach(el => el.classList.toggle("hot", k !== null && el.dataset.k === k));
+}
+document.querySelectorAll("[data-k]").forEach(el => {
+  el.addEventListener("mouseenter", () => setHot(el.dataset.k));
+  el.addEventListener("mouseleave", () => setHot(null));
+});
+"""
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><style>{css}</style></head><body>{body}<script>{script}</script></body></html>'
+
+
+def cmd_walk(args: argparse.Namespace) -> int:
+    img_path = Path(args.image)
+    out_path = Path(args.output)
+    require_image_output(out_path)
+    img = open_image(img_path)
+    base = flatten(img, bg="checker").convert("RGB")
+
+    if args.grid_only:
+        grid = render_walk_grid(base, step=args.grid_step)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        grid.save(out_path)
+        payload = {"command": "walk", "mode": "grid", "image": str(img_path), "size": list(base.size), "output": str(out_path)}
+        write_json_if(Path(args.json) if args.json else None, payload)
+        print(compact_json(payload))
+        return 0
+
+    if not args.walks or len(args.walks) > 2:
+        raise ProofError("walk expects 1 or 2 walk JSON files (or --grid-only)")
+    walks = [parse_walk_json(Path(w), base.size) for w in args.walks]
+    png = render_walk_png(base, walks)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    png.save(out_path)
+
+    html_out = None
+    if args.html:
+        html_out = Path(args.html)
+        html_out.parent.mkdir(parents=True, exist_ok=True)
+        html_out.write_text(render_walk_html(base, walks), encoding="utf-8")
+
+    payload = {
+        "command": "walk",
+        "mode": "compare" if len(walks) == 2 else "single",
+        "image": str(img_path),
+        "size": list(base.size),
+        "output": str(out_path),
+        "html": str(html_out) if html_out else None,
+        "walks": [
+            {"author": w["author"], "items": len(w["items"]), "red": w["red"], "green": w["green"]}
+            for w in walks
+        ],
+    }
+    write_json_if(Path(args.json) if args.json else None, payload)
+    print(compact_json(payload))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = ProofArgumentParser(
         prog="visual-proof",
@@ -2844,6 +3223,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_pdf.add_argument("--fail-tac", type=float, default=None, help="Fail if max page TAC exceeds this percent (needs CMYK content or --cmyk-profile).")
     p_pdf.add_argument("--json", default=None, help="Override JSON output path (default: <out_dir>/pdf_proof.json).")
     p_pdf.set_defaults(func=cmd_pdf)
+
+    p_walk = sub.add_parser("walk", help="Render an item-by-item visual screen walk (chosen boundaries + 1-5 word red/green) or compare two independent walks side by side.")
+    p_walk.add_argument("image", help="Rendered screenshot image.")
+    p_walk.add_argument("walks", nargs="*", help="1 walk JSON for a single walk, or 2 walk JSONs to compare independently chosen boundaries.")
+    p_walk.add_argument("-o", "--output", required=True, help="Output annotated PNG path.")
+    p_walk.add_argument("--grid-only", action="store_true", help="Output a coordinate grid overlay on the screenshot for measuring box coordinates.")
+    p_walk.add_argument("--grid-step", type=int, default=None, help="Grid line spacing in pixels for --grid-only.")
+    p_walk.add_argument("--html", default=None, help="Optional self-contained hover-synced HTML path (for <agent-embed> or local-url).")
+    p_walk.add_argument("--json", default=None, help="Optional path to write JSON summary.")
+    p_walk.set_defaults(func=cmd_walk)
 
     return parser
 

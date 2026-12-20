@@ -24,6 +24,7 @@ and JSON are still written for diagnosis).
 | `visual-proof sequence <mp4\|dir> -o <dir>` | `pops.png` (sparkline + proof rows), `sequence.json` | Catching single-frame flicker, flashes, and dropped or repeated frames in a render. |
 | `visual-proof cadence <mp4> -o <dir>` | `cadence.png` (novelty strip, red bands, thumbnails of the longest gaps), `cadence.json` | Finding dead air: how long a film goes without anything new appearing, and how much of it shows new picture. |
 | `visual-proof pdf <file.pdf> -o <dir>` | `geometry.png`, per-page PNGs, `pdf_proof.json` (+ `tac.png` when ink coverage is measurable) | Checking interior and reader PDFs for page size against trim + bleed, safe and gutter margins, embedded fonts, bleed white-slivers, and ink coverage. |
+| `visual-proof walk <img.png> <walk.json> [walk2.json] -o <out.png>` | Annotated boundary PNG + optional hover-synced `--html` (+ `--grid-only` coordinate ruler) | Running an item-by-item visual screen walk (chosen boundaries + 1–5 word red/green reads, dashed for absent elements) or comparing two independent walks side by side to expose boundary ambiguities. |
 
 Images are read upright (EXIF orientation applied). Transparency is kept: it
 shows as a checkerboard on sheets and crops, is pasted through its alpha on the
@@ -182,6 +183,27 @@ different page count fails the diff. Two directories are compared by filename; a
 file present on one side only fails the diff. `--allow-unmatched` accepts either
 when pages or files were added or removed on purpose. Inspect the heat-diff
 alongside `changed_pixels`, `max_delta`, and `mean_abs_delta`.
+
+### Visual screen walk (`walk`)
+
+A repeatable building block used across engineering drafts and triad passes to
+make an item-by-item screen read visible — and let a manager/builder and an
+independent reviewer choose their own borders separately before comparing:
+
+```sh
+# 1. Optional pixel coordinate grid so boxes land accurately
+visual-proof walk screen.png --grid-only -o /tmp/grid.png
+
+# 2. Single walk (chosen boundaries + 1-5 word red/green; absent:true draws a dashed box)
+visual-proof walk screen.png walk.json -o /tmp/walk.png --html /tmp/walk.html
+
+# 3. Independent comparison (each author locks their own walk.json BEFORE viewing the other)
+visual-proof walk screen.png manager.json reviewer.json -o /tmp/compare.png --html /tmp/compare.html
+```
+
+`walk.json` holds `{"author": "...", "title": "...", "coords": "px"|"norm1000", "items": [{"box": [x,y,w,h], "status": "red"|"green", "label": "1-5 words", "absent": false}]}`.
+In two-walk mode, differences in *where* each author drew the boxes surface where
+the UI boundaries and visual hierarchy are ambiguous.
 
 ## Falsifiable verification gates
 
