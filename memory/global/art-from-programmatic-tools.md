@@ -23,6 +23,7 @@ When the reply to that began writing a pen renderer from scratch, he added: "Ple
 - Put several distinct, real tools on one small piece, side by side, with a hand-written baseline, and let him pick. He said "explore"; he did not say which tool.
 - Keep the drawing as data: parts joined at pivots, shapes, words, poses, a loop. Then every tool draws the same thing and the pen can change later.
 - Hold each tool to his needs with evidence: two runs with the same hash, one number that changes the result, a second pose made by turning parts, a short loop.
+- For 3D characters and animation, lock silhouette, proportions, gaze, and acting warmth in bare clay or rough line *before* adding high-end fur, shaders, or render polish, and build bespoke programmatic rigs rather than proposing marketplace assets. (On 2026-12-19 in Antigravity `Rose`, Derek reacted to over-rendered fur/shader stills as "at a creepy doll level of polish, like creepy doll compared to pixar cartoon physics standards (i.e. emotion subtly correctly conveyed through every articulation)" and rejected proposing a paid marketplace rig.)
 
 His taste in line: he drew with Paper by FiftyThree when it came out and has one of those drawings on canvas. What he liked is the ink under the filters he later applied: a bold line that swells and tapers over big simple shapes.
 
