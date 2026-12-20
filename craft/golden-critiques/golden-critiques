@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""CLI entrypoint for Derek's canonical Golden Critiques taste library and blind calibration bench."""
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.realpath(__file__))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from golden_critiques import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden Critiques · Canonical UI Taste Specimens</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --surface-subtle: #f2f0e8;
+  --ink: #202825;
+  --muted: #545f5c;
+  --accent: #b84625;
+  --teal: #126966;
+  --line: #d1d3ca;
+  --quote-bg: #f6f3e9;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161a19;
+    --surface: #1e2422;
+    --surface-subtle: #252c29;
+    --ink: #f7f4ea;
+    --muted: #b5c0bc;
+    --accent: #ff9870;
+    --teal: #62c4ba;
+    --line: #36403c;
+    --quote-bg: #1a211f;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 1260px;
+  padding: 0 clamp(16px, 4vw, 44px) 64px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15.5px/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+header.mast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 28px 0 20px;
+  border-bottom: 1px solid var(--ink);
+}
+header.mast h1 {
+  margin: 0;
+  font: 500 clamp(26px, 3.4vw, 38px)/1.08 var(--serif);
+  letter-spacing: -0.04em;
+}
+header.mast p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  max-width: 64ch;
+}
+.meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  text-decoration: none;
+}
+a.pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pill.teal {
+  color: var(--teal);
+  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+}
+article.specimen {
+  padding: 36px 0;
+  border-bottom: 1px solid var(--line);
+}
+.spec-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px 20px;
+  margin-bottom: 18px;
+}
+.spec-head h2 {
+  margin: 0;
+  font: 500 clamp(22px, 2.6vw, 30px)/1.12 var(--serif);
+  letter-spacing: -0.03em;
+}
+.spec-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 36px);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .spec-grid { grid-template-columns: 1fr; }
+}
+.screen-card {
+  position: sticky;
+  top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .screen-card { position: static; }
+}
+.screen-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: #0d1412;
+  cursor: zoom-in;
+}
+.screen-btn img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.screen-caption {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.screen-caption strong {
+  color: var(--ink);
+}
+.section-label {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.quote-stack {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+blockquote.verbatim {
+  margin: 0;
+  padding: 16px 18px;
+  background: var(--quote-bg);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  white-space: pre-wrap;
+  font: 400 14.5px/1.56 var(--sans);
+  color: var(--ink);
+}
+blockquote.verbatim cite {
+  display: block;
+  margin-bottom: 6px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.cards {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.fc-card, .truth-card {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.truth-card {
+  border-left: 3px solid var(--teal);
+}
+.fc-card h3, .truth-card h3 {
+  margin: 0 0 6px;
+  font: 600 15.5px/1.3 var(--sans);
+}
+.fc-card p, .truth-card p {
+  margin: 4px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.fc-card p strong, .truth-card p strong {
+  color: var(--ink);
+}
+.excerpt {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font: italic 13.5px/1.45 var(--serif);
+  color: var(--ink);
+}
+.idiom-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cmd-bar {
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: 12.5px/1.5 var(--mono);
+  overflow-x: auto;
+}
+dialog#lightbox {
+  max-width: 94vw;
+  max-height: 92vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0d1412;
+}
+dialog#lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+dialog#lightbox img {
+  display: block;
+  max-width: 94vw;
+  max-height: 90vh;
+  width: auto;
+  height: auto;
+}
+</style>
+</head>
+<body>
+<header class="mast">
+  <div>
+    <h1>Golden Critiques</h1>
+    <p>Real screenshots paired with Derek’s verbatim critiques and the failure classes they expose. Use these to calibrate UI builders and blind UI critics — never as a literal checklist.</p>
+  </div>
+  <div class="meta-pills">
+    <span class="pill">1 specimen</span>
+    <a class="pill teal" href="https://derekbreden.com/idioms/" target="_blank" rel="noopener">Design idioms ↗</a>
+  </div>
+</header>
+<main>
+<article class="specimen" id="fch-ipad-pitch-bidding"><div class="spec-head"><h2>Family Card House — iPad Pitch bidding table</h2><div class="meta-pills"><span class="pill">familycardhouse</span><span class="pill">iPadOS (landscape)</span><span class="pill">2026-12-20</span></div></div><div class="spec-grid"><div class="screen-card"><button class="screen-btn" type="button" data-zoom="specimens/fch-ipad-pitch-bidding/screen.jpg" aria-label="Zoom screenshot"><img src="specimens/fch-ipad-pitch-bidding/screen.jpg" alt="Family Card House — iPad Pitch bidding table"></button><div class="screen-caption"><strong>Context:</strong> Solo offline 5-handed Pitch on an iPad in landscape. The human player is Dealer and it is their turn to bid after Grandpa bid 6, May bid 7, and Frank and Jo passed. Family Card House is a family card-table app with live video whose core audience includes grandparents playing with grandkids.<div class="idiom-row" style="margin-top:10px"><a class="pill teal" href="https://derekbreden.com/idioms/#shared-focus" target="_blank" rel="noopener">Shared focus ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#exit-friction" target="_blank" rel="noopener">Exit friction ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#visible-absence" target="_blank" rel="noopener">Visible absence ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#diegetic-interface" target="_blank" rel="noopener">Diegetic interface ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#window-chrome" target="_blank" rel="noopener">Window chrome ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#visual-metaphor" target="_blank" rel="noopener">Visual metaphor ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#placeholder" target="_blank" rel="noopener">Placeholder ↗</a></div><div class="cmd-bar">golden-critiques calibrate fch-ipad-pitch-bidding --runner claude</div></div></div><div><p class="section-label">Verbatim critique</p><div class="quote-stack"><blockquote class="verbatim"><cite>Derek · Message 1</cite>We&#x27;re making progress. My first thoughts:
+
+- Where are the players? They aren&#x27;t around the table like I expected.
+- May bid 7 - what on the fresh hell are you telling me the title of this box is? You&#x27;re suggesting very loudly that I need to bid 7? Yes I know you are trying to tell the user what the relevant bid was - super relevant information for them sure, but do I really have to repeat myself that literally putting the text of the goal of what you&#x27;re trying to do in is the laziest possible way to achieve a goal like that and our bar is higher.
+- Games to the top left, okay, wow, is it really just one tap to exit?
+- Pitch in dropdown, oh holy shit it is one tap to exit. or two taps in this case, but like - is it like this when grandpa is in a game? So. Like. It actually is a game. And sure there is a way to pause and get to a settings menu and exit, in my vision of things - but what you have across the entire top bar here is unsettling to say the least, from the perspective of the experience of the naive grandpa here
+- I&#x27;d actually expect the video to be a top tier item to the point that even in this solo mode we can see its absence in the interface, in some sort of disabled way ... perhaps as a clear indicator of what this app is really about
+
+So please, for every single one of those, consider them each an example of a category of concern that I have, and consider the challenges to your approach that this really represents, and try to solve the root causes, and iterate and deliver to me once you have solved the root cause in a way that naturally solved these symptoms I observed among many others.</blockquote><blockquote class="verbatim"><cite>Derek · Message 2</cite>One other tiny point just to add to things not to distract you from your planning - it is okay and good that the video for users is small and the focus is on the cards - that is natural for the experience here where *no one* is the focus of attention - the cards are - that&#x27;s what makes this comfortable I think, in ways socially that other video conferencing things are not - we are an entirely different experience - small videos only (still as high res as we can within that)
+
+Maybe just consider that another bullet to add</blockquote></div><p class="section-label">Failure classes exposed</p><div class="cards"><div class="fc-card"><h3>Spatial mental model broken</h3><p><strong>Observed:</strong> Four opponents sit in a flat horizontal dashboard row at the top while the player&#x27;s hand floats alone at the bottom, instead of people seated around a table.</p><p><strong>Bar:</strong> Arrange people, objects, and state in the physical geometry of the real activity so the screen reads like the place itself rather than an admin strip.</p><div class="excerpt">“Where are the players? They aren&#x27;t around the table like I expected.”</div><div class="idiom-row"><a class="pill teal" href="https://derekbreden.com/idioms/#visual-metaphor" target="_blank" rel="noopener">Visual metaphor ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#diegetic-interface" target="_blank" rel="noopener">Diegetic interface ↗</a></div></div><div class="fc-card"><h3>Literally printing the goal instead of designing the signal</h3><p><strong>Observed:</strong> A modal dialog shouts &#x27;May bid 7&#x27; as its own giant title above buttons 8–13 — reading like a command to bid 7 and repeating information already in the top pill and on May&#x27;s card.</p><p><strong>Bar:</strong> Show active state directly where it belongs (on May&#x27;s seat and the felt) and let the action prompt ask only for the player&#x27;s choice — never paste the requirement into a heading.</p><div class="excerpt">“literally putting the text of the goal of what you&#x27;re trying to do in is the laziest possible way to achieve a goal like that and our bar is higher.”</div><div class="idiom-row"><a class="pill teal" href="https://derekbreden.com/idioms/#diegetic-interface" target="_blank" rel="noopener">Diegetic interface ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#signifier" target="_blank" rel="noopener">Signifier ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#redundant-cues" target="_blank" rel="noopener">Redundant cues ↗</a></div></div><div class="fc-card"><h3>Document chrome inside an active session (zero exit friction)</h3><p><strong>Observed:</strong> &#x27;&lt; Games&#x27; in the top-left corner and a live &#x27;Pitch ▾&#x27; game-switcher dropdown sit directly across the top bar of an active hand, one stray tap from ejecting a naive player.</p><p><strong>Bar:</strong> Once a user is inside an active game or session, strip away casual navigation bars and place exit/switching behind deliberate pause or menu friction.</p><div class="excerpt">“what you have across the entire top bar here is unsettling to say the least, from the perspective of the experience of the naive grandpa here”</div><div class="idiom-row"><a class="pill teal" href="https://derekbreden.com/idioms/#exit-friction" target="_blank" rel="noopener">Exit friction ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#window-chrome" target="_blank" rel="noopener">Window chrome ↗</a></div></div><div class="fc-card"><h3>Core capability disappears completely when offline/solo</h3><p><strong>Observed:</strong> Solo offline mode removes all trace of live video, making the app look like a plain single-player card game with no hint of its real family-table identity.</p><p><strong>Bar:</strong> When a defining capability is temporarily turned off, keep its quiet disabled slot visible so the interface still shows what belongs there.</p><div class="excerpt">“even in this solo mode we can see its absence in the interface, in some sort of disabled way ... perhaps as a clear indicator of what this app is really about”</div><div class="idiom-row"><a class="pill teal" href="https://derekbreden.com/idioms/#visible-absence" target="_blank" rel="noopener">Visible absence ↗</a><a class="pill teal" href="https://derekbreden.com/idioms/#placeholder" target="_blank" rel="noopener">Placeholder ↗</a></div></div><div class="fc-card"><h3>Treating specific observations as the whole task</h3><p><strong>Observed:</strong> Each bullet is easy to patch locally (rename one box, hide one pill) without revisiting the underlying table architecture that produced all five failures.</p><p><strong>Bar:</strong> Read every user critique item as one example of a whole category of concern; fix the root cause in the layout, chrome, and component architecture so the whole class disappears.</p><div class="excerpt">“consider them each an example of a category of concern that I have, and consider the challenges to your approach that this really represents, and try to solve the root causes”</div></div></div><p class="section-label">Product taste truths</p><div class="cards"><div class="truth-card"><h3>Keep participant video small and crisp while the shared cards hold center focus.</h3><p>When nobody&#x27;s face is the stage and the cards hold everyone&#x27;s attention, hanging out stays socially comfortable in a way face-first video calls are not.</p><div class="excerpt">“where *no one* is the focus of attention - the cards are - that&#x27;s what makes this comfortable I think, in ways socially that other video conferencing things are not - we are an entirely different experience - small videos only”</div><div class="idiom-row"><a class="pill teal" href="https://derekbreden.com/idioms/#shared-focus" target="_blank" rel="noopener">Shared focus ↗</a></div></div></div></div></div></article>
+</main>
+<dialog id="lightbox"><img alt=""></dialog>
+<script>
+const dlg = document.getElementById("lightbox");
+const dlgImg = dlg.querySelector("img");
+document.querySelectorAll(".screen-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    dlgImg.src = btn.dataset.zoom;
+    dlg.showModal();
+  });
+});
+dlg.addEventListener("click", () => dlg.close());
+</script>
+</body>
+</html>
