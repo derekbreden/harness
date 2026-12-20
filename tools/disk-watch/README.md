@@ -52,7 +52,7 @@ blocks and delayed reclamation of iCloud copies.
 | Claude closed and no session file in use | In known Claude scratch, Cargo targets with the expected layout, Bomcad test binaries and replaced web preview bundles idle for 3 hours. |
 | Conversation archived | Owned Claude scratch after verifying that no live session shares the ID and the files are idle. Registered worktrees are removed through Git after checking that the retained checkout holds their commits and the worktree has no unique changes. Codex visualizations for archived thread IDs go while Codex is closed, along with the empty date folders they leave. Transcripts and live databases stay. |
 | Cache idle for a day | Unused Clang module cache when compilers are quiet and cached Chrome updater packages when the updater is idle. |
-| Agent temp copy idle for 3 hours | Verified project checkouts, app builds, and disk images in owned top-level `/private/tmp` scratch directories with at least 20 MiB of allocated data. Recent Claude and Codex transcript references, open files, running commands, and mounted images keep a copy in place. |
+| Agent temp copy idle for 3 hours | Verified project checkouts, app builds, and disk images in owned top-level `/private/tmp` scratch directories with at least 20 MiB of allocated data. Recent Claude, Codex, and Antigravity transcript references, open files, running commands, and mounted images keep a copy in place. |
 | After each scan | Rust builds whose package or version is gone from the workspace's `Cargo.lock`. Local crates' re-hashed builds. Local build configurations unused for 3 hours. Incremental caches a newer cache of the same crate replaced 30 minutes ago. |
 | Below `--floor` (30 GiB free) | Everything else that is not the newest of its kind (registry crates' older builds, alternate configurations, younger incremental caches), least recently built first, until `--target` (40 GiB). |
 | Still below `--floor` | Whole unused Rust, SwiftPM and Xcode build folders idle a day outside the protected project (`--repo`, default Bomcad). |
@@ -79,8 +79,19 @@ files, including untracked files, and a permanent checkout that retains its
 commits, refs and reflog history. Git checks leave the index unchanged.
 Linked worktrees, alternate object stores, unfamiliar outputs and evidence
 without a verified source stay. The watcher rechecks activity and file state
-before removing a whole copy. It defers this step when Antigravity or OpenCode
-is running because the recent-reference scan covers Claude and Codex.
+before removing a whole copy. It defers this step while OpenCode is running
+because the recent-reference scan covers Claude, Codex, and Antigravity
+(desktop and CLI).
+
+## Alerts
+
+When a non-dry-run check finishes below `--alert-below` (default `20` GiB free,
+`0` disables) or hits an unexpected error, `disk-watch` sends a macOS
+notification through `osascript`. State lives privately in
+`~/.local/state/disk-watch/alert.json`: repeats wait an hour unless free space
+drops another 5 GiB or crosses below 10 GiB, and low-disk state resets once
+free space recovers to 5 GiB above the threshold. Notifications include only
+counts and status, never paths or secrets.
 
 ## How it finds things
 

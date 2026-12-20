@@ -51,37 +51,78 @@ def mounted_images():
         return None
 
 
-def recent_references(home, paths, cutoff):
-    """Protect top-level temp roots named in recent local Claude or Codex records."""
-    names = {os.fsencode(path.name): path for path in paths}
-    if not names:
-        return set()
-    pattern = re.compile(rb"/(?:private/)?tmp/(" + b"|".join(map(re.escape, names)) + rb")(?![\w.-])")
+def _antigravity_transcripts(home):
+    """Yield local Antigravity desktop and CLI transcripts without following symlinks."""
+    for base in (home / ".gemini/antigravity/brain", home / ".gemini/antigravity-cli/brain"):
+        if base.is_symlink() or not base.is_dir():
+            continue
+        for session in base.iterdir():
+            if session.is_symlink() or not session.is_dir():
+                continue
+            sys_gen = session / ".system_generated"
+            if sys_gen.is_symlink() or not sys_gen.is_dir():
+                continue
+            logs = sys_gen / "logs"
+            if logs.is_symlink() or not logs.is_dir():
+                continue
+            full = logs / "transcript_full.jsonl"
+            compact = logs / "transcript.jsonl"
+            full_info = None
+            try:
+                info = full.lstat()
+                if stat.S_ISREG(info.st_mode) and not (getattr(info, "st_flags", 0) & DATALESS):
+                    full_info = info
+                    yield full, info
+            except FileNotFoundError:
+                pass
+            try:
+                info = compact.lstat()
+                if stat.S_ISREG(info.st_mode) and not (getattr(info, "st_flags", 0) & DATALESS):
+                    if full_info is None or info.st_mtime > full_info.st_mtime:
+                        yield compact, info
+            except FileNotFoundError:
+                pass
+
+
+def _transcripts(home):
     roots = {
         home / ".claude/projects": ("*/*.jsonl", "*/*/subagents/*.jsonl"),
         home / ".codex/sessions": ("*/*/*/rollout-*.jsonl",),
     }
+    for root, globs in roots.items():
+        for glob in globs:
+            for transcript in root.glob(glob):
+                info = transcript.lstat()
+                if stat.S_ISREG(info.st_mode) and not (getattr(info, "st_flags", 0) & DATALESS):
+                    yield transcript, info
+    yield from _antigravity_transcripts(home)
+
+
+def recent_references(home, paths, cutoff):
+    """Protect top-level temp roots named in recent local Claude, Codex or Antigravity records."""
+    names = {os.fsencode(path.name): path for path in paths}
+    if not names:
+        return set()
+    pattern = re.compile(rb"/(?:private/)?tmp/(" + b"|".join(map(re.escape, names)) + rb")(?![\w.-])")
     keep = set()
     try:
-        for root, globs in roots.items():
-            for glob in globs:
-                for transcript in root.glob(glob):
-                    info = transcript.lstat()
-                    if (not stat.S_ISREG(info.st_mode) or getattr(info, "st_flags", 0) & DATALESS
-                            or info.st_mtime < cutoff - MTIME_MARGIN):
+        for transcript, info in _transcripts(home):
+            if info.st_mtime < cutoff - MTIME_MARGIN:
+                continue
+            with transcript.open("rb") as lines:
+                for line in lines:
+                    found = {names[key] for key in pattern.findall(line)} - keep
+                    if not found:
                         continue
-                    with transcript.open("rb") as lines:
-                        for line in lines:
-                            found = {names[key] for key in pattern.findall(line)} - keep
-                            if not found:
-                                continue
-                            try:
-                                stamp = datetime.fromisoformat(json.loads(line)["timestamp"])
-                                if stamp.tzinfo is not None and stamp.timestamp() < cutoff:
-                                    continue
-                            except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
-                                pass
-                            keep.update(found)
+                    try:
+                        record = json.loads(line)
+                        raw_stamp = record.get("timestamp") or record.get("created_at")
+                        stamp = datetime.fromisoformat(raw_stamp)
+                        if stamp.tzinfo is not None and stamp.timestamp() < cutoff:
+                            continue
+                    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+                        pass
+                    keep.update(found)
     except OSError:
         return None
     return keep

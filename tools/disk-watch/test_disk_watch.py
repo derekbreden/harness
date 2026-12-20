@@ -390,6 +390,49 @@ class TempCopyTest(unittest.TestCase):
         result = copies.recent_references(self.root, [self.path, other, unreferenced], self.cutoff)
         self.assertEqual(result, {self.path, other})
 
+    def test_recent_rows_protect_antigravity_desktop_and_cli_paths(self):
+        desktop = self.root / ".gemini/antigravity/brain/session-a/.system_generated/logs"
+        cli = self.root / ".gemini/antigravity-cli/brain/session-b/.system_generated/logs"
+        offloaded = self.root / ".gemini/antigravity/brain/session-c/.system_generated/logs"
+        for folder in (desktop, cli, offloaded):
+            folder.mkdir(parents=True)
+        old = self.cutoff - 5
+        current = self.cutoff + 5
+        cli_copy = self.root / "ux4.Qq1122"
+        old_copy = self.root / "ux5.Qq1122"
+        linked_copy = self.root / "ux6.Qq1122"
+
+        def row(stamp, name, alias):
+            return json.dumps({"created_at": datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                               "content": f"{alias}/{name}/work"}) + "\n"
+
+        (desktop / "transcript_full.jsonl").write_text(
+            row(old, old_copy.name, "/tmp") + row(current, self.path.name, "/private/tmp"))
+        (cli / "transcript.jsonl").write_text(row(current, cli_copy.name, "/tmp"))
+        cloud = self.root / "cloud.jsonl"
+        cloud.write_text(row(current, linked_copy.name, "/tmp"))
+        (offloaded / "transcript_full.jsonl").symlink_to(cloud)
+
+        result = copies.recent_references(self.root, [self.path, cli_copy, old_copy, linked_copy], self.cutoff)
+        self.assertEqual(result, {self.path, cli_copy})
+
+    def test_temp_cleanup_runs_with_antigravity_and_defers_for_opencode(self):
+        unrelated = {str(self.root / "unrelated")}
+        now = self.cutoff + dw.STALE_CONFIG
+        with patch.object(dw, "HOME", self.root), patch.object(dw, "TEMP", self.root), \
+             patch.object(dw, "projects", return_value=[self.project]), \
+             patch.object(dw, "processes", return_value=[(-1, 0, "some-command")]), \
+             patch.object(copies, "mounted_images", return_value=set()), \
+             patch.object(dw, "open_paths", return_value=unrelated), \
+             patch.object(copies, "MIN_COPY_SIZE", 1):
+            ag_notes = []
+            self.assertEqual([p for p, _ in dw.temp_cleanup(now, {"Antigravity"}, unrelated, "some-command", ag_notes)],
+                             [self.path])
+            self.assertEqual(ag_notes, [])
+            oc_notes = []
+            self.assertEqual(list(dw.temp_cleanup(now, {"OpenCode"}, unrelated, "some-command", oc_notes)), [])
+            self.assertEqual(oc_notes, ["agent temp copies deferred while OpenCode is running"])
+
     def test_git_checks_preserve_unique_data_and_leave_index_untouched(self):
         remote = self.root / "origin.git"
         git = copies.git
@@ -573,6 +616,74 @@ class InventoryTest(unittest.TestCase):
             self.assertIn("+10 MiB", report.getvalue())
             self.assertEqual(baseline.read_text(), old)
             self.assertFalse(dw.HISTORY.exists())
+
+
+class AlertTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.history = self.home / "history.jsonl"
+        self.mem = {"swap_used": 4 * dw.GIB, "mem_free_pct": 42}
+
+    def test_low_disk_alerts_with_cooldown_step_drop_and_hysteresis(self):
+        sent = []
+
+        def fake_notify(title, subtitle, body):
+            sent.append((title, subtitle, body))
+            return True
+
+        with patch.object(dw, "HISTORY", self.history), patch.object(dw, "notify", fake_notify):
+            # Above threshold: silent
+            self.assertFalse(dw.maybe_alert_low_disk(1000, 25 * dw.GIB, 85, self.mem, {}, [], 20))
+            self.assertEqual(sent, [])
+            # First drop under 20 GiB: alerts and writes private state
+            self.assertTrue(dw.maybe_alert_low_disk(1100, 18 * dw.GIB, 92, self.mem, {}, [], 20))
+            self.assertEqual(len(sent), 1)
+            self.assertIn("18.0 GiB free", sent[0][1])
+            state_file = self.history.with_name("alert.json")
+            self.assertEqual(state_file.stat().st_mode & 0o077, 0)
+            # Within cooldown and small change: throttled
+            self.assertFalse(dw.maybe_alert_low_disk(1700, 16 * dw.GIB, 93, self.mem, {}, [], 20))
+            # Steep drop (>= 5 GiB below last alerted 18 GiB): re-alerts early
+            self.assertTrue(dw.maybe_alert_low_disk(1800, 12 * dw.GIB, 95, self.mem, {}, [], 20))
+            self.assertEqual(len(sent), 2)
+            # Crossing critical (< 10 GiB from >= 10 GiB): re-alerts immediately
+            self.assertTrue(dw.maybe_alert_low_disk(1900, 9 * dw.GIB, 96, self.mem, {}, [], 20))
+            self.assertEqual(len(sent), 3)
+            # Cooldown elapsed: re-alerts
+            self.assertTrue(dw.maybe_alert_low_disk(1900 + dw.ALERT_COOLDOWN, 9 * dw.GIB, 96, self.mem, {}, [], 20))
+            self.assertEqual(len(sent), 4)
+            # Brief bounce to 22 GiB (< 20 + 5 hysteresis): does not reset alert state
+            self.assertFalse(dw.maybe_alert_low_disk(2000 + dw.ALERT_COOLDOWN, 22 * dw.GIB, 90, self.mem, {}, [], 20))
+            self.assertFalse(dw.maybe_alert_low_disk(2100 + dw.ALERT_COOLDOWN, 19 * dw.GIB, 91, self.mem, {}, [], 20))
+            # Full recovery (>= 25 GiB): resets state so next drop alerts immediately
+            self.assertFalse(dw.maybe_alert_low_disk(2200 + dw.ALERT_COOLDOWN, 26 * dw.GIB, 88, self.mem, {}, [], 20))
+            self.assertTrue(dw.maybe_alert_low_disk(2300 + dw.ALERT_COOLDOWN, 19 * dw.GIB, 91, self.mem, {}, [], 20))
+            self.assertEqual(len(sent), 5)
+            # Disabled when alert_below <= 0
+            self.assertFalse(dw.maybe_alert_low_disk(90000, 5 * dw.GIB, 98, self.mem, {}, [], 0))
+            self.assertEqual(len(sent), 5)
+
+    def test_error_alert_throttles_omits_paths_and_clears_on_success(self):
+        sent = []
+
+        def fake_notify(title, subtitle, body):
+            sent.append((title, subtitle, body))
+            return True
+
+        with patch.object(dw, "HISTORY", self.history), patch.object(dw, "notify", fake_notify):
+            err = RuntimeError("/Users/secret/private/path failed")
+            self.assertTrue(dw.maybe_alert_error(1000, err))
+            self.assertEqual(len(sent), 1)
+            self.assertNotIn("secret", sent[0][2])
+            self.assertIn("RuntimeError", sent[0][2])
+            # Same error within cooldown: throttled
+            self.assertFalse(dw.maybe_alert_error(1500, err))
+            # Successful run clears error state so a subsequent error alerts immediately
+            self.assertFalse(dw.maybe_alert_low_disk(1600, 40 * dw.GIB, 80, self.mem, {}, [], 20))
+            self.assertTrue(dw.maybe_alert_error(1700, err))
+            self.assertEqual(len(sent), 2)
 
 
 if __name__ == "__main__":
