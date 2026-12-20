@@ -1,0 +1,74 @@
+{
+  "slug": "hmicf-3d-printing-search",
+  "title": "3D Printing Cost Calculator — Google Search → Sponsored Ad → Landing",
+  "date": "2026-12-19",
+  "channel": "google-search",
+  "project": "howmuchshouldichargefor.com",
+  "device": "phone",
+  "trigger": "3d printing cost calculator",
+  "entry_path": "dev/howmuchshouldichargefor.com/research/print-studio/flagship/search.html",
+  "source_session": "antigravity:0f7d2c7e-ba0d-4fd4-8b65-92b6ed66dcaf",
+  "public_safe": true,
+  "summary": "The founding Cold Arrival (from bomcad / Expand): an offline Google Search page for '3d printing cost calculator' placing our Sponsored ad and two sitelinks above real competing organic results (Prusa, Omni Calculator, Formlabs, Reddit), clicking straight into the working calculator (with real .gcode.3mf drop). Walking it from the search box immediately caught two structural first-sight defects that builders and story-contaminated blind readers had missed.",
+  "steps": [
+    {
+      "label": "Google Search SERP",
+      "note": "Exact query '3d printing cost calculator' with our Sponsored ad + sitelinks above Prusa, Omni Calculator, Formlabs, and Reddit.",
+      "image": "01-search.jpg"
+    },
+    {
+      "label": "Landing (Post-Wrench #1)",
+      "note": "Clicking the Sponsored ad opens the live calculator stripped back to one print ($2.62) — which immediately exposed Wrench #2 ('what are you asking me for?').",
+      "image": "02-landing-v2.jpg"
+    },
+    {
+      "label": "Door-First Opening (Post-Wrench #2)",
+      "note": "Resulting input-first opening ('What do you have for your print?': 3D file / Slicer numbers / Just an idea) so a cold visitor sees their first move before a pre-computed total.",
+      "image": "03-door-first.jpg"
+    }
+  ],
+  "verbatim_reactions": [
+    {
+      "speaker": "Derek",
+      "text": "Show me the search term to ad to landing page experience here - tell me briefly about your hypothetical as you give me the link to show me that."
+    },
+    {
+      "speaker": "Derek",
+      "text": "This is overwhelming, and that may be necessary, but I think you will find if you do the procedure I asked for interrogating the purpose of each thing from a naive from google perspective, you will see what I see here, which is for example:\n\n- That entire row of content starting with \"Pay myself\" is beyond comprehension"
+    },
+    {
+      "speaker": "Derek",
+      "text": "Yes. More progressive feature disclosure - don't confuse me with things I may not need."
+    },
+    {
+      "speaker": "Derek",
+      "text": "This is much better for the concern I raised.\n\nMy next concern is on the sequence of events you expect the user to be taking - that part of the evaluation.\n\nand within that, the first \"what the hell\" i get is \"okay I see 2.62 is my total but what the hell are you asking me for\"\n\nAnd the mindset I am in, is I don't even know that \"grams\" or \"filament weight\" is a thing *I* might be providing - and so it might be too bad to give  a clear choice \"give us weight or give us file\" or even just what you have now with filament weight far more different, and some affordances and indicator I had not imagined yet that makes it much more obvious \"this is the input you give first and here's how you figure it out\""
+    },
+    {
+      "speaker": "Derek",
+      "text": "might *not* be too bad"
+    }
+  ],
+  "catches": [
+    {
+      "id": "wrench-001-screen1-bloat",
+      "name": "Screen-1 formula bloat & story-contaminated blind reader",
+      "symptom": "Clicking in from Google Search immediately confronted a naive visitor with 'Pay myself [ON · $18/h | OFF · $0] · 22 m hands-on · Printer [Pay off $400 (20 h/wk)]' — and the blind agent missed it because the coordinator leaked the page's invented 8-planter coworker story into its brief.",
+      "fix": "Stripped Screen 1 back to one print behind four closed progressive-disclosure doors, and locked blind briefs structurally to bare {channel, trigger, url, device} only.",
+      "excerpt": "That entire row of content starting with \"Pay myself\" is beyond comprehension"
+    },
+    {
+      "id": "wrench-002-sequence-input-first",
+      "name": "Premature pre-computed total before obvious first user input",
+      "symptom": "Even after removing Screen-1 bloat, arriving cold from Google onto a giant '$2.62' total assumed the visitor already knew 'grams' / 'filament weight' was an input they should provide and where to find it.",
+      "fix": "Replaced the premature answer with 3 unmistakable starting doors ('A 3D file', 'Numbers from my slicer', 'Just an idea') plus visual input affordances before lighting up the cost receipt.",
+      "excerpt": "okay I see 2.62 is my total but what the hell are you asking me for"
+    }
+  ],
+  "lessons": [
+    "Starting on the real Google SERP puts both human and agent evaluators into the exact cold-arrival mindset — exposing cognitive bloat and sequence breaks that inspecting landing.html alone misses.",
+    "Never leak an invented backstory into a blind evaluator's prompt; enforce bare {channel, trigger, url, device} briefs structurally.",
+    "Big typography is not low density: when a secondary feature confuses a cold arrival, tuck it behind progressive disclosure instead of bolting explanation pills onto Screen 1.",
+    "Lead with what the arriving person actually holds in their hands before flashing a giant pre-computed answer for someone else's numbers."
+  ]
+}

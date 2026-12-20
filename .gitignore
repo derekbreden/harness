@@ -4,3 +4,4 @@ __pycache__/
 tools/git-why/target/
 codex/AGENTS.md
 craft/golden-critiques/.local/
+craft/cold-arrival/.local/

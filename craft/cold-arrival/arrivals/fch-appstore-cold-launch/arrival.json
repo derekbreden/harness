@@ -1,0 +1,66 @@
+{
+  "slug": "fch-appstore-cold-launch",
+  "title": "Family Card House — Apple App Store Search → Get → Splash → Welcome",
+  "date": "2026-12-20",
+  "channel": "app-store",
+  "project": "familycardhouse",
+  "device": "phone",
+  "trigger": "Play cards with family",
+  "entry_path": "dev/familycardhouse/bars/ux/arrival/index.html",
+  "source_session": "antigravity:07594408-4a42-45ae-861c-26f91243a6a6",
+  "public_safe": true,
+  "summary": "Live clickable iOS App Store Cold Arrival built to close the gap left by static store composites (familycardhouse / First sight only produced a non-interactive PNG strip and gallery). Walks the exact sequence on an iPhone viewport: searching 'Play cards with family' beside competing card/party apps, tapping Get (download progress ring) → Open, crossing the deep-felt Launch Splash, and landing on the compiled SwiftUI Welcome screen where Play, Always-on house, Join a table, and Pitch's two-step pause menu are genuinely tappable.",
+  "steps": [
+    {
+      "label": "App Store Search",
+      "note": "Query 'Play cards with family' showing Family Card House + 3 compiled screenshots flanked by competing apps (tappable product page or rival listings).",
+      "image": "01-appstore-search.jpg"
+    },
+    {
+      "label": "Get → Download Ring → Open",
+      "note": "Tapping Get runs the iOS circular download progress animation and turns the pill into Open.",
+      "image": "02-get-open.jpg"
+    },
+    {
+      "label": "Native Launch Splash",
+      "note": "Tapping Open crosses the exact #071E18 AccentColor felt launch screen with the Ace-of-Hearts mark.",
+      "image": "03-launch-splash.jpg"
+    },
+    {
+      "label": "Welcome (Cold Launch Home)",
+      "note": "Lands on the compiled SwiftUI Welcome screen: warm-gold Play CTA, borderless informational At your house on felt, elevated cream Always-on house ($20/month), and Join a table.",
+      "image": "04-welcome-home.jpg"
+    },
+    {
+      "label": "First Tap → Play Solo",
+      "note": "Tapping Play reaches all 6 offline games immediately with zero account gate; tapping Pitch enters the live Sunday table with two-step exit friction.",
+      "image": "05-play-solo.jpg"
+    }
+  ],
+  "verbatim_reactions": [
+    {
+      "speaker": "Derek",
+      "text": "I have an agent here that may or may not have provided me with something like that for our apple search store search result -to- get -to- open the app splash screen -to- our welcome screen (where I can click through as the user just like I do for that google search term/result/ad) - and so there is a whole class of these human/user evaluation things I want and I want to pick a good name for it and canonicalize it and document good results of it and I need you to do that."
+    }
+  ],
+  "catches": [
+    {
+      "id": "static-composite-gap",
+      "name": "Static App Store PNG strip cannot test the Get → Splash → Welcome handoff",
+      "symptom": "The First sight session delivered a static App Store search composite (appstore-search-strip.png) and a screenshot gallery (final-proof-gallery.html), leaving Derek unable to click through Get → Open → Splash → Welcome as a real user.",
+      "fix": "Compiled an offline, spoiler-free interactive App Store Cold Arrival via `cold-arrival render` (familycardhouse/bars/ux/arrival/index.html) wiring Get → download ring → Open → Launch Splash → Welcome → Play / Pitch / Always-on house / Join a table while keeping 'At your house' truthfully non-tappable on iPhone.",
+      "excerpt": "apple search store search result -to- get -to- open the app splash screen -to- our welcome screen (where I can click through as the user just like I do for that google search term/result/ad)"
+    },
+    {
+      "id": "blind-play-solo-surprise",
+      "name": "Live blind Codex eval surfaced 'Play → Play solo' & 'tap At your house' friction",
+      "symptom": "Running `cold-arrival eval fch-appstore-cold-launch --runner codex` (bare trigger 'Play cards with family', zero repo context) won the tap over UNO, praised the cozy green launch splash, tapped Play expecting to invite family, paused at 'Play solo' ('Oh. I thought I was going to pick a game and invite my family'), and still wanted to tap 'At your house' once to see what laptop hosting involves.",
+      "fix": "Documented as an active open UX finding for Family Card House's First sight thread — proving the Cold Arrival blind runner catches real arrival-to-first-tap disconnects that static gallery reviews missed."
+    }
+  ],
+  "lessons": [
+    "Static store screenshot composites and HTML proof galleries do not replace clicking through Get → Open → Splash → Welcome in one continuous motion.",
+    "Keep native mobile Cold Arrivals faithful to the compiled app's real affordances (for example, leaving 'At your house' non-tappable on iPhone so figure-ground contrast is tested honestly, and keeping a 2-step pause sheet inside active Pitch play).",
+    "Use ?blind=1 to strip even the outside-the-bezel desktop Start over pill so an isolated blind browser agent sees zero evaluation scaffolding."
+  ]
+}

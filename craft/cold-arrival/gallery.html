@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Cold Arrival — Canonical External-Threshold Evaluations</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --bg: #f6f3ec;
+  --surface: #fbf9f4;
+  --ink: #14181a;
+  --muted: #4b555a;
+  --line: #ddd6c8;
+  --forest: #12483c;
+  --forest-soft: #e6f0ec;
+  --rust: #b84220;
+  --rust-soft: #faeae4;
+}
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  background: #103730; color: #fbf8f0; padding: 36px 28px 32px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+}
+.wrap { max-width: 1240px; margin: 0 auto; }
+.eyebrow {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #a9cfc3; margin-bottom: 8px;
+}
+header h1 { margin: 0 0 10px; font-size: clamp(26px, 3.6vw, 38px); line-height: 1.15; letter-spacing: -0.02em; }
+header p { margin: 0; max-width: 78ch; color: #d5e6df; font-size: 15.5px; }
+.dual-bar {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 22px;
+}
+.dual-pill {
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 12px; padding: 14px 16px;
+}
+.dual-pill strong { display: block; font-size: 14px; color: #fff; margin-bottom: 3px; }
+.dual-pill span { font-size: 13.5px; color: #cde1da; }
+main { padding: 32px 28px 72px; }
+section.sec { margin-bottom: 44px; }
+.sec-title { font-size: 20px; font-weight: 800; margin: 0 0 6px; letter-spacing: -0.015em; }
+.sec-sub { margin: 0 0 18px; color: var(--muted); font-size: 14.5px; }
+.ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.ch-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px;
+}
+.ch-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ch-top code { font-size: 12px; background: #ede8dc; padding: 2px 7px; border-radius: 6px; color: #243033; }
+.ch-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #ebe6db; color: #545c60; }
+.ch-tag.live { background: var(--forest-soft); color: var(--forest); }
+.ch-card h3 { margin: 0 0 6px; font-size: 15.5px; }
+.ch-card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.arrival-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 24px; margin-bottom: 28px; box-shadow: 0 4px 18px rgba(20,24,26,0.04);
+}
+.arrival-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.meta-pill {
+  font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: var(--forest-soft); color: var(--forest);
+}
+.meta-pill.subtle { background: #ece7dc; color: #434c50; font-weight: 600; }
+.arrival-card h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.015em; }
+.trigger-line { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); }
+.trigger-line code { background: #ede8dc; padding: 2px 8px; border-radius: 6px; color: var(--ink); font-weight: 600; }
+.summary { margin: 0; max-width: 72ch; color: #2a3337; }
+.walk-btn {
+  display: inline-flex; align-items: center; gap: 6px; background: var(--forest); color: #fff;
+  text-decoration: none; font-weight: 700; font-size: 14px; padding: 11px 18px; border-radius: 10px;
+  white-space: nowrap;
+}
+.walk-btn:hover { background: #0d362d; }
+.filmstrip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;
+  margin: 22px 0 24px;
+}
+.step-card {
+  margin: 0; background: #f1ede4; border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.step-frame {
+  border-radius: 10px; overflow: hidden; background: #14181a; aspect-ratio: 9 / 17.5;
+  max-height: 410px; margin: 0 auto; width: 100%;
+  display: flex; align-items: center; justify-content: center;
+}
+.step-frame img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.step-placeholder { padding: 16px; color: #dce8e3; font-size: 13px; text-align: center; background: #0c3128; }
+.step-card figcaption { display: flex; flex-direction: column; gap: 2px; }
+.step-num { font-size: 11px; font-weight: 800; color: var(--rust); letter-spacing: 0.06em; }
+.step-card figcaption strong { font-size: 14px; }
+.step-card figcaption small { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.evidence-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.evidence-col h3 { margin: 0 0 12px; font-size: 15.5px; }
+.catch-item {
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;
+}
+.catch-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.catch-pill {
+  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+  background: var(--rust-soft); color: var(--rust);
+}
+.catch-item blockquote {
+  margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--rust);
+  background: #faf6f1; font-size: 13.5px; color: #2b241f; font-style: italic;
+}
+.catch-item p { margin: 4px 0; font-size: 13.5px; color: #2c353a; }
+.lesson-list { margin: 0 0 16px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.cmd-box {
+  background: #f1ede4; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+}
+.cmd-box small { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.cmd-box code { font-size: 12.5px; word-break: break-all; }
+@media (max-width: 860px) {
+  .dual-bar, .evidence-grid { grid-template-columns: 1fr; }
+  header, main { padding-left: 16px; padding-right: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Harness Craft Studio · Cold Arrival</div>
+    <h1>Start outside the door. Click straight in.</h1>
+    <p>A <strong>Cold Arrival</strong> is a clickable, spoiler-free, offline-first entry journey starting on the real external surface where a person begins — among real rivals and ordinary noise — crossing every real transition into the live product.</p>
+    <div class="dual-bar">
+      <div class="dual-pill">
+        <strong>For Derek (Human walkthrough)</strong>
+        <span>Open one <code>localhost:4777</code> URL in Chrome and experience the search, ad, App Store <em>Get → Open → Splash</em>, or text invite first-hand.</span>
+      </div>
+      <div class="dual-pill">
+        <strong>For Blind Evaluator Agents</strong>
+        <span>Walk the exact same zero-spoiler artifact with a structurally bare <code>&#123;channel, trigger, url, device&#125;</code> brief — zero invented story or builder checklist.</span>
+      </div>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <section class="sec">
+      <h2 class="sec-title">Documented Good Results</h2>
+      <p class="sec-sub">Real Cold Arrivals that exposed real first-sight failures — each paired with a live clickable walkthrough.</p>
+      <article class="arrival-card" id="fch-appstore-cold-launch"><div class="arrival-head"><div><div class="meta-row"><span class="meta-pill">Apple App Store Search</span><span class="meta-pill subtle">familycardhouse</span><span class="meta-pill subtle">2026-12-20</span></div><h2>Family Card House — Apple App Store Search → Get → Splash → Welcome</h2><p class="trigger-line">External trigger: <code>Play cards with family</code></p><p class="summary">Live clickable iOS App Store Cold Arrival built to close the gap left by static store composites (familycardhouse / First sight only produced a non-interactive PNG strip and gallery). Walks the exact sequence on an iPhone viewport: searching &#x27;Play cards with family&#x27; beside competing card/party apps, tapping Get (download progress ring) → Open, crossing the deep-felt Launch Splash, and landing on the compiled SwiftUI Welcome screen where Play, Always-on house, Join a table, and Pitch&#x27;s two-step pause menu are genuinely tappable.</p></div><div class="head-cta"><a class="walk-btn" href="http://localhost:4777/dev/familycardhouse/bars/ux/arrival/index.html" target="_blank" rel="noopener">Walk it yourself ↗</a></div></div><div class="filmstrip"><figure class="step-card"><div class="step-frame"><img src="arrivals/fch-appstore-cold-launch/01-appstore-search.jpg" alt="App Store Search"></div><figcaption><span class="step-num">01</span><strong>App Store Search</strong><small>Query &#x27;Play cards with family&#x27; showing Family Card House + 3 compiled screenshots flanked by competing apps (tappable product page or rival listings).</small></figcaption></figure><figure class="step-card"><div class="step-frame"><img src="arrivals/fch-appstore-cold-launch/02-get-open.jpg" alt="Get → Download Ring → Open"></div><figcaption><span class="step-num">02</span><strong>Get → Download Ring → Open</strong><small>Tapping Get runs the iOS circular download progress animation and turns the pill into Open.</small></figcaption></figure><figure class="step-card"><div class="step-frame"><img src="arrivals/fch-appstore-cold-launch/03-launch-splash.jpg" alt="Native Launch Splash"></div><figcaption><span class="step-num">03</span><strong>Native Launch Splash</strong><small>Tapping Open crosses the exact #071E18 AccentColor felt launch screen with the Ace-of-Hearts mark.</small></figcaption></figure><figure class="step-card"><div class="step-frame"><img src="arrivals/fch-appstore-cold-launch/04-welcome-home.jpg" alt="Welcome (Cold Launch Home)"></div><figcaption><span class="step-num">04</span><strong>Welcome (Cold Launch Home)</strong><small>Lands on the compiled SwiftUI Welcome screen: warm-gold Play CTA, borderless informational At your house on felt, elevated cream Always-on house ($20/month), and Join a table.</small></figcaption></figure><figure class="step-card"><div class="step-frame"><img src="arrivals/fch-appstore-cold-launch/05-play-solo.jpg" alt="First Tap → Play Solo"></div><figcaption><span class="step-num">05</span><strong>First Tap → Play Solo</strong><small>Tapping Play reaches all 6 offline games immediately with zero account gate; tapping Pitch enters the live Sunday table with two-step exit friction.</small></figcaption></figure></div><div class="evidence-grid"><div class="evidence-col"><h3>What walking it cold caught</h3><div class="catch-item"><div class="catch-head"><span class="catch-pill">static-composite-gap</span><strong>Static App Store PNG strip cannot test the Get → Splash → Welcome handoff</strong></div><blockquote>“apple search store search result -to- get -to- open the app splash screen -to- our welcome screen (where I can click through as the user just like I do for that google search term/result/ad)”</blockquote><p><strong>What broke:</strong> The First sight session delivered a static App Store search composite (appstore-search-strip.png) and a screenshot gallery (final-proof-gallery.html), leaving Derek unable to click through Get → Open → Splash → Welcome as a real user.</p><p><strong>What changed:</strong> Compiled an offline, spoiler-free interactive App Store Cold Arrival via `cold-arrival render` (familycardhouse/bars/ux/arrival/index.html) wiring Get → download ring → Open → Launch Splash → Welcome → Play / Pitch / Always-on house / Join a table while keeping &#x27;At your house&#x27; truthfully non-tappable on iPhone.</p></div><div class="catch-item"><div class="catch-head"><span class="catch-pill">blind-play-solo-surprise</span><strong>Live blind Codex eval surfaced &#x27;Play → Play solo&#x27; &amp; &#x27;tap At your house&#x27; friction</strong></div><p><strong>What broke:</strong> Running `cold-arrival eval fch-appstore-cold-launch --runner codex` (bare trigger &#x27;Play cards with family&#x27;, zero repo context) won the tap over UNO, praised the cozy green launch splash, tapped Play expecting to invite family, paused at &#x27;Play solo&#x27; (&#x27;Oh. I thought I was going to pick a game and invite my family&#x27;), and still wanted to tap &#x27;At your house&#x27; once to see what laptop hosting involves.</p><p><strong>What changed:</strong> Documented as an active open UX finding for Family Card House&#x27;s First sight thread — proving the Cold Arrival blind runner catches real arrival-to-first-tap disconnects that static gallery reviews missed.</p></div></div><div class="evidence-col"><h3>What held true</h3><ul class="lesson-list"><li>Static store screenshot composites and HTML proof galleries do not replace clicking through Get → Open → Splash → Welcome in one continuous motion.</li><li>Keep native mobile Cold Arrivals faithful to the compiled app&#x27;s real affordances (for example, leaving &#x27;At your house&#x27; non-tappable on iPhone so figure-ground contrast is tested honestly, and keeping a 2-step pause sheet inside active Pitch play).</li><li>Use ?blind=1 to strip even the outside-the-bezel desktop Start over pill so an isolated blind browser agent sees zero evaluation scaffolding.</li></ul><div class="cmd-box"><small>Re-run isolated blind eval</small><code>cold-arrival eval fch-appstore-cold-launch --runner codex</code></div></div></div></article><article class="arrival-card" id="hmicf-3d-printing-search"><div class="arrival-head"><div><div class="meta-row"><span class="meta-pill">Google Search &amp; Paid Ad</span><span class="meta-pill subtle">howmuchshouldichargefor.com</span><span class="meta-pill subtle">2026-12-19</span></div><h2>3D Printing Cost Calculator — Google Search → Sponsored Ad → Landing</h2><p class="trigger-line">External trigger: <code>3d printing cost calculator</code></p><p class="summary">The founding Cold Arrival (from bomcad / Expand): an offline Google Search page for &#x27;3d printing cost calculator&#x27; placing our Sponsored ad and two sitelinks above real competing organic results (Prusa, Omni Calculator, Formlabs, Reddit), clicking straight into the working calculator (with real .gcode.3mf drop). Walking it from the search box immediately caught two structural first-sight defects that builders and story-contaminated blind readers had missed.</p></div><div class="head-cta"><a class="walk-btn" href="http://localhost:4777/dev/howmuchshouldichargefor.com/research/print-studio/flagship/search.html" target="_blank" rel="noopener">Walk it yourself ↗</a></div></div><div class="filmstrip"><figure class="step-card"><div class="step-frame"><img src="arrivals/hmicf-3d-printing-search/01-search.jpg" alt="Google Search SERP"></div><figcaption><span class="step-num">01</span><strong>Google Search SERP</strong><small>Exact query &#x27;3d printing cost calculator&#x27; with our Sponsored ad + sitelinks above Prusa, Omni Calculator, Formlabs, and Reddit.</small></figcaption></figure><figure class="step-card"><div class="step-frame"><img src="arrivals/hmicf-3d-printing-search/02-landing-v2.jpg" alt="Landing (Post-Wrench #1)"></div><figcaption><span class="step-num">02</span><strong>Landing (Post-Wrench #1)</strong><small>Clicking the Sponsored ad opens the live calculator stripped back to one print ($2.62) — which immediately exposed Wrench #2 (&#x27;what are you asking me for?&#x27;).</small></figcaption></figure><figure class="step-card"><div class="step-frame"><img src="arrivals/hmicf-3d-printing-search/03-door-first.jpg" alt="Door-First Opening (Post-Wrench #2)"></div><figcaption><span class="step-num">03</span><strong>Door-First Opening (Post-Wrench #2)</strong><small>Resulting input-first opening (&#x27;What do you have for your print?&#x27;: 3D file / Slicer numbers / Just an idea) so a cold visitor sees their first move before a pre-computed total.</small></figcaption></figure></div><div class="evidence-grid"><div class="evidence-col"><h3>What walking it cold caught</h3><div class="catch-item"><div class="catch-head"><span class="catch-pill">wrench-001-screen1-bloat</span><strong>Screen-1 formula bloat &amp; story-contaminated blind reader</strong></div><blockquote>“That entire row of content starting with &quot;Pay myself&quot; is beyond comprehension”</blockquote><p><strong>What broke:</strong> Clicking in from Google Search immediately confronted a naive visitor with &#x27;Pay myself [ON · $18/h | OFF · $0] · 22 m hands-on · Printer [Pay off $400 (20 h/wk)]&#x27; — and the blind agent missed it because the coordinator leaked the page&#x27;s invented 8-planter coworker story into its brief.</p><p><strong>What changed:</strong> Stripped Screen 1 back to one print behind four closed progressive-disclosure doors, and locked blind briefs structurally to bare {channel, trigger, url, device} only.</p></div><div class="catch-item"><div class="catch-head"><span class="catch-pill">wrench-002-sequence-input-first</span><strong>Premature pre-computed total before obvious first user input</strong></div><blockquote>“okay I see 2.62 is my total but what the hell are you asking me for”</blockquote><p><strong>What broke:</strong> Even after removing Screen-1 bloat, arriving cold from Google onto a giant &#x27;$2.62&#x27; total assumed the visitor already knew &#x27;grams&#x27; / &#x27;filament weight&#x27; was an input they should provide and where to find it.</p><p><strong>What changed:</strong> Replaced the premature answer with 3 unmistakable starting doors (&#x27;A 3D file&#x27;, &#x27;Numbers from my slicer&#x27;, &#x27;Just an idea&#x27;) plus visual input affordances before lighting up the cost receipt.</p></div></div><div class="evidence-col"><h3>What held true</h3><ul class="lesson-list"><li>Starting on the real Google SERP puts both human and agent evaluators into the exact cold-arrival mindset — exposing cognitive bloat and sequence breaks that inspecting landing.html alone misses.</li><li>Never leak an invented backstory into a blind evaluator&#x27;s prompt; enforce bare {channel, trigger, url, device} briefs structurally.</li><li>Big typography is not low density: when a secondary feature confuses a cold arrival, tuck it behind progressive disclosure instead of bolting explanation pills onto Screen 1.</li><li>Lead with what the arriving person actually holds in their hands before flashing a giant pre-computed answer for someone else&#x27;s numbers.</li></ul><div class="cmd-box"><small>Re-run isolated blind eval</small><code>cold-arrival eval hmicf-3d-printing-search --runner codex</code></div></div></div></article>
+    </section>
+
+    <section class="sec">
+      <h2 class="sec-title">The Seven Arrival Channels</h2>
+      <p class="sec-sub">One shared craft standard across web search, app stores, invites, email, installers, and QR scans.</p>
+      <div class="ch-grid"><div class="ch-card"><div class="ch-top"><code>google-search</code><span class="ch-tag live">Exemplar live</span></div><h3>Google Search &amp; Paid Ad</h3><p>Search query → Sponsored ad or organic result among rivals → Live landing &amp; first input</p></div><div class="ch-card"><div class="ch-top"><code>app-store</code><span class="ch-tag live">Exemplar live</span></div><h3>Apple App Store Search</h3><p>App Store query → Listing + 3 screenshots among rivals → Get → Open → Launch splash → Welcome &amp; first tap</p></div><div class="ch-card"><div class="ch-top"><code>play-store</code><span class="ch-tag">Ready</span></div><h3>Google Play Store Search</h3><p>Play Store query → Listing among rivals → Install → Open → Launch splash → Welcome &amp; first tap</p></div><div class="ch-card"><div class="ch-top"><code>text-invite</code><span class="ch-tag">Ready</span></div><h3>Text / Group Chat Invite</h3><p>Incoming text message + link preview bubble → Tap link → Live room or shared page</p></div><div class="ch-card"><div class="ch-top"><code>email-inbox</code><span class="ch-tag">Ready</span></div><h3>Email Inbox</h3><p>Inbox row beside ordinary mail → Open message → Click primary link → Landing screen</p></div><div class="ch-card"><div class="ch-top"><code>desktop-download</code><span class="ch-tag">Ready</span></div><h3>Desktop Web Download &amp; Install</h3><p>Website download click → OS download / DMG / installer prompt → First app launch window</p></div><div class="ch-card"><div class="ch-top"><code>qr-scan</code><span class="ch-tag">Ready</span></div><h3>Physical or Screen QR Scan</h3><p>Camera QR banner → Tap notification → Live room or join flow</p></div></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
