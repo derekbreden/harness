@@ -124,10 +124,12 @@ for proj_dir in "$REPO"/memory/projects/*; do
 done
 
 # 6) Global CLIs under ~/.local/bin/: git-why, jsonl2md, transcript-index, lockbox,
-#    local-url, modal, video-venv, craft-mount, craft studio benches, disk-watch, and walkguard.
+#    local-url, harness-sync, modal, video-venv, craft-mount, craft studio benches,
+#    disk-watch, and walkguard.
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/harness"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
   "$REPO/tools/lockbox/lockbox" "$REPO/tools/local-url/local-url" \
+  "$REPO/tools/harness-sync/harness-sync" \
   "$REPO/tools/walkguard/walkguard" \
   "$REPO/tools/disk-watch/disk-watch" \
   "$REPO/tools/craft-mount/craft-mount" \
@@ -148,6 +150,7 @@ ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
+ln -sfn "$REPO/tools/harness-sync/harness-sync" "$HOME/.local/bin/harness-sync"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
 ln -sfn "$REPO/tools/modal/modal-python" "$HOME/.local/bin/modal-python"
@@ -186,6 +189,7 @@ echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"
 echo "cli      -> ~/.local/bin/local-url"
+echo "cli      -> ~/.local/bin/harness-sync"
 echo "cli      -> ~/.local/bin/craft-mount"
 echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,gerber-check}"
 echo "cli      -> ~/.local/bin/{modal,modal-python,modal-whisper} -> $MODAL_VENV"

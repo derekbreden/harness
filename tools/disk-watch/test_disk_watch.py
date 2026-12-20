@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from datetime import datetime, timezone
 from unittest.mock import patch
 from pathlib import Path
@@ -224,6 +224,62 @@ class ScratchTest(unittest.TestCase):
     def test_short_scratch_id_matches_what_claude_code_uses(self):
         # Observed 2026-12-14: this session id's scratch folder was /private/tmp/claude-501/s/137277494281.
         self.assertEqual(dw.short_scratch_id("90c8d3c7-9948-4f89-b66e-4ec6f28b3550"), "137277494281")
+
+    def test_antigravity_scratch_and_worktree_targets_scanned_and_pruned_safely(self):
+        home = self.workspace / "home"
+        agy = home / ".gemini/antigravity"
+        idle_target = agy / "brain/idle-conv/scratch/app/target"
+        active_target = agy / "brain/active-conv/scratch/target"
+        worktree_target = agy / "worktrees/swarm-worker-1/target"
+        for t in (idle_target, active_target, worktree_target):
+            (t / "debug/build").mkdir(parents=True)
+            (t / ".rustc_info.json").touch()
+            (t / "debug/.cargo-lock").touch()
+        # Non-disposable extra folder inside a scratch target stays protected.
+        guarded_target = agy / "brain/guarded-conv/scratch/target-keep"
+        (guarded_target / "debug/build").mkdir(parents=True)
+        (guarded_target / ".rustc_info.json").touch()
+        (guarded_target / "debug/.cargo-lock").touch()
+        (guarded_target / "custom-data").mkdir()
+
+        with closing(sqlite3.connect(agy / "conversation_summaries.db")) as conn:
+            conn.execute(
+                "CREATE TABLE conversation_summaries "
+                "(conversation_id text PRIMARY KEY, status text, not_fully_idle integer)"
+            )
+            conn.executemany(
+                "INSERT INTO conversation_summaries VALUES (?, ?, ?)",
+                [
+                    ("idle-conv", "CASCADE_RUN_STATUS_IDLE", 0),
+                    ("active-conv", "CASCADE_RUN_STATUS_RUNNING", 1),
+                    ("guarded-conv", "CASCADE_RUN_STATUS_IDLE", 0),
+                ],
+            )
+            conn.commit()
+
+        with patch.object(dw, "HOME", home), patch.object(dw, "DEVELOPER", home / "Developer"), \
+                patch.object(dw, "SCRATCH", home / "no-scratch"), patch.object(dw, "TEMP", home / "no-tmp"):
+            (home / "Developer").mkdir()
+            (home / "no-tmp").mkdir()
+            roots = dw.target_roots()
+            self.assertIn(idle_target, roots)
+            self.assertIn(active_target, roots)
+            self.assertIn(worktree_target, roots)
+
+            future = time.time() + 4 * 3600
+            found = dict(dw.antigravity_scratch_cleanup(future, {"/dev/null"}, "antigravity"))
+            self.assertEqual(found, {idle_target: "idle Antigravity scratch builds"})
+
+            # Open file inside idle-conv protects its scratch target.
+            self.assertEqual(
+                dict(dw.antigravity_scratch_cleanup(future, {str(agy / "brain/idle-conv/notes.md")}, "antigravity")),
+                {},
+            )
+            # Recent (< STALE_CONFIG) scratch target stays.
+            self.assertEqual(
+                dict(dw.antigravity_scratch_cleanup(time.time() + 300, {"/dev/null"}, "antigravity")),
+                {},
+            )
 
 
 class ArchiveCleanupTest(unittest.TestCase):

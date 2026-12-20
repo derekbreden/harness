@@ -2,7 +2,9 @@
 
 Google's Antigravity (desktop app and `agy` CLI) wired to match Claude Code, Codex,
 and OpenCode on this Mac: full local file/command access, shared global rules and
-public global memory, Chrome control through `browse`, and the `relay` skill.
+public global memory, Chrome control through `browse`, `local-url` loopback web previews,
+`harness-sync` parity auditing, the `relay` and `disk` skills, and per-repo mounted
+`craft/` skills (including `voice-led-film`).
 Project-specific MCP servers (such as `homesodamachine`'s `hsm` geometry server)
 live in each repo's `.agents/plugins/`.
 
@@ -18,6 +20,10 @@ Project-specific `MEMORY.md` loading lives in each project's `.agents/rules/memo
 | `rules/chrome.md` | `~/.gemini/config/rules/chrome.md` | always on: `../rules/chrome.md` plus `browse` tool notes |
 | `mcp_config.json` | `~/.gemini/config/mcp_config.json` | `browse` for Derek's Chrome |
 | `../skills/relay` | `~/.gemini/config/skills/relay` | cross-runtime transcript export and peer relay skill |
+| `../skills/disk` | `~/.gemini/config/skills/disk` | Mac disk audit, archive/offload check, and safe cleanup skill |
+| `../tools/local-url` | `~/.local/bin/local-url` + LaunchAgent (`http://localhost:4777`) | live browser links for local HTML/SVG views instead of `file://` |
+| `../tools/harness-sync` | `~/.local/bin/harness-sync` | cross-client parity check/repair (`AGENTS.md`, memory wiring, plugins, reader JSONs) |
+| `../craft/voice-led-film` | `~/.local/bin/voice-led-film` (mounted per-repo via `craft-mount`) | voice-first narrated code-drawn video craft module |
 
 The app reads `mcp_config.json` when it starts; rules and skills load live.
 
@@ -33,6 +39,11 @@ Queued messages use **Send Immediately**
 `config.json`, and `queuedMessages: "send-immediately"` in
 `~/.gemini/antigravity-cli/settings.json`); `Alt+M` queues a single message for
 turn end.
+
+**Browser links:** **Settings → Browser → Open Links In** is set to **External Browser**
+(`"defaultLinkOpenTarget": "external"` in `~/Library/Application Support/antigravity/app_storage.json`)
+so clicking `http://localhost:4777/...` (`local-url`) and external web links opens straight
+in Derek's Chrome instead of the unauthenticated built-in side panel.
 
 ## Chrome
 

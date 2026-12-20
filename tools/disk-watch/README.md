@@ -50,6 +50,7 @@ blocks and delayed reclamation of iCloud copies.
 | When | What |
 | --- | --- |
 | Claude closed and no session file in use | In known Claude scratch, Cargo targets with the expected layout, Bomcad test binaries and replaced web preview bundles idle for 3 hours. |
+| Inactive Antigravity conversation | In `~/.gemini/antigravity*/brain/*/scratch/`, disposable Cargo target directories idle for 3 hours when the conversation is idle in `conversation_summaries.db` and unreferenced. |
 | Conversation archived | Owned Claude scratch after verifying that no live session shares the ID and the files are idle. Registered worktrees are removed through Git after checking that the retained checkout holds their commits and the worktree has no unique changes. Codex visualizations for archived thread IDs go while Codex is closed, along with the empty date folders they leave. Transcripts and live databases stay. |
 | Cache idle for a day | Unused Clang module cache when compilers are quiet and cached Chrome updater packages when the updater is idle. |
 | Agent temp copy idle for 3 hours | Verified project checkouts, app builds, and disk images in owned top-level `/private/tmp` scratch directories with at least 20 MiB of allocated data. Recent Claude, Codex, and Antigravity transcript references, open files, running commands, and mounted images keep a copy in place. |
@@ -101,8 +102,9 @@ counts and status, never paths or secrets.
   state come from `~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json`
   (`cliSessionId`, `lastAssistantCliSessionId`, `isArchived`).
 - **Rust build folders**: `~/Developer/*/target`, `~/Developer/*/*/target`,
-  `~/Developer/*/*/*/src-tauri/target`, Claude Code agent worktrees'
-  `~/Developer/*/.claude/worktrees/*/target`, build folders inside Claude scratch, and `/private/tmp/<project>-*/target` for local projects.
+  `~/Developer/*/*/*/src-tauri/target`, agent worktrees (`~/Developer/*/.{claude,gemini,antigravity}/worktrees/*/target`,
+  `~/.gemini/antigravity/{worktrees,workspaces}/*/target`), build folders inside Claude and Antigravity
+  (`~/.gemini/antigravity*/brain/*/scratch/**/target*`) scratch, and `/private/tmp/<project>-*/target` for local projects.
   Each agent worktree compiles its own build, and much of it shares blocks with
   other builds as APFS clones: on 2026-12-18 two Bomcad agents' worktree builds
   measured 46 GiB allocated and 20 GiB unshared, and removing 9.0 GiB of their
@@ -118,8 +120,8 @@ counts and status, never paths or secrets.
 Regular measurements and cleanup runs append one JSON line to
 `~/.local/state/disk-watch/history.jsonl`. The sparkline shows the last 12 runs.
 The ten-minute LaunchAgent writes its check-ins to
-`~/.local/state/disk-watch/loop.log`. It honors a paused local Disk space
-heartbeat when one is configured. The after-run free space is the actual
-gain measurement, because allocated sizes include shared APFS blocks.
+`~/.local/state/disk-watch/loop.log` and runs independently of any agent app.
+The after-run free space is the actual gain measurement, because allocated sizes
+include shared APFS blocks.
 
 Tests: `python3 test_disk_watch.py`.

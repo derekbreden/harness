@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""Audit and sync cross-client harness parity across ~/Developer repos and local agent configs.
+
+Checks:
+  1. AGENTS.md / CLAUDE.md / GEMINI.md parity across ~/Developer/* git repos (including subdirs).
+  2. Public project memory wiring (.agents/rules/memory-index.md, opencode.jsonc, Claude symlink)
+     for every project under ~/Developer/harness/memory/projects/<project>/.
+  3. Local first-party Antigravity plugin & ~/.local/bin CLI version freshness vs Cargo.toml.
+  4. Stray temporary reader project JSONs in ~/.gemini/config/projects/.
+  5. Orphaned ACTIVE Codex automations in ~/.codex/automations/*/automation.toml.
+  6. Antigravity Open Links In preference (defaultLinkOpenTarget == "external").
+
+Use --check (default) for a read-only audit; --fix repairs safe mechanical drift.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+SKIP_DIRS = frozenset({
+    ".git",
+    "node_modules",
+    "target",
+    ".build",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    ".claude",
+    ".agents",
+    "__pycache__",
+    ".next",
+    ".nuxt",
+    ".cache",
+    "Pods",
+    "DerivedData",
+})
+
+SEMVER_RE = re.compile(r"\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b")
+
+
+def _encode_claude_project(repo_path: Path) -> str:
+    return re.sub(r"[/.]", "-", str(repo_path))
+
+
+def _claude_has_agents_shim(path: Path) -> bool:
+    try:
+        lines = [line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines()]
+    except OSError:
+        return False
+    return any(line == "@AGENTS.md" or line.startswith("@AGENTS.md ") for line in lines)
+
+
+def _strip_jsonc(text: str) -> str:
+    out, i, in_string = [], 0, False
+    while i < len(text):
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\":
+                out.append(text[i + 1:i + 2])
+                i += 1
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+        elif text.startswith("//", i):
+            nl = text.find("\n", i)
+            if nl < 0:
+                break
+            i = nl
+            continue
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = len(text) if end < 0 else end + 2
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+
+
+def _cargo_version(cargo_toml: Path) -> str | None:
+    try:
+        data = tomllib.loads(cargo_toml.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    for section in (data.get("workspace", {}).get("package"), data.get("package")):
+        if isinstance(section, dict) and isinstance(section.get("version"), str):
+            return section["version"].strip()
+    return None
+
+
+def _binary_version(binary: Path) -> str | None:
+    try:
+        proc = subprocess.run(
+            [str(binary), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    match = SEMVER_RE.search(combined)
+    return match.group(1) if match else None
+
+
+def _is_template_dir(repo_dir: Path, subdir: Path) -> bool:
+    rel_parts = subdir.relative_to(repo_dir).parts
+    return "template" in rel_parts or "templates" in rel_parts or "fixtures" in rel_parts
+
+
+def _iter_git_repos(dev_root: Path):
+    if not dev_root.is_dir():
+        return
+    for entry in sorted(dev_root.iterdir()):
+        if entry.name.startswith(".") or not entry.is_dir() or entry.is_symlink():
+            continue
+        if (entry / ".git").exists():
+            yield entry
+
+
+def check_agents_shims(dev_root: Path, harness_dir: Path | None = None, *, fix: bool = False):
+    issues, fixed = [], []
+    harness_claude = (harness_dir / "claude").resolve() if harness_dir else None
+    for repo in _iter_git_repos(dev_root):
+        for dirpath, dirs, files in os.walk(repo):
+            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+            cur = Path(dirpath)
+            if cur != repo and _is_template_dir(repo, cur):
+                dirs[:] = []
+                continue
+            if harness_claude is not None and cur.resolve() == harness_claude:
+                continue
+            has_ag = "AGENTS.md" in files
+            has_cl = "CLAUDE.md" in files
+            has_gm = "GEMINI.md" in files
+            rel = str(cur.relative_to(dev_root))
+
+            if has_ag and not has_cl:
+                cl_path = cur / "CLAUDE.md"
+                if fix:
+                    cl_path.write_text("@AGENTS.md\n", encoding="utf-8")
+                    fixed.append({
+                        "check": "agents_shims",
+                        "path": str(cl_path),
+                        "action": f"created @AGENTS.md shim in {rel}",
+                    })
+                else:
+                    issues.append({
+                        "check": "agents_shims",
+                        "severity": "drift",
+                        "fixable": True,
+                        "path": str(cl_path),
+                        "message": f"{rel}: AGENTS.md has no sibling CLAUDE.md shim (@AGENTS.md)",
+                    })
+            elif has_ag and has_cl and not _claude_has_agents_shim(cur / "CLAUDE.md"):
+                issues.append({
+                    "check": "agents_shims",
+                    "severity": "drift",
+                    "fixable": False,
+                    "path": str(cur / "CLAUDE.md"),
+                    "message": f"{rel}: CLAUDE.md exists beside AGENTS.md without @AGENTS.md import (possible divergence)",
+                })
+            elif has_cl and not has_ag:
+                issues.append({
+                    "check": "agents_shims",
+                    "severity": "drift",
+                    "fixable": False,
+                    "path": str(cur / "CLAUDE.md"),
+                    "message": f"{rel}: CLAUDE.md has no AGENTS.md (invisible to Codex, Antigravity, OpenCode)",
+                })
+
+            if has_gm:
+                issues.append({
+                    "check": "agents_shims",
+                    "severity": "drift",
+                    "fixable": False,
+                    "path": str(cur / "GEMINI.md"),
+                    "message": f"{rel}: stale/conflicting GEMINI.md present (consolidate into AGENTS.md)",
+                })
+    return issues, fixed
+
+
+def check_project_memory(dev_root: Path, harness_dir: Path, home: Path, *, fix: bool = False):
+    issues, fixed = [], []
+    projects_dir = harness_dir / "memory" / "projects"
+    if not projects_dir.is_dir():
+        return issues, fixed
+
+    for proj_dir in sorted(projects_dir.iterdir()):
+        if not proj_dir.is_dir() or proj_dir.name.startswith("."):
+            continue
+        name = proj_dir.name
+        repo = dev_root / name
+        if not repo.is_dir():
+            continue
+
+        mem_ref = f"~/Developer/harness/memory/projects/{name}/MEMORY.md"
+
+        # 1) Antigravity .agents/rules/memory-index.md
+        rule_path = repo / ".agents" / "rules" / "memory-index.md"
+        if not rule_path.exists():
+            if fix:
+                rule_path.parent.mkdir(parents=True, exist_ok=True)
+                rule_path.write_text(
+                    "---\n"
+                    "trigger: always_on\n"
+                    f"description: MEMORY.md, the index of {name}'s public project memory in ~/Developer/harness\n"
+                    "---\n"
+                    f"@[Memory index]({mem_ref})\n",
+                    encoding="utf-8",
+                )
+                fixed.append({
+                    "check": "project_memory",
+                    "path": str(rule_path),
+                    "action": f"created {name}/.agents/rules/memory-index.md",
+                })
+            else:
+                issues.append({
+                    "check": "project_memory",
+                    "severity": "drift",
+                    "fixable": True,
+                    "path": str(rule_path),
+                    "message": f"{name}: missing .agents/rules/memory-index.md for Antigravity",
+                })
+        else:
+            content = rule_path.read_text(encoding="utf-8", errors="replace")
+            if mem_ref not in content and str(proj_dir / "MEMORY.md") not in content:
+                issues.append({
+                    "check": "project_memory",
+                    "severity": "drift",
+                    "fixable": False,
+                    "path": str(rule_path),
+                    "message": f"{name}: .agents/rules/memory-index.md does not reference {mem_ref}",
+                })
+
+        # 2) OpenCode opencode.jsonc
+        oc_path = repo / "opencode.jsonc"
+        if not oc_path.exists():
+            if fix:
+                oc_path.write_text(
+                    json.dumps(
+                        {
+                            "$schema": "https://opencode.ai/config.json",
+                            "instructions": [mem_ref],
+                        },
+                        indent=2,
+                    ) + "\n",
+                    encoding="utf-8",
+                )
+                fixed.append({
+                    "check": "project_memory",
+                    "path": str(oc_path),
+                    "action": f"created {name}/opencode.jsonc",
+                })
+            else:
+                issues.append({
+                    "check": "project_memory",
+                    "severity": "drift",
+                    "fixable": True,
+                    "path": str(oc_path),
+                    "message": f"{name}: missing opencode.jsonc referencing {mem_ref}",
+                })
+        else:
+            try:
+                parsed = json.loads(_strip_jsonc(oc_path.read_text(encoding="utf-8", errors="replace")))
+                instr = parsed.get("instructions", []) if isinstance(parsed, dict) else []
+            except ValueError:
+                instr = []
+            if not (isinstance(instr, list) and any(mem_ref == item or str(proj_dir / "MEMORY.md") == item for item in instr)):
+                issues.append({
+                    "check": "project_memory",
+                    "severity": "drift",
+                    "fixable": False,
+                    "path": str(oc_path),
+                    "message": f"{name}: opencode.jsonc instructions missing {mem_ref}",
+                })
+
+        # 3) Claude project memory symlink
+        encoded = _encode_claude_project(repo)
+        claude_mem = home / ".claude" / "projects" / encoded / "memory"
+        expected = proj_dir.resolve()
+        if claude_mem.is_symlink():
+            try:
+                target_ok = claude_mem.resolve() == expected
+            except OSError:
+                target_ok = False
+            if not target_ok:
+                if fix:
+                    claude_mem.unlink()
+                    claude_mem.symlink_to(proj_dir)
+                    fixed.append({
+                        "check": "project_memory",
+                        "path": str(claude_mem),
+                        "action": f"updated Claude memory symlink for {name}",
+                    })
+                else:
+                    issues.append({
+                        "check": "project_memory",
+                        "severity": "drift",
+                        "fixable": True,
+                        "path": str(claude_mem),
+                        "message": f"{name}: Claude memory symlink points to {os.readlink(claude_mem)} instead of {proj_dir}",
+                    })
+        elif claude_mem.exists():
+            issues.append({
+                "check": "project_memory",
+                "severity": "drift",
+                "fixable": False,
+                "path": str(claude_mem),
+                "message": f"{name}: Claude memory path is a real directory, not a symlink to {proj_dir}",
+            })
+        else:
+            if fix:
+                claude_mem.parent.mkdir(parents=True, exist_ok=True)
+                claude_mem.symlink_to(proj_dir)
+                fixed.append({
+                    "check": "project_memory",
+                    "path": str(claude_mem),
+                    "action": f"linked Claude memory for {name}",
+                })
+            else:
+                issues.append({
+                    "check": "project_memory",
+                    "severity": "drift",
+                    "fixable": True,
+                    "path": str(claude_mem),
+                    "message": f"{name}: missing Claude memory symlink ({claude_mem})",
+                })
+
+    return issues, fixed
+
+
+def check_plugin_freshness(dev_root: Path, home: Path):
+    issues = []
+    plugins_dir = home / ".gemini" / "config" / "plugins"
+    if not plugins_dir.is_dir():
+        return issues
+
+    for plugin_dir in sorted(plugins_dir.iterdir()):
+        if not plugin_dir.is_dir() or plugin_dir.name.startswith("."):
+            continue
+        manifest = plugin_dir / ".antigravity-plugin" / "plugin.json"
+        if not manifest.is_file():
+            continue
+        name = plugin_dir.name
+        cargo_toml = dev_root / name / "Cargo.toml"
+        if not cargo_toml.is_file():
+            continue
+        repo_ver = _cargo_version(cargo_toml)
+        if not repo_ver:
+            continue
+
+        try:
+            plugin_ver = json.loads(manifest.read_text(encoding="utf-8")).get("version")
+        except (OSError, ValueError):
+            plugin_ver = None
+
+        if plugin_ver != repo_ver:
+            issues.append({
+                "check": "plugin_freshness",
+                "severity": "drift",
+                "fixable": False,
+                "path": str(manifest),
+                "message": f"plugin {name}: installed plugin.json is v{plugin_ver} vs {name}/Cargo.toml v{repo_ver}",
+            })
+
+        cli_bin = home / ".local" / "bin" / name
+        if cli_bin.exists() and os.access(cli_bin, os.X_OK):
+            cli_ver = _binary_version(cli_bin)
+            if cli_ver and cli_ver != repo_ver:
+                issues.append({
+                    "check": "plugin_freshness",
+                    "severity": "drift",
+                    "fixable": False,
+                    "path": str(cli_bin),
+                    "message": f"CLI {name}: ~/.local/bin/{name} reports v{cli_ver} vs {name}/Cargo.toml v{repo_ver}",
+                })
+
+    return issues
+
+
+def _project_uris(data: dict) -> list[str]:
+    uris = []
+    resources = (data.get("projectResources") or {}).get("resources") or []
+    for item in resources:
+        if not isinstance(item, dict):
+            continue
+        if isinstance(item.get("folderUri"), str):
+            uris.append(item["folderUri"])
+        git_folder = item.get("gitFolder")
+        if isinstance(git_folder, dict) and isinstance(git_folder.get("folderUri"), str):
+            uris.append(git_folder["folderUri"])
+    return uris
+
+
+def _is_stray_reader_project(data: dict) -> bool:
+    if data.get("sidecar") or data.get("id") == "default-cli-project":
+        return False
+    uris = _project_uris(data)
+    return any(
+        "/private/tmp/" in uri or uri.startswith("file:///tmp/") or "/side-session-notes/" in uri
+        for uri in uris
+    )
+
+
+def check_gemini_projects(home: Path, *, fix: bool = False):
+    issues, fixed = [], []
+    projects_dir = home / ".gemini" / "config" / "projects"
+    if not projects_dir.is_dir():
+        return issues, fixed
+
+    for path in sorted(projects_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not _is_stray_reader_project(data):
+            continue
+        name = data.get("name") or path.stem
+        uris = _project_uris(data)
+        if fix:
+            try:
+                path.unlink()
+                fixed.append({
+                    "check": "gemini_projects",
+                    "path": str(path),
+                    "action": f"removed stray reader project JSON {path.name} ({name})",
+                })
+            except OSError as exc:
+                issues.append({
+                    "check": "gemini_projects",
+                    "severity": "drift",
+                    "fixable": True,
+                    "path": str(path),
+                    "message": f"could not remove stray reader project JSON {path.name}: {exc}",
+                })
+        else:
+            issues.append({
+                "check": "gemini_projects",
+                "severity": "drift",
+                "fixable": True,
+                "path": str(path),
+                "message": f"stray reader project JSON {path.name} ({name}: {', '.join(uris)})",
+            })
+    return issues, fixed
+
+
+def check_codex_automations(home: Path):
+    issues = []
+    auto_dir = home / ".codex" / "automations"
+    if not auto_dir.is_dir():
+        return issues
+
+    for toml_path in sorted(auto_dir.glob("*/automation.toml")):
+        try:
+            data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("status") == "ACTIVE":
+            name = data.get("name") or toml_path.parent.name
+            rrule = data.get("rrule") or ""
+            issues.append({
+                "check": "codex_automations",
+                "severity": "drift",
+                "fixable": False,
+                "path": str(toml_path),
+                "message": f"ACTIVE Codex automation {name!r} ({rrule or 'scheduled'}) at {toml_path}",
+            })
+    return issues
+
+
+def check_antigravity_prefs(home: Path):
+    issues = []
+    storage = home / "Library" / "Application Support" / "antigravity" / "app_storage.json"
+    if not storage.is_file():
+        return issues
+    try:
+        data = json.loads(storage.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return issues
+    target = data.get("defaultLinkOpenTarget")
+    if target != "external":
+        issues.append({
+            "check": "antigravity_prefs",
+            "severity": "warn",
+            "fixable": False,
+            "path": str(storage),
+            "message": f"Antigravity Open Links In is {target or 'built-in (default)'!r}; set Settings -> Browser -> Open Links In -> External Browser",
+        })
+    return issues
+
+
+def run_audit(dev_root: Path, harness_dir: Path, home: Path, *, fix: bool = False) -> dict:
+    issues, fixed = [], []
+    i1, f1 = check_agents_shims(dev_root, harness_dir, fix=fix)
+    issues.extend(i1)
+    fixed.extend(f1)
+
+    i2, f2 = check_project_memory(dev_root, harness_dir, home, fix=fix)
+    issues.extend(i2)
+    fixed.extend(f2)
+
+    issues.extend(check_plugin_freshness(dev_root, home))
+
+    i4, f4 = check_gemini_projects(home, fix=fix)
+    issues.extend(i4)
+    fixed.extend(f4)
+
+    issues.extend(check_codex_automations(home))
+    issues.extend(check_antigravity_prefs(home))
+
+    by_check = {}
+    for item in issues:
+        by_check[item["check"]] = by_check.get(item["check"], 0) + 1
+
+    return {
+        "ok": len(issues) == 0,
+        "fixed": fixed,
+        "issues": issues,
+        "summary": {
+            "fixed_count": len(fixed),
+            "issue_count": len(issues),
+            "fixable_count": sum(1 for item in issues if item.get("fixable")),
+            "by_check": by_check,
+        },
+    }
+
+
+def main(argv=None) -> int:
+    default_harness = Path(__file__).resolve().parent.parent.parent
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="read-only parity audit (default)")
+    mode.add_argument("--fix", action="store_true", help="repair safe mechanical drift (shims, memory wiring, stray reader JSONs)")
+    ap.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    ap.add_argument("--dev-root", type=Path, default=Path.home() / "Developer", help="workspace root (default: ~/Developer)")
+    ap.add_argument("--harness-dir", type=Path, default=default_harness, help="path to harness repo")
+    ap.add_argument("--home", type=Path, default=Path.home(), help="home directory (default: ~)")
+    args = ap.parse_args(argv)
+
+    result = run_audit(
+        args.dev_root.expanduser(),
+        args.harness_dir.expanduser(),
+        args.home.expanduser(),
+        fix=args.fix,
+    )
+
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0 if result["ok"] else 1
+
+    if result["fixed"]:
+        print(f"FIXED ({len(result['fixed'])}):")
+        for item in result["fixed"]:
+            print(f"  [fixed] [{item['check']}] {item['action']}")
+
+    if result["issues"]:
+        print(f"DRIFT ({len(result['issues'])}):")
+        for item in result["issues"]:
+            tag = "fixable" if item.get("fixable") else item.get("severity", "drift")
+            print(f"  [{tag}] [{item['check']}] {item['message']}")
+        fixable = result["summary"]["fixable_count"]
+        if fixable and not args.fix:
+            print(f"\nRun 'harness-sync --fix' to repair {fixable} mechanical item(s).")
+        return 1
+
+    print("harness-sync: clean (0 issues across repos, project memory, plugins, Gemini projects, Codex automations, and Antigravity prefs)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

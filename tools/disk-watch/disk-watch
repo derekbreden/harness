@@ -31,12 +31,14 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
 import time
 import tomllib
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 
 HOME = Path.home()
@@ -48,8 +50,21 @@ SCRATCH = TEMP / f"claude-{os.getuid()}"
 DEVELOPER = HOME / "Developer"
 UPDATER = HOME / "Library/Application Support/Google/GoogleUpdater/crx_cache"
 SESSIONS = HOME / "Library/Application Support/Claude/claude-code-sessions"
-TARGET_GLOBS = ("Developer/*/target", "Developer/*/*/target", "Developer/*/*/*/src-tauri/target",
-                "Developer/*/.claude/worktrees/*/target")
+TARGET_GLOBS = (
+    "Developer/*/target",
+    "Developer/*/*/target",
+    "Developer/*/*/*/src-tauri/target",
+    "Developer/*/.claude/worktrees/*/target",
+    "Developer/*/.gemini/worktrees/*/target",
+    "Developer/*/.antigravity/worktrees/*/target",
+    ".gemini/antigravity/worktrees/*/target",
+    ".gemini/antigravity/worktrees/*/*/target",
+    ".gemini/antigravity/workspaces/*/target",
+    ".gemini/antigravity/workspaces/*/*/target",
+    ".gemini/worktrees/*/target",
+    ".gemini/worktrees/*/*/target",
+)
+ANTIGRAVITY_ROOTS = (".gemini/antigravity", ".gemini/antigravity-cli")
 STALE_GLOBS = ("Developer/*/app/Packages/*/.build", "Developer/*/app/build/DerivedData")
 STALE_AFTER = 24 * 3600
 STALE_CONFIG = 3 * 3600
@@ -320,12 +335,79 @@ def temporary_targets():
                 yield target
 
 
+def antigravity_targets():
+    """Rust target folders nested inside Antigravity desktop/CLI brain/*/scratch trees."""
+    for rel in ANTIGRAVITY_ROOTS:
+        brain = HOME / rel / "brain"
+        if brain.is_symlink() or not brain.is_dir() or not owned(brain):
+            continue
+        for session in brain.iterdir():
+            if session.is_symlink() or not session.is_dir() or not owned(session):
+                continue
+            scratch = session / "scratch"
+            if scratch.is_symlink() or not scratch.is_dir() or not owned(scratch):
+                continue
+            for pattern in ("target*", "*/target*", "*/*/target*"):
+                for path in scratch.glob(pattern):
+                    if path.is_dir() and not path.is_symlink() and owned(path) and is_target(path):
+                        yield path
+
+
+def _antigravity_active_ids(app_dir):
+    """Active conversation ids from Antigravity's DB, or None if DB exists but cannot be read."""
+    db_path = app_dir / "conversation_summaries.db"
+    if not db_path.exists():
+        return set()
+    try:
+        with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=1)) as conn:
+            rows = conn.execute(
+                "SELECT conversation_id FROM conversation_summaries "
+                "WHERE status = 'CASCADE_RUN_STATUS_RUNNING' OR COALESCE(not_fully_idle, 0) != 0"
+            ).fetchall()
+        return {row[0] for row in rows if row and row[0]}
+    except (OSError, sqlite3.Error):
+        return None
+
+
+def antigravity_scratch_cleanup(now, opened, commands):
+    """Prune idle disposable Rust target directories inside inactive Antigravity brain scratch."""
+    if not opened or not commands:
+        return
+    cutoff = now - STALE_CONFIG
+    for rel in ANTIGRAVITY_ROOTS:
+        app_dir = HOME / rel
+        brain = app_dir / "brain"
+        if brain.is_symlink() or not brain.is_dir() or not owned(brain):
+            continue
+        active = _antigravity_active_ids(app_dir)
+        if active is None:
+            continue
+        for session in brain.iterdir():
+            if session.is_symlink() or not session.is_dir() or not owned(session):
+                continue
+            if session.name in active or references(session, opened, commands):
+                continue
+            scratch = session / "scratch"
+            if scratch.is_symlink() or not scratch.is_dir() or not owned(scratch):
+                continue
+            seen = set()
+            for pattern in ("target*", "*/target*", "*/*/target*"):
+                for path in scratch.glob(pattern):
+                    if path in seen or any(parent in seen for parent in path.parents):
+                        continue
+                    if (path.is_dir() and not path.is_symlink() and disposable_target(path)
+                            and not references(path, opened, commands) and idle_tree(path, cutoff)):
+                        seen.add(path)
+                        yield path, "idle Antigravity scratch builds"
+
+
 def target_roots():
     roots = set()
     for pattern in TARGET_GLOBS:
         roots.update(p for p in HOME.glob(pattern) if owned(p) and is_target(p))
     for pattern in ("s/*/scratchpad/*", "s/*/scratchpad/*/*", "-*/*/scratchpad/*", "-*/*/scratchpad/*/*"):
         roots.update(p for p in SCRATCH.glob(pattern) if p.is_dir() and owned(p) and is_target(p))
+    roots.update(antigravity_targets())
     roots.update(temporary_targets())
     return sorted(roots)
 
@@ -641,6 +723,7 @@ def cleanup_archives(scratch, apps, opened, commands, take, dry_run):
 
 def stale_folders(roots, now, repo, opened, commands):
     """Only whole, idle build trees outside the live project and scratch folders."""
+    agy_brains = [HOME / rel / "brain" for rel in ANTIGRAVITY_ROOTS]
     for root in roots:
         if root.is_relative_to(SCRATCH) or root.is_relative_to(repo):
             continue
@@ -648,6 +731,12 @@ def stale_folders(roots, now, repo, opened, commands):
             workspace = DEVELOPER / root.relative_to(DEVELOPER).parts[0]
         else:
             workspace = root.parent
+            for brain in agy_brains:
+                if root.is_relative_to(brain):
+                    parts = root.relative_to(brain).parts
+                    if parts:
+                        workspace = brain / parts[0]
+                    break
         if not references(workspace, opened, commands) and disposable_target(root) and idle_tree(root, now - STALE_AFTER):
             yield root
     for pattern in STALE_GLOBS:
@@ -927,6 +1016,7 @@ def _run_watch(args):
             cleanup_archives(scratch, apps, opened, running, take, args.dry_run)
             scratch_left = [item for item in scratch if item["path"] not in removed]
             for candidates in (scratch_cleanup(scratch_left, now, apps, opened, running),
+                               antigravity_scratch_cleanup(now, opened, running),
                                idle_caches(now, opened, running)):
                 for path, why in candidates:
                     size = path.lstat().st_blocks * 512 if path.is_file() else du(path)
