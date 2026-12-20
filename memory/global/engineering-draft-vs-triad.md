@@ -42,19 +42,18 @@ Across `howmuchshouldichargefor.com`, `browser-tools`, `familycardhouse`, and
 2. **Engineer** — owns real logic, state invariants, performance, and tactile
    execution.
 3. **Insider-User** *(Derek's refined name for the interchangeable "third leg",
-   2026-12-20)* — *"third-leg might be better classifed as
-   'industry-insider-user' or some other phrase .. but like 'insider-user'
-   maybe? or ... 'product manager' is fine I guess, but it's somebody who \*is\*
-   our user, and has professional skills that can connect to the
-   design/engineer team and guide their 'high polish' towards 'correct ux for
-   the user at hand'"*
-   - Changes with the job: a working trade seller for a pricing calculator
-     (`howmuchshouldichargefor.com`), a Sunday family Pitch host/player sitting
-     in Grandpa's chair (`familycardhouse`), a working machinist/planner
-     (`bomcad`).
-   - Bridges lived domain reality to Design + Engineering so high visual polish
-     serves the actual person rather than drifting into generic software
-     templates or engineer aesthetics.
+   2026-12-20; confirmed verbatim with `"Correct"`)* — *"third-leg might be
+   better classifed as 'industry-insider-user' or some other phrase .. but like
+   'insider-user' maybe? or ... 'product manager' is fine I guess, but it's
+   somebody who \*is\* our user, and has professional skills that can connect to
+   the design/engineer team and guide their 'high polish' towards 'correct ux
+   for the user at hand'"*
+   - **Confirmed formulation** (Derek replied `"Correct"`, 2026-12-20): someone
+     who *is* the actual user and has the professional craft to bridge to Design
+     + Engineering and steer their high polish toward correct UX for the user at
+     hand — e.g., a working trade seller on `howmuchshouldichargefor.com`, a
+     Sunday family Pitch host/player sitting in Grandpa's chair on
+     `familycardhouse`, or a working machinist/planner on `bomcad`.
 
 ## How this connects across repos
 
