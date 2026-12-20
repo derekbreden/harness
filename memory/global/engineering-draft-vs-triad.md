@@ -63,11 +63,24 @@ Across `howmuchshouldichargefor.com`, `browser-tools`, `familycardhouse`, and
   Phase 1 (**Engineering Draft**, judged at the draft bar) and Phase 2 (**Triad
   Redesign**, judged at the triad bar), **The Walk** splits into two independent
   passes using `visual-proof walk`:
-  1. **Worker Walk** — the builder/triad draws its own item borders + 1–5 word
-     red/green reads and fixes its own reds before handing up the locked asset.
-  2. **Manager Walk** — independently draws its own borders cold *before*
-     opening the Worker asset, then compares the two border maps so boundary
-     disagreements surface UX ambiguities.
+  1. **Worker Walk** — the builder/triad draws one box per distinct control in
+     chrome/overlays, tags origin (`kind`: `room`, `distance`, `pole-a`, or
+     `pole-b`), writes a 1–5 word plain-purpose label (*"What is this for?"*,
+     never empty styling praise like `"calm"` or `"quiet"`), fixes obvious reds
+     it spots, and hands up a **fresh walk + honest reads** (never cloning
+     Pass N−1's JSON or rubber-stamping 0 red).
+  2. **Cold Manager Walk (`visual-proof walk --blind`)** — an isolated cold
+     walker sees ONLY the clean screenshot, coordinate grid, and a 1-sentence
+     human scene (zero builder rubric or Worker boxes), running two explicit
+     beats: **Beat 1 (Insider-User)** checks decoding, Pole A clutter, Pole B
+     costume, and 5-second look-away recovery *before* **Beat 2 (Designer)**
+     checks pixel craft. Only after locking its own borders does it compare
+     against the Worker asset (`--compare`) to surface mega-box lumps, verdict
+     flips, and absent gaps.
+  - **What to walk:** walk **lived mid-action moments** (multi-piece active play,
+    hard edge-case symbols like both Jokers) and **every newly built secondary
+    surface** (e.g., a 3-round Score Pad) — never freeze the walk set on clean
+    setup screens.
 - **Checkpoint -> blank-canvas triad spikes:** Preserve the working engineering
   draft as a checkpoint, then let a fresh triad (or parallel triads) build
   tailored UX from the ground up — see

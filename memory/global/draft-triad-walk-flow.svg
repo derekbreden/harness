@@ -48,7 +48,7 @@
 
   <!-- Title -->
   <text x="12" y="18" class="t-title">Draft → Triad (Zoomed)</text>
-  <text x="204" y="18" class="t-sub">Worker Walk (Pass 1) vs. Manager Walk (Pass 2: cold borders → compare)</text>
+  <text x="204" y="18" class="t-sub">Worker Walk (Pass 1: origin + purpose) vs. Cold Manager Walk (Pass 2: need &amp; meaning → craft → compare)</text>
 
   <!-- Swimlane backgrounds -->
   <rect x="10" y="30" width="920" height="160" rx="10" fill="var(--lane)" stroke="var(--stroke)" stroke-width="1"/>
@@ -67,29 +67,29 @@
   <text x="105" y="121" class="t-node">Engineering Draft</text>
   <text x="105" y="138" class="t-sm">Engineer · real logic</text>
 
-  <path d="M182 125H222" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
+  <path d="M182 125H216" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
 
-  <rect x="226" y="96" width="144" height="58" rx="9" fill="var(--worker-bg)" stroke="var(--worker-bd)" stroke-width="2"/>
+  <rect x="220" y="96" width="156" height="58" rx="9" fill="var(--worker-bg)" stroke="var(--worker-bd)" stroke-width="2"/>
   <text x="298" y="120" class="t-node t-worker">Worker Walk</text>
-  <text x="298" y="137" class="t-sm t-worker">Own borders + 1–5w</text>
+  <text x="298" y="137" class="t-sm t-worker">1-ctrl boxes · kind · purpose</text>
 
   <path d="M298 96V70H105V91" fill="none" stroke="var(--red)" stroke-width="1.7" marker-end="url(#arr-red)"/>
-  <text x="201" y="65" class="t-red">Red → fix &amp; re-walk</text>
+  <text x="201" y="65" class="t-red">Red → fix &amp; fresh walk</text>
 
   <path d="M298 154V234" fill="none" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
-  <rect x="244" y="177" width="108" height="17" rx="8" fill="var(--bg)" stroke="var(--green)" stroke-width="1"/>
-  <text x="298" y="189" class="t-green" style="font-size:9.5px">All green + asset</text>
+  <rect x="228" y="177" width="140" height="17" rx="8" fill="var(--bg)" stroke="var(--green)" stroke-width="1"/>
+  <text x="298" y="189" class="t-green" style="font-size:9.5px">Fresh walk + honest reads</text>
 
-  <rect x="210" y="238" width="176" height="66" rx="9" fill="var(--mgr-bg)" stroke="var(--mgr-bd)" stroke-width="2"/>
-  <text x="298" y="261" class="t-node t-mgr">Manager Walk</text>
-  <text x="298" y="277" class="t-sm t-mgr">1. Draw own borders cold</text>
-  <text x="298" y="292" class="t-sm t-mgr">2. Compare vs. Worker asset</text>
+  <rect x="204" y="238" width="188" height="66" rx="9" fill="var(--mgr-bg)" stroke="var(--mgr-bd)" stroke-width="2"/>
+  <text x="298" y="261" class="t-node t-mgr">Cold Manager Walk</text>
+  <text x="298" y="277" class="t-sm t-mgr">1. Cold: need &amp; meaning → craft</text>
+  <text x="298" y="292" class="t-sm t-mgr">2. Compare lumps &amp; flips</text>
 
   <path d="M298 304V336H105V159" fill="none" stroke="var(--red)" stroke-width="1.8" marker-end="url(#arr-red)"/>
   <text x="201" y="330" class="t-red">Red or border diff → fix</text>
 
-  <path d="M386 271H422" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
-  <text x="404" y="263" class="t-green" style="font-size:9.5px">Clean</text>
+  <path d="M392 271H422" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
+  <text x="407" y="263" class="t-green" style="font-size:9.5px">Clean</text>
 
   <rect x="426" y="251" width="92" height="40" rx="20" fill="var(--surface)" stroke="var(--green)" stroke-width="2"/>
   <text x="472" y="275" class="t-node" style="font-size:11.5px">Checkpoint</text>
@@ -101,27 +101,27 @@
   <text x="590" y="120" class="t-node t-teal">Triad Redesign</text>
   <text x="590" y="137" class="t-sm t-teal">Designer · Eng · Insider-User</text>
 
-  <path d="M672 125H706" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
+  <path d="M672 125H700" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
 
-  <rect x="710" y="96" width="144" height="58" rx="9" fill="var(--worker-bg)" stroke="var(--worker-bd)" stroke-width="2"/>
+  <rect x="704" y="96" width="156" height="58" rx="9" fill="var(--worker-bg)" stroke="var(--worker-bd)" stroke-width="2"/>
   <text x="782" y="120" class="t-node t-worker">Worker Walk</text>
-  <text x="782" y="137" class="t-sm t-worker">Own borders + 1–5w</text>
+  <text x="782" y="137" class="t-sm t-worker">1-ctrl boxes · kind · purpose</text>
 
   <path d="M782 96V70H590V91" fill="none" stroke="var(--red)" stroke-width="1.7" marker-end="url(#arr-red)"/>
-  <text x="686" y="65" class="t-red">Red → fix &amp; re-walk</text>
+  <text x="686" y="65" class="t-red">Red → fix &amp; fresh walk</text>
 
   <path d="M782 154V234" fill="none" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
-  <rect x="728" y="177" width="108" height="17" rx="8" fill="var(--bg)" stroke="var(--green)" stroke-width="1"/>
-  <text x="782" y="189" class="t-green" style="font-size:9.5px">All green + asset</text>
+  <rect x="712" y="177" width="140" height="17" rx="8" fill="var(--bg)" stroke="var(--green)" stroke-width="1"/>
+  <text x="782" y="189" class="t-green" style="font-size:9.5px">Fresh walk + honest reads</text>
 
-  <rect x="694" y="238" width="176" height="66" rx="9" fill="var(--mgr-bg)" stroke="var(--mgr-bd)" stroke-width="2"/>
-  <text x="782" y="261" class="t-node t-mgr">Manager Walk</text>
-  <text x="782" y="277" class="t-sm t-mgr">1. Draw own borders cold</text>
-  <text x="782" y="292" class="t-sm t-mgr">2. Compare vs. Worker asset</text>
+  <rect x="688" y="238" width="188" height="66" rx="9" fill="var(--mgr-bg)" stroke="var(--mgr-bd)" stroke-width="2"/>
+  <text x="782" y="261" class="t-node t-mgr">Cold Manager Walk</text>
+  <text x="782" y="277" class="t-sm t-mgr">1. Cold: need &amp; meaning → craft</text>
+  <text x="782" y="292" class="t-sm t-mgr">2. Compare lumps &amp; flips</text>
 
   <path d="M782 304V336H590V159" fill="none" stroke="var(--red)" stroke-width="1.8" marker-end="url(#arr-red)"/>
   <text x="686" y="330" class="t-red">Red or border diff → fix approach</text>
 
-  <path d="M870 271H918" stroke="var(--green)" stroke-width="2.2" marker-end="url(#arr-green)"/>
-  <text x="894" y="262" class="t-green" style="font-size:9.5px">Clean</text>
+  <path d="M876 271H918" stroke="var(--green)" stroke-width="2.2" marker-end="url(#arr-green)"/>
+  <text x="897" y="262" class="t-green" style="font-size:9.5px">Clean</text>
 </svg>
