@@ -57,6 +57,17 @@ Across `howmuchshouldichargefor.com`, `browser-tools`, `familycardhouse`, and
 
 ## How this connects across repos
 
+![Draft to Triad Walk Flow](draft-triad-walk-flow.svg)
+
+- **Two-pass Walk in both phases (`draft-triad-walk-flow.svg`):** Across both
+  Phase 1 (**Engineering Draft**, judged at the draft bar) and Phase 2 (**Triad
+  Redesign**, judged at the triad bar), **The Walk** splits into two independent
+  passes using `visual-proof walk`:
+  1. **Worker Walk** — the builder/triad draws its own item borders + 1–5 word
+     red/green reads and fixes its own reds before handing up the locked asset.
+  2. **Manager Walk** — independently draws its own borders cold *before*
+     opening the Worker asset, then compares the two border maps so boundary
+     disagreements surface UX ambiguities.
 - **Checkpoint -> blank-canvas triad spikes:** Preserve the working engineering
   draft as a checkpoint, then let a fresh triad (or parallel triads) build
   tailored UX from the ground up — see

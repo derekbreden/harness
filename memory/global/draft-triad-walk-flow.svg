@@ -1,0 +1,127 @@
+<svg viewBox="0 0 940 370" width="940" height="370" xmlns="http://www.w3.org/2000/svg">
+  <title>Engineering Draft to Triad Redesign flow with Worker Walk and Manager Walk</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #faf9f5; --surface: #ffffff; --lane: #f3f1e9; --ink: #1e2724; --muted: #5a6662;
+      --line: #8f9b96; --stroke: #c4c9c2;
+      --teal-bg: #e7f4f2; --teal-bd: #126966; --teal-tx: #0e5350;
+      --worker-bg: #e8f6fa; --worker-bd: #0e8aa3; --worker-tx: #0b687b;
+      --mgr-bg: #fdf1ed; --mgr-bd: #b84625; --mgr-tx: #9c381a;
+      --red: #d13b2e; --green: #1e874b;
+      --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141817; --surface: #1e2422; --lane: #181e1c; --ink: #f5f2e8; --muted: #a6b2ae;
+        --line: #72827d; --stroke: #394440;
+        --teal-bg: #152b28; --teal-bd: #4db8ad; --teal-tx: #7ce0d5;
+        --worker-bg: #14272e; --worker-bd: #38bdf8; --worker-tx: #7dd3fc;
+        --mgr-bg: #2c1c17; --mgr-bd: #f0845d; --mgr-tx: #ffa585;
+        --red: #f26357; --green: #34c772;
+      }
+    }
+    .t-title { font: 700 14.5px var(--serif); fill: var(--ink); }
+    .t-sub { font: 500 10.5px system-ui, -apple-system, sans-serif; fill: var(--muted); }
+    .t-lane { font: 700 10px system-ui, -apple-system, sans-serif; letter-spacing: .12em; fill: var(--muted); }
+    .t-node { font: 700 12.5px system-ui, -apple-system, sans-serif; fill: var(--ink); text-anchor: middle; }
+    .t-sm { font: 500 10px system-ui, -apple-system, sans-serif; fill: var(--muted); text-anchor: middle; }
+    .t-worker { fill: var(--worker-tx); }
+    .t-mgr { fill: var(--mgr-tx); }
+    .t-teal { fill: var(--teal-tx); }
+    .t-red { font: 700 10px system-ui, sans-serif; fill: var(--red); text-anchor: middle; }
+    .t-green { font: 700 10px system-ui, sans-serif; fill: var(--green); text-anchor: middle; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="var(--line)"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="var(--red)"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="var(--green)"/>
+    </marker>
+  </defs>
+
+  <rect width="940" height="370" fill="var(--bg)"/>
+
+  <!-- Title -->
+  <text x="12" y="18" class="t-title">Draft → Triad (Zoomed)</text>
+  <text x="204" y="18" class="t-sub">Worker Walk (Pass 1) vs. Manager Walk (Pass 2: cold borders → compare)</text>
+
+  <!-- Swimlane backgrounds -->
+  <rect x="10" y="30" width="920" height="160" rx="10" fill="var(--lane)" stroke="var(--stroke)" stroke-width="1"/>
+  <text x="24" y="48" class="t-lane">WORKER</text>
+
+  <rect x="10" y="200" width="920" height="160" rx="10" fill="var(--lane)" stroke="var(--stroke)" stroke-width="1"/>
+  <text x="24" y="218" class="t-lane">MANAGER</text>
+
+  <!-- Vertical phase divider between Draft and Triad -->
+  <line x1="472" y1="36" x2="472" y2="354" stroke="var(--stroke)" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <text x="240" y="48" class="t-sm" style="font-weight:700;letter-spacing:.08em">PHASE 1 · ENGINEERING DRAFT</text>
+  <text x="702" y="48" class="t-sm" style="font-weight:700;letter-spacing:.08em">PHASE 2 · TRIAD REDESIGN</text>
+
+  <!-- LEFT HALF: DRAFT -->
+  <rect x="28" y="96" width="154" height="58" rx="9" fill="var(--surface)" stroke="var(--stroke)" stroke-width="1.6"/>
+  <text x="105" y="121" class="t-node">Engineering Draft</text>
+  <text x="105" y="138" class="t-sm">Engineer · real logic</text>
+
+  <path d="M182 125H222" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <rect x="226" y="96" width="144" height="58" rx="9" fill="var(--worker-bg)" stroke="var(--worker-bd)" stroke-width="2"/>
+  <text x="298" y="120" class="t-node t-worker">Worker Walk</text>
+  <text x="298" y="137" class="t-sm t-worker">Own borders + 1–5w</text>
+
+  <path d="M298 96V70H105V91" fill="none" stroke="var(--red)" stroke-width="1.7" marker-end="url(#arr-red)"/>
+  <text x="201" y="65" class="t-red">Red → fix &amp; re-walk</text>
+
+  <path d="M298 154V234" fill="none" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
+  <rect x="244" y="177" width="108" height="17" rx="8" fill="var(--bg)" stroke="var(--green)" stroke-width="1"/>
+  <text x="298" y="189" class="t-green" style="font-size:9.5px">All green + asset</text>
+
+  <rect x="210" y="238" width="176" height="66" rx="9" fill="var(--mgr-bg)" stroke="var(--mgr-bd)" stroke-width="2"/>
+  <text x="298" y="261" class="t-node t-mgr">Manager Walk</text>
+  <text x="298" y="277" class="t-sm t-mgr">1. Draw own borders cold</text>
+  <text x="298" y="292" class="t-sm t-mgr">2. Compare vs. Worker asset</text>
+
+  <path d="M298 304V336H105V159" fill="none" stroke="var(--red)" stroke-width="1.8" marker-end="url(#arr-red)"/>
+  <text x="201" y="330" class="t-red">Red or border diff → fix</text>
+
+  <path d="M386 271H422" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
+  <text x="404" y="263" class="t-green" style="font-size:9.5px">Clean</text>
+
+  <rect x="426" y="251" width="92" height="40" rx="20" fill="var(--surface)" stroke="var(--green)" stroke-width="2"/>
+  <text x="472" y="275" class="t-node" style="font-size:11.5px">Checkpoint</text>
+
+  <path d="M472 251V125H504" fill="none" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <!-- RIGHT HALF: TRIAD -->
+  <rect x="508" y="96" width="164" height="58" rx="9" fill="var(--teal-bg)" stroke="var(--teal-bd)" stroke-width="2"/>
+  <text x="590" y="120" class="t-node t-teal">Triad Redesign</text>
+  <text x="590" y="137" class="t-sm t-teal">Designer · Eng · Insider-User</text>
+
+  <path d="M672 125H706" stroke="var(--line)" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <rect x="710" y="96" width="144" height="58" rx="9" fill="var(--worker-bg)" stroke="var(--worker-bd)" stroke-width="2"/>
+  <text x="782" y="120" class="t-node t-worker">Worker Walk</text>
+  <text x="782" y="137" class="t-sm t-worker">Own borders + 1–5w</text>
+
+  <path d="M782 96V70H590V91" fill="none" stroke="var(--red)" stroke-width="1.7" marker-end="url(#arr-red)"/>
+  <text x="686" y="65" class="t-red">Red → fix &amp; re-walk</text>
+
+  <path d="M782 154V234" fill="none" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arr-green)"/>
+  <rect x="728" y="177" width="108" height="17" rx="8" fill="var(--bg)" stroke="var(--green)" stroke-width="1"/>
+  <text x="782" y="189" class="t-green" style="font-size:9.5px">All green + asset</text>
+
+  <rect x="694" y="238" width="176" height="66" rx="9" fill="var(--mgr-bg)" stroke="var(--mgr-bd)" stroke-width="2"/>
+  <text x="782" y="261" class="t-node t-mgr">Manager Walk</text>
+  <text x="782" y="277" class="t-sm t-mgr">1. Draw own borders cold</text>
+  <text x="782" y="292" class="t-sm t-mgr">2. Compare vs. Worker asset</text>
+
+  <path d="M782 304V336H590V159" fill="none" stroke="var(--red)" stroke-width="1.8" marker-end="url(#arr-red)"/>
+  <text x="686" y="330" class="t-red">Red or border diff → fix approach</text>
+
+  <path d="M870 271H918" stroke="var(--green)" stroke-width="2.2" marker-end="url(#arr-green)"/>
+  <text x="894" y="262" class="t-green" style="font-size:9.5px">Clean</text>
+</svg>
