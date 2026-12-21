@@ -55,9 +55,16 @@ mount per repo with `craft-mount add cold-arrival`):
 - `cold-arrival eval <slug> --runner <dry-run|codex|claude|agy>` — run an
   isolated blind sequence audit via [[craft-studio]] `blind-run`.
 - `cold-arrival gallery [--open]`, `list`, `show`, `sync`, `validate`.
+- `cold-arrival publish [--check | --push]` — scans public repos for Git-tracked
+  `.agents/arrivals.json` manifests, verifies every local static asset and
+  spoiler hygiene, bundles the latest static assets to
+  `https://derekbreden.com/arrivals/<slug>/` + `arrivals.json` (mirroring
+  `derekbreden.com/idioms/`), and prunes retired arrivals automatically (also
+  synced nightly via `.github/workflows/sync-arrivals.yml`).
 
 Documented exemplars: `hmicf-3d-printing-search` (Google Search → Ad → Landing)
 and `fch-appstore-cold-launch` (Apple App Store Search → Get → Open → Launch
-Splash → Welcome → Play Solo / Always-on / Join).
+Splash → Welcome → Play Solo / Always-on / Join). Live public index:
+[derekbreden.com/arrivals](https://derekbreden.com/arrivals/).
 
 Related: [[craft-studio]], [[engineering-draft-vs-triad]], [[blind-codex-readers]], [[local-url]].
