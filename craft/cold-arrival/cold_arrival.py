@@ -2236,6 +2236,54 @@ def cmd_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_publish(args: argparse.Namespace) -> int:
+    site_repo = Path(args.site_repo).expanduser().resolve()
+    builder = site_repo / "arrivals" / "build.py"
+    if not builder.is_file():
+        print(f"cold-arrival: builder not found at {builder}", file=sys.stderr)
+        return 1
+    cmd = [sys.executable, str(builder), "--dev-root", str(Path(args.dev_root).expanduser().resolve())]
+    if args.github:
+        cmd.append("--github")
+    if args.check:
+        cmd.append("--check")
+    proc = subprocess.run(cmd, check=False)
+    if proc.returncode != 0:
+        return proc.returncode
+    if args.check:
+        return 0
+    if args.push:
+        status = subprocess.run(
+            ["git", "-C", str(site_repo), "status", "--porcelain", "site/arrivals/"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if not status.stdout.strip():
+            print("derekbreden.com/site/arrivals/ already up to date (nothing to push).")
+            return 0
+        subprocess.run(["git", "-C", str(site_repo), "pull", "--rebase", "--autostash"], check=True)
+        subprocess.run(["git", "-C", str(site_repo), "add", "site/arrivals/"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(site_repo),
+                "commit",
+                "-m",
+                "arrivals: publish confirmed active Cold Arrival bundles [skip ci]",
+                "--",
+                "site/arrivals/",
+            ],
+            check=True,
+        )
+        subprocess.run(["git", "-C", str(site_repo), "push", "origin", "main"], check=True)
+        print("Pushed -> https://derekbreden.com/arrivals/")
+    else:
+        print(f"Local preview: {to_local_url(site_repo / 'site' / 'arrivals' / 'index.html')}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cold-arrival",
@@ -2291,6 +2339,25 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("validate", help="Validate schema, verbatim quotes, spoiler hygiene, and synced files").set_defaults(
         func=cmd_validate
     )
+
+    p_pub = sub.add_parser(
+        "publish",
+        help="Confirm active Cold Arrivals across repos and publish static bundles to derekbreden.com/arrivals/",
+    )
+    p_pub.add_argument(
+        "--site-repo",
+        default=str(Path.home() / "Developer" / "derekbreden.com"),
+        help="Path to derekbreden.com checkout (default: ~/Developer/derekbreden.com)",
+    )
+    p_pub.add_argument(
+        "--dev-root",
+        default=str(Path.home() / "Developer"),
+        help="Root directory of sibling checkouts (default: ~/Developer)",
+    )
+    p_pub.add_argument("--github", action="store_true", help="Discover active arrivals from public GitHub repos")
+    p_pub.add_argument("--check", action="store_true", help="Exit 2 if published site/arrivals/ drifted from repos")
+    p_pub.add_argument("--push", action="store_true", help="Commit and push updated site/arrivals/ to derekbreden.com main")
+    p_pub.set_defaults(func=cmd_publish)
     return parser
 
 
