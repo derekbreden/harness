@@ -2,7 +2,7 @@
 
 # Golden Critiques Index
 
-Real rendered screens paired with Derek's verbatim reactions, the failure classes they expose, and the product taste truths they anchor.
+Rendered screens paired with Derek's own words on what works, what falls short and why.
 Run `golden-critiques show <slug>` for full verbatim text, or inspect the screenshot path directly with `read_file`.
 Run `golden-critiques gallery --open` for the side-by-side visual gallery.
 

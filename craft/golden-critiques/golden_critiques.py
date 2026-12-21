@@ -163,8 +163,8 @@ def validate_specimen(spec: dict[str, Any], catalog: dict[str, dict[str, Any]]) 
     full_quote = combined_verbatim_text(spec)
 
     fclasses = spec.get("failure_classes")
-    if not isinstance(fclasses, list) or not fclasses:
-        errors.append(f"{prefix}: 'failure_classes' must be a non-empty list")
+    if not isinstance(fclasses, list):
+        errors.append(f"{prefix}: 'failure_classes' must be a list")
     else:
         seen_ids: set[str] = set()
         for idx, fc in enumerate(fclasses):
@@ -197,6 +197,8 @@ def validate_specimen(spec: dict[str, Any], catalog: dict[str, dict[str, Any]]) 
                         )
 
     truths = spec.get("design_truths", [])
+    if not fclasses and not truths:
+        errors.append(f"{prefix}: record a design truth or failure class")
     if not isinstance(truths, list):
         errors.append(f"{prefix}: 'design_truths' must be a list")
     else:
@@ -237,7 +239,7 @@ def render_index_markdown(specs: list[dict[str, Any]], catalog: dict[str, dict[s
         "",
         "# Golden Critiques Index",
         "",
-        "Real rendered screens paired with Derek's verbatim reactions, the failure classes they expose, and the product taste truths they anchor.",
+        "Rendered screens paired with Derek's own words on what works, what falls short and why.",
         "Run `golden-critiques show <slug>` for full verbatim text, or inspect the screenshot path directly with `read_file`.",
         "Run `golden-critiques gallery --open` for the side-by-side visual gallery.",
         "",
@@ -268,7 +270,8 @@ def render_index_markdown(specs: list[dict[str, Any]], catalog: dict[str, dict[s
         lines.append(f"- **Screenshot:** `{screen_rel}`")
         lines.append(f"- **Context:** {s['context']}")
         lines.append("")
-        lines.append("**Failure classes (each bullet in Derek's feedback is one sample of a category):**")
+        if s.get("failure_classes"):
+            lines.append("**Failure classes (each bullet in Derek's feedback is one sample of a category):**")
         for fc in s.get("failure_classes", []):
             lines.append(f"- **{fc['name']}** — {fc['bar']}")
         truths = s.get("design_truths", [])
@@ -574,6 +577,11 @@ def render_gallery_html(
                 f"{idiom_block}</div>"
             )
 
+        failures_section = (
+            f'<p class="section-label">Failure classes exposed</p><div class="cards">{"".join(fc_html)}</div>'
+            if fc_html
+            else ""
+        )
         truth_html = []
         for dt_item in s.get("design_truths", []):
             idioms_pills = "".join(
@@ -621,8 +629,7 @@ def render_gallery_html(
             f"<div>"
             f'<p class="section-label">Verbatim critique</p>'
             f'<div class="quote-stack">{"".join(quotes_html)}</div>'
-            f'<p class="section-label">Failure classes exposed</p>'
-            f'<div class="cards">{"".join(fc_html)}</div>'
+            f"{failures_section}"
             f"{truths_section}"
             f"</div></div></article>"
         )
@@ -639,7 +646,7 @@ def render_gallery_html(
 <header class="mast">
   <div>
     <h1>Golden Critiques</h1>
-    <p>Real screenshots paired with Derek’s verbatim critiques and the failure classes they expose. Use these to calibrate UI builders and blind UI critics — never as a literal checklist.</p>
+    <p>Rendered screens paired with Derek’s own words on what works, what falls short and why.</p>
   </div>
   <div class="meta-pills">
     <span class="pill">{len(specs)} specimen{"s" if len(specs) != 1 else ""}</span>
@@ -940,7 +947,7 @@ pre.blind-out {{
       <div>
         <p class="section-label">Blind critic output ({html.escape(runner)})</p>
         <pre class="blind-out">{blind_block}</pre>
-        <p class="section-label" style="margin-top:24px">Derek’s canonical failure classes (ground truth)</p>
+        <p class="section-label" style="margin-top:24px">What Derek noticed and why</p>
         <div class="cards">{classes_html}{truths_html}</div>
       </div>
     </div>
@@ -1014,7 +1021,8 @@ def cmd_show(args: argparse.Namespace, root: Path, catalog: dict[str, dict[str, 
     print("\n--- Verbatim Critique ---")
     for idx, q in enumerate(spec.get("verbatim_critique", []), start=1):
         print(f"\n[{q['speaker']} #{idx}]\n{q['text']}")
-    print("\n--- Failure Classes ---")
+    if spec.get("failure_classes"):
+        print("\n--- Failure Classes ---")
     for idx, fc in enumerate(spec.get("failure_classes", []), start=1):
         print(f"\n{idx}. {fc['name']} ({fc['id']})")
         print(f"   Observed: {fc['symptom']}")
@@ -1130,7 +1138,7 @@ def cmd_add(args: argparse.Namespace, root: Path, catalog: dict[str, dict[str, A
         "blind_prompt": (
             f"You are reviewing one rendered {args.platform} screen from {args.project}. "
             f"{args.context} Critique this screen candidly from the real user's perspective. "
-            f"Focus on the deepest UX and product-level problems and name the category of concern behind each."
+            f"What would you keep or change, and why?"
         ),
         "verbatim_critique": quotes,
         "failure_classes": [

@@ -1,14 +1,14 @@
 ---
 name: golden-critiques
-description: "Calibrate UI taste and blind UI critics against Derek's canonical golden critiques — real screenshots paired with his verbatim reactions, failure classes, and Design Idioms. Use before designing or reviewing UI screens, when calibrating critics, or when canonicalizing new feedback."
+description: "Collect rendered examples with Derek’s verbatim feedback. Optionally consult a relevant example or calibrate a blind UI critic on request."
 ---
 
 # Golden critiques
 
-Abstract one-line rules rarely stop bad UI. Derek's golden critiques pair each
-**real rendered screenshot** with his **verbatim, unedited reaction**, the
-**failure classes** each reaction represents, any **product taste truths** that
-emerged, and links into [derekbreden.com/idioms](https://derekbreden.com/idioms/).
+Keep real screenshots with Derek’s exact reactions, including what he loves
+and why. Record the context that makes a choice work or fail. Preserve
+examples where opposite choices work in different circumstances.
+Consultation and calibration are optional. Keep independent reviews blind.
 
 The canonical library lives once in
 `~/Developer/harness/craft/golden-critiques/specimens/` and is inspected via
@@ -27,7 +27,7 @@ lightweight `references/index.md` catalog without duplicating image binaries.
 | `golden-critiques sync` | Deterministically regenerate `references/index.md` and `gallery.html` from `specimens/`. |
 | `golden-critiques validate` | Verify every specimen's schema, image file, `public_safe` flag, verbatim excerpt fidelity, Design Idiom slug resolution, and index/gallery freshness. Exits `0` on pass, `2` on failure. |
 
-## Procedure 1 — Calibrate your eye before designing or reviewing a UI
+## Procedure 1 — Consult a comparable example
 
 1. Read `references/index.md` or run `golden-critiques list` to see the available specimens.
 2. For each relevant specimen, run `golden-critiques show <slug>` and inspect
@@ -39,11 +39,10 @@ lightweight `references/index.md` catalog without duplicating image binaries.
      reviewing right now (spatial mental model, literally printed goal copy,
      unprotected exit chrome inside an active session, invisible core identity
      when offline/solo, face-first vs. shared-focus layout).
-4. Before handing a build to Derek, review your own rendered Light + Dark
-   screenshots through the lens of every relevant specimen and matching
+4. Compare the rendered Light and Dark screens with relevant feedback and matching
    [Design idioms](https://derekbreden.com/idioms/).
 
-## Procedure 2 — Calibrate a blind UI critic before trusting it
+## Procedure 2 — Calibrate a blind UI critic on request
 
 Use a golden specimen as an **eval fixture** to test whether a critic prompt or
 model actually catches Derek's classes of failure without hints:
@@ -68,7 +67,7 @@ one-tap `< Back` exit inside an active game or a giant printed-goal modal
 title), strengthen the critic's lens and re-run until it sees the class on its
 own — never leak the specimen's answer into the critic prompt.
 
-## Procedure 3 — Canonicalize new feedback Derek is proud of
+## Procedure 3 — Collect feedback
 
 1. Confirm the screenshot and quotes contain no private family names, personal
    identifiers, secrets, or financial data (`~/Developer/harness` is public).
@@ -84,10 +83,12 @@ own — never leak the specimen's answer into the critic prompt.
      --context "<neutral one-paragraph setup>" \
      --quote-file /path/to/verbatim-quote.txt
    ```
-4. Fill in `failure_classes`, `design_truths`, `blind_prompt`, and `idioms` in
-   `specimens/<slug>/specimen.json` (each `excerpt` must be a verbatim substring
-   of Derek's quotes; each idiom slug must exist in
-   `~/Developer/derekbreden.com/site/idioms/glossary.json`).
+4. In `specimens/<slug>/specimen.json`, use `design_truths` for what worked
+   and why. For praise alone, set `failure_classes` to `[]`. Include only
+   reasons Derek gave. Record problems under `failure_classes` when present.
+   Keep `blind_prompt` neutral. Each `excerpt` must appear verbatim in the
+   quotes and each idiom must exist in
+   `~/Developer/derekbreden.com/site/idioms/glossary.json`.
 5. Run:
    ```sh
    golden-critiques sync

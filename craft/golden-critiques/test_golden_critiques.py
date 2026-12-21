@@ -73,6 +73,25 @@ class GoldenCritiquesTests(unittest.TestCase):
             self.assertTrue((mod_root / "references" / "index.md").is_file())
             self.assertTrue((mod_root / "gallery.html").is_file())
 
+    def test_positive_example_needs_no_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root, idioms = self._make_sample_root(Path(td))
+            spec = gc.discover_specimens(root)[0]
+            catalog = gc.load_idiom_catalog(idioms)
+            spec["failure_classes"] = []
+            self.assertTrue(gc.validate_specimen(spec, catalog))
+            quote = "I love the little fan. I can count the cards."
+            spec["verbatim_critique"] = [{"speaker": "Example", "text": quote}]
+            spec["design_truths"] = [{
+                "id": "fan", "principle": "Small fan", "why": "Countable cards", "excerpt": quote,
+            }]
+            self.assertEqual(gc.validate_specimen(spec, catalog), [])
+            gallery = gc.render_gallery_html([spec], catalog, root / "gallery.html")
+            self.assertIn("Countable cards", gallery)
+            self.assertNotIn("Failure classes exposed", gallery)
+            spec["design_truths"][0]["excerpt"] = "A guess"
+            self.assertTrue(any("verbatim substring" in e for e in gc.validate_specimen(spec, catalog)))
+
     def test_validate_catches_paraphrased_excerpt(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             mod_root, idioms = self._make_sample_root(Path(td))
