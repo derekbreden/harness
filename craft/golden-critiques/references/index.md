@@ -8,7 +8,21 @@ Run `golden-critiques gallery --open` for the side-by-side visual gallery.
 
 | Specimen | Project | Platform | Failure classes | Related Design Idioms |
 | --- | --- | --- | --- | --- |
+| `fch-iphone-hosting-choices` — Family Card House — What do I need to host? | `familycardhouse` | iPhone | 0 | [Typographic hierarchy](https://derekbreden.com/idioms/#typographic-hierarchy) |
 | `fch-ipad-pitch-bidding` — Family Card House — iPad Pitch bidding table | `familycardhouse` | iPadOS (landscape) | 5 | [Shared focus](https://derekbreden.com/idioms/#shared-focus), [Exit friction](https://derekbreden.com/idioms/#exit-friction), [Visible absence](https://derekbreden.com/idioms/#visible-absence), [Diegetic interface](https://derekbreden.com/idioms/#diegetic-interface), [Window chrome](https://derekbreden.com/idioms/#window-chrome), [Visual metaphor](https://derekbreden.com/idioms/#visual-metaphor), [Placeholder](https://derekbreden.com/idioms/#placeholder), [Status indicator](https://derekbreden.com/idioms/#status-indicator), [Signifier](https://derekbreden.com/idioms/#signifier) |
+
+## `fch-iphone-hosting-choices` — Family Card House — What do I need to host?
+
+- **Date / Project / Platform:** 2026-12-21 · `familycardhouse` · iPhone
+- **Screenshot:** `~/Developer/harness/craft/golden-critiques/specimens/fch-iphone-hosting-choices/screen.png`
+- **Context:** Two versions of the hosting choices on the iPhone welcome screen, shown side by side. Each pairs “At your house” with “Always-on house.”
+
+
+**Design truths:**
+- **Line up what each option requires.** In the version on the right, “Mac or Windows” and “$20.00 / month” answer the same question at a glance. What do I need to host?
+
+Inspect full verbatim quotes: `golden-critiques show fch-iphone-hosting-choices`  
+Calibrate a blind critic: `golden-critiques calibrate fch-iphone-hosting-choices --runner claude`
 
 ## `fch-ipad-pitch-bidding` — Family Card House — iPad Pitch bidding table
 
