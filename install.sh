@@ -149,7 +149,6 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/craft/direct-shop/craft-shop" \
   "$REPO/craft/audio-post/audio-post" \
   "$REPO/craft/voice-led-film/voice-led-film" \
-  "$REPO/craft/golden-critiques/golden-critiques" \
   "$REPO/craft/cold-arrival/cold-arrival" \
   "$REPO/craft/pcb-gerber-check/gerber-check" \
   "$REPO/craft/pcb-gerber-check/setup.sh" 2>/dev/null || true
@@ -173,7 +172,6 @@ ln -sfn "$REPO/craft/print-press/craft-press" "$HOME/.local/bin/craft-press"
 ln -sfn "$REPO/craft/direct-shop/craft-shop" "$HOME/.local/bin/craft-shop"
 ln -sfn "$REPO/craft/audio-post/audio-post" "$HOME/.local/bin/audio-post"
 ln -sfn "$REPO/craft/voice-led-film/voice-led-film" "$HOME/.local/bin/voice-led-film"
-ln -sfn "$REPO/craft/golden-critiques/golden-critiques" "$HOME/.local/bin/golden-critiques"
 ln -sfn "$REPO/craft/cold-arrival/cold-arrival" "$HOME/.local/bin/cold-arrival"
 ln -sfn "$REPO/craft/pcb-gerber-check/gerber-check" "$HOME/.local/bin/gerber-check"
 rm -f "$HOME/.local/bin/mlx_whisper"
@@ -206,7 +204,7 @@ echo "cli      -> ~/.local/bin/notify-derek"
 echo "cli      -> ~/.local/bin/claude-chat-sync"
 echo "cli      -> ~/.local/bin/blind-run"
 echo "cli      -> ~/.local/bin/craft-mount"
-echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,golden-critiques,cold-arrival,gerber-check}"
+echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,cold-arrival,gerber-check}"
 echo "cli      -> ~/.local/bin/{modal,modal-python,modal-whisper} -> $MODAL_VENV"
 if [ -x "${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}/bin/python3" ]; then
   echo "cli      -> ~/.local/bin/video-python -> ${HARNESS_VIDEO_VENV:-$HOME/.local/share/harness/video-venv}"

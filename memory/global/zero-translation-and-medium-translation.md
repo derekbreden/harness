@@ -51,4 +51,4 @@ glass lost.
 
 - [[engineering-draft-vs-triad]] — canonical two-pass Worker/Manager Walk flow (`draft-triad-walk-flow.svg`)
 - [[design-idioms]] — shared visual contrast glossary at `derekbreden.com/idioms/`
-- [[bars-for-agent-swarms]], [[craft-studio]] (`golden-critiques`, `visual-proof`)
+- [[bars-for-agent-swarms]], [[craft-studio]] (`visual-proof`)
