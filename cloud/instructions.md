@@ -8,7 +8,8 @@ were written on the Mac, so a path or tool they name may exist only there.
   instructions ask for. Fetch and rebase your unpushed commits first; other agents push all day.
 - **Commits:** end each message with the trailer block below, Derek's words verbatim in `Derek:`.
   Use `Session:`, `Model:`, `Experience:`, `Derek:`, then `Co-Authored-By:` and `Claude-Session:`,
-  in one block with no blank line inside it.
+  in one block with no blank line inside it. When `jsonl2md whoami` prints an id for a title, take
+  the title from the `get_session` tool.
 - **Why a line exists:** `git why <path>:<line>`. Record a rewrite or a move between repositories
   with `git why link`; the link reaches the Mac through each repository's `agent-trace` branch.
 - **Past conversations:** `transcript-index search "topic" --human-only`. It covers Derek's
