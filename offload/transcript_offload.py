@@ -185,6 +185,8 @@ def sessions(project):
 def last_write(path):
     """mtime of a file, or of the iCloud copy its symlink points to."""
     try:
+        if path.is_symlink() and not offloaded(path):
+            return path.lstat().st_mtime
         return path.stat().st_mtime
     except OSError:
         return path.lstat().st_mtime

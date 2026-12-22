@@ -107,6 +107,19 @@ class ArchiveTest(unittest.TestCase):
             off.offload(source, off.ANTIGRAVITY_MIRROR / source.name)
         self.assertEqual(source.read_bytes(), b"a" * off.MIN_BYTES)
 
+    def test_external_symlink_in_scratch_does_not_block_offload(self):
+        shot = self.write(self.brain / self.root / "scratch/renders/frame.png")
+        live_repo_file = off.ANTIGRAVITY.parent / "live-repo/View.swift"
+        live_repo_file.parent.mkdir(parents=True)
+        live_repo_file.write_text("// edited moments ago")
+        link = self.brain / self.root / "scratch/pkg/Sources/View.swift"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(live_repo_file)
+        os.utime(link, (self.cutoff - 60, self.cutoff - 60), follow_symlinks=False)
+        self.archive()
+        self.assertTrue(shot.is_symlink() and shot.exists())
+        self.assertTrue(link.is_symlink() and Path(os.readlink(link)) == live_repo_file)
+
     def test_resident_walk_skips_evicted_folders_and_apps(self):
         kept = self.write(off.ICLOUD / "brain" / "kept.png")
         evicted = off.ICLOUD / "brain" / "Notes.rtfd"
