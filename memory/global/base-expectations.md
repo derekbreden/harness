@@ -78,6 +78,6 @@ before proposing workarounds or framing tradeoffs.
     button at full opacity turns an element into clean figure-ground contrast —
     *"this isn't a button, it is a contrast to a button."*
 
-Related: [[open-ended-asks]], [[productive-token-use]],
+Related: [[software-philosophy]], [[open-ended-asks]], [[productive-token-use]],
 [[zero-translation-and-medium-translation]], [[bars-for-agent-swarms]],
 [[how-derek-reads-ai-replies]].

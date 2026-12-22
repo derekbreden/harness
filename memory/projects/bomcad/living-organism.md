@@ -162,7 +162,7 @@ let it report progress where he sees none.
   when an idea depends on their records already being there.
 - Never present an approval step, a review queue or a dashboard as what a real person gains.
 - When he names framings he likes, bring more of that kind and the ways they could join.
-  See [[open-ended-asks]] and [[ux-cadence-in-flight]].
+  See [[software-philosophy]], [[open-ended-asks]] and [[ux-cadence-in-flight]].
 - When showing tools, doors or jobs, show which arenas of the larger application each one's
   work lands in, and whether it gets there today. Leave out persona names, visit counts and
   commit counts unless he asks.
