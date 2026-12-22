@@ -13,7 +13,7 @@ Co-Authored-By: <the harness's line, when it adds one>
 ```
 
 - Run `jsonl2md whoami` for `Session:` (marks unnamed titles `(auto-generated)`)
-  and `Model:`. In cloud sessions, use `Claude-Session:`.
+  and `Model:`. In cloud sessions, add `Claude-Session:` to the block.
 - Quote Derek verbatim for each request answered (`...` for cuts; wrap long
   passages onto space-indented lines; repeat `Derek:` per passage). Omit when he
   did not request the commit.
