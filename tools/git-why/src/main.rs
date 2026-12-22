@@ -16,8 +16,11 @@ use std::{
 
 /// One Agent Trace record per line, attached to each commit that rewrote lines git can't follow.
 const NOTES: &str = "refs/notes/agent-trace";
-/// Where a link push parks the remote's notes while it merges them in.
+/// The same records on an ordinary branch, because a Claude cloud session can push only branches.
+const NOTES_BRANCH: &str = "refs/heads/agent-trace";
+/// Where a sync parks origin's copies of the records while it merges them in.
 const REMOTE_NOTES: &str = "refs/notes/agent-trace-remote";
+const REMOTE_BRANCH_NOTES: &str = "refs/notes/agent-trace-branch";
 /// A `Model:` line and its `Source:` for each commit whose message names no model.
 const MODEL_NOTES: &str = "refs/notes/model";
 /// The `related` link type naming the line a range was rewritten from.
@@ -188,7 +191,7 @@ fn trace(
     let mut cur_repo = github_slug(&cur_root);
     let mut fetched = HashSet::new();
     if fetched.insert(cur_root.clone()) {
-        fetch_notes_once(&cur_root);
+        prepare(&cur_root);
     }
 
     let mut path = path.to_string();
@@ -210,7 +213,7 @@ fn trace(
                         Some(next_root) => {
                             hops.push(Hop { root: cur_root.clone(), repo: cur_repo.clone(), blame, link, unresolved: false });
                             if fetched.insert(next_root.clone()) {
-                                fetch_notes_once(&next_root);
+                                prepare(&next_root);
                             }
                             cur_root = next_root;
                             cur_repo = github_slug(&cur_root);
@@ -594,19 +597,52 @@ fn format_json(trace: &Trace) -> Result<String> {
     Ok(serde_json::to_string_pretty(&json!({"hops": rows, "message": trace.message, "unlinked_migration": trace.unlinked}))?)
 }
 
-/// A checkout that has never fetched the notes takes them from origin once.
-fn fetch_notes_once(root: &str) {
-    for notes in [NOTES, MODEL_NOTES] {
-        if git(Some(root), &["rev-parse", "--verify", "--quiet", notes]).is_err() {
-            let _ = Command::new("git")
-                .arg("-C")
-                .arg(root)
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .args(["fetch", "-q", "origin", &format!("{notes}:{notes}")])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+/// Runs git without prompting or printing, and says whether it worked.
+fn quiet(root: &str, args: &[&str]) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Readies a checkout for tracing: whole history, then every link and model note origin holds.
+fn prepare(root: &str) {
+    complete_history(root);
+    if git(Some(root), &["rev-parse", "--verify", "--quiet", MODEL_NOTES]).is_err() {
+        quiet(root, &["fetch", "-q", "origin", &format!("{MODEL_NOTES}:{MODEL_NOTES}")]);
+    }
+    sync_notes(root);
+}
+
+/// In a shallow clone, blame credits every older line to the oldest commit present. File contents
+/// are left for git to download as a trace needs them.
+fn complete_history(root: &str) {
+    let shallow = || git(Some(root), &["rev-parse", "--is-shallow-repository"]).is_ok_and(|s| s.trim() == "true");
+    if shallow() {
+        quiet(root, &["fetch", "-q", "--unshallow", "--filter=blob:none", "origin"]);
+        if shallow() {
+            eprintln!("git why: this checkout holds only recent history, so an older line is credited to the wrong commit");
+        }
+    }
+}
+
+/// Merges in the links origin holds, from the notes ref and from the branch. Offline, the local
+/// links stand.
+fn sync_notes(root: &str) {
+    for (from, parked) in [(NOTES, REMOTE_NOTES), (NOTES_BRANCH, REMOTE_BRANCH_NOTES)] {
+        if !quiet(root, &["fetch", "-q", "--no-tags", "origin", &format!("+{from}:{parked}")]) {
+            continue;
+        }
+        if git(Some(root), &["rev-parse", "--verify", "--quiet", NOTES]).is_err() {
+            quiet(root, &["update-ref", NOTES, parked]);
+        } else {
+            quiet(root, &["notes", "--ref", NOTES, "merge", "-q", "-s", "cat_sort_uniq", parked]);
         }
     }
 }
@@ -751,16 +787,17 @@ fn link_with_repos(
     Ok(())
 }
 
-/// Pushes the notes, merging in any links someone else pushed first.
+/// Pushes the links to the branch every machine can write and, where the remote allows it, to the
+/// notes ref, merging in any someone else pushed first.
 fn push_notes(root: &str) -> Result<()> {
     for _ in 0..4 {
-        if git(Some(root), &["push", "-q", "origin", NOTES]).is_ok() {
+        sync_notes(root);
+        if quiet(root, &["push", "-q", "--no-verify", "origin", &format!("{NOTES}:{NOTES_BRANCH}")]) {
+            quiet(root, &["push", "-q", "--no-verify", "origin", NOTES]);
             return Ok(());
         }
-        git(Some(root), &["fetch", "-q", "origin", &format!("+{NOTES}:{REMOTE_NOTES}")])?;
-        git(Some(root), &["notes", "--ref", NOTES, "merge", "-q", "-s", "cat_sort_uniq", REMOTE_NOTES])?;
     }
-    bail!("could not push {NOTES}; the links are recorded locally")
+    bail!("could not push the links to {NOTES_BRANCH}; they are recorded locally")
 }
 
 fn github_slug_from_remote(remote: &str) -> Option<String> {
@@ -1146,5 +1183,54 @@ mod tests {
         assert_eq!(parsed["hops"][0]["derived_from"]["line"], 11);
         assert_eq!(parsed["hops"][0]["derived_from"]["unresolved"], true);
         assert_eq!(parsed["unlinked_migration"], false);
+    }
+
+    /// Clones `origin` over a real transport, so `--depth` and pushes behave as they do on GitHub.
+    fn clone(origin: &Path, dir: &Path, extra: &[&str]) -> String {
+        let url = format!("file://{}", origin.display());
+        let dir = dir.to_str().expect("utf8 path");
+        let mut all = vec!["clone", "-q"];
+        all.extend_from_slice(extra);
+        all.extend_from_slice(&[&url, dir]);
+        git(None, &all).expect("clone");
+        git(Some(dir), &["config", "user.name", "Test"]).expect("user.name");
+        git(Some(dir), &["config", "user.email", "test@example.com"]).expect("user.email");
+        git(Some(dir), &["rev-parse", "--show-toplevel"]).expect("toplevel").trim().to_string()
+    }
+
+    fn begins_with(root: &str, line: &str) -> Option<String> {
+        let traced = trace(root, "a.txt", line, None, None, None).expect("trace");
+        traced.hops.last().and_then(|hop| hop.link.as_ref()).and_then(|link| link.note.clone())
+    }
+
+    #[test]
+    fn links_travel_both_ways_when_one_side_can_push_only_branches() {
+        let tmp = TempDir::new("branch-links");
+        let seed = init_repo(&tmp.path().join("seed"), "git@github.com:derekbreden/seed.git");
+        let first = commit_file(&seed, "a.txt", "one\n", "First\n\nDerek: \"write one\"\n");
+        let second = commit_file(&seed, "a.txt", "one\ntwo\n", "Second\n");
+        let origin = tmp.path().join("origin.git");
+        git(None, &["clone", "-q", "--bare", &seed, origin.to_str().expect("utf8")]).expect("bare origin");
+        git(origin.to_str(), &["config", "uploadpack.allowFilter", "true"]).expect("allowFilter");
+
+        let mac = clone(&origin, &tmp.path().join("mac"), &[]);
+        link_with_repos(&mac, &args(&[&format!("{first}:a.txt:1"), "--note", "from the mac"]), false, None, None)
+            .expect("mac link");
+
+        // From here on origin takes branches and nothing else, as a cloud session finds it.
+        let hook = origin.join("hooks/update");
+        fs::write(&hook, "#!/bin/sh\ncase $1 in refs/heads/*) exit 0;; *) exit 1;; esac\n").expect("hook");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        let cloud = clone(&origin, &tmp.path().join("cloud"), &["--depth", "1"]);
+        assert_eq!(begins_with(&cloud, "1").as_deref(), Some("from the mac"));
+        link_with_repos(&cloud, &args(&[&format!("{second}:a.txt:2"), "--note", "from the cloud"]), false, None, None)
+            .expect("cloud link");
+
+        assert_eq!(begins_with(&mac, "2").as_deref(), Some("from the cloud"));
+        assert_eq!(begins_with(&mac, "1").as_deref(), Some("from the mac"));
     }
 }
