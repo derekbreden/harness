@@ -594,7 +594,7 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
     """Parse one local Claude Code .jsonl file (main session or subagent)."""
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
 
     p = Path(path)
@@ -1218,7 +1218,7 @@ def parse_codex_rollout(path):
     """Parse one local Codex rollout (.jsonl or .jsonl.zst), used by offload pre-evict hook."""
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
 
     m = UUID_RE.findall(os.path.basename(real))
@@ -1401,7 +1401,7 @@ def _agy_workspace_cwd(raw):
 def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
 
     if not conv_id:
@@ -1911,7 +1911,7 @@ def parse_claude_web_transcript(path, *, default_project="claude-ai"):
     """Parse one `claude-chat-sync` Markdown transcript into (session, turns)."""
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
     raw_bytes = Path(real).read_bytes()
     text = raw_bytes.decode("utf-8", errors="replace")
@@ -1975,7 +1975,7 @@ def parse_claude_web_memory(path, *, rel_path):
     """Parse one `claude-chat-sync` memory Markdown file into (session, turns)."""
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
     text = Path(real).read_text(encoding="utf-8", errors="replace")
     meta, body = _parse_simple_frontmatter(text)
@@ -2123,7 +2123,7 @@ def ingest_claude_web(con, *, force=False, recent=False):
 def parse_markdown_transcript(path, *, project="archive"):
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
     text = Path(real).read_text(errors="replace")
     matches = list(MD_TURN_RE.finditer(text))
@@ -2184,7 +2184,7 @@ def import_web_json(con, path, *, runtime="auto", project="web"):
     """Import claude.ai conversations.json or ChatGPT conversations.json exports."""
     real = os.path.realpath(path)
     st = os.lstat(real)
-    if st.st_flags & SF_DATALESS:
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
         raise RuntimeError(f"Refusing to read dataless iCloud file: {path}")
     data = json.loads(Path(real).read_text(errors="replace"))
     if isinstance(data, dict) and "conversations" in data:
@@ -2423,7 +2423,7 @@ def _brctl_evict_batch(paths):
             pass
     for p in paths:
         st = safe_lstat(p)
-        if st and not (st.st_flags & SF_DATALESS):
+        if st and not (getattr(st, "st_flags", 0) & SF_DATALESS):
             still_local.append(p)
     return still_local
 
@@ -2455,7 +2455,7 @@ def cmd_backfill_icloud(args):
                     if not cand.exists():
                         continue
                     st = safe_lstat(cand)
-                    if not st or not (st.st_flags & SF_DATALESS):
+                    if not st or not (getattr(st, "st_flags", 0) & SF_DATALESS):
                         continue
                     skey = f"antigravity:{cid}"
                     row = con.execute(

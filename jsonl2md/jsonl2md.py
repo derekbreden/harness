@@ -2877,6 +2877,26 @@ def _antigravity_model(aid, *, env_root=None):
     return raw, None
 
 
+def _title_in_transcript(sid):
+    """The title Claude Code writes into the session's own transcript: the only one in a cloud
+    container. A title you set outranks the app's, and the latest of each counts."""
+    titles = {}
+    for path in glob.glob(os.path.expanduser(f"~/.claude/projects/*/{sid}.jsonl")):
+        with open(path, encoding="utf-8", errors="replace") as lines:
+            for line in lines:
+                if '-title"' not in line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(rec, dict) and rec.get("type") in ("custom-title", "ai-title"):
+                    titles[rec["type"]] = rec.get("customTitle") or rec.get("aiTitle")
+    if titles.get("custom-title"):
+        return titles["custom-title"]
+    return f'{titles["ai-title"]} (auto-generated)' if titles.get("ai-title") else None
+
+
 def own_session_name(cwd=DEFAULT_CWD):
     """The calling agent's own session, by the title you see for it.
 
@@ -2912,7 +2932,7 @@ def own_session_name(cwd=DEFAULT_CWD):
                     return s["title"]
         except Exception:
             pass
-        return sid
+        return _title_in_transcript(sid) or sid
     if tid:
         try:
             with _sqlite_readonly(CODEX_STATE_DB) as db:
