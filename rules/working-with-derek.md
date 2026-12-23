@@ -72,6 +72,8 @@ LLM looking up files.
   stating it.
 - **Don't hide shortcuts behind polish**: surface polish isn't a substitute for
   solving the real problem.
+- **Don't pretend to have known** after reading what your previous words clearly
+  indicate you did not know at the time of those words.
 
 ## Shared checkouts and publishing
 
