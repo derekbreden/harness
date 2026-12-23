@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"
+SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
+if [ -z "${GMAIL_APP_PASSWORD:-}" ] && command -v lockbox >/dev/null 2>&1 && lockbox has gmail-app-password >/dev/null 2>&1; then
+  exec lockbox run -e gmail-app-password -- /opt/homebrew/bin/python3 -u "$SCRIPT_DIR/youtube_watch_sync.py" "$@"
+fi
+exec /opt/homebrew/bin/python3 -u "$SCRIPT_DIR/youtube_watch_sync.py" "$@"

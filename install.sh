@@ -136,6 +136,8 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/tools/notify-derek/notify_derek.py" \
   "$REPO/tools/claude-chat-sync/claude-chat-sync" \
   "$REPO/tools/claude-chat-sync/claude_chat_sync.py" \
+  "$REPO/tools/youtube-watch-sync/youtube-watch-sync" \
+  "$REPO/tools/youtube-watch-sync/youtube_watch_sync.py" \
   "$REPO/tools/blind-run/blind-run" \
   "$REPO/tools/craft-mount/craft-mount" \
   "$REPO/tools/modal/modal" "$REPO/tools/modal/modal-python" \
@@ -159,6 +161,7 @@ ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
 ln -sfn "$REPO/tools/harness-sync/harness-sync" "$HOME/.local/bin/harness-sync"
 ln -sfn "$REPO/tools/notify-derek/notify-derek" "$HOME/.local/bin/notify-derek"
 ln -sfn "$REPO/tools/claude-chat-sync/claude-chat-sync" "$HOME/.local/bin/claude-chat-sync"
+ln -sfn "$REPO/tools/youtube-watch-sync/youtube-watch-sync" "$HOME/.local/bin/youtube-watch-sync"
 ln -sfn "$REPO/tools/blind-run/blind-run" "$HOME/.local/bin/blind-run"
 ln -sfn "$REPO/tools/craft-mount/craft-mount" "$HOME/.local/bin/craft-mount"
 ln -sfn "$REPO/tools/modal/modal" "$HOME/.local/bin/modal"
@@ -202,6 +205,7 @@ echo "cli      -> ~/.local/bin/local-url"
 echo "cli      -> ~/.local/bin/harness-sync"
 echo "cli      -> ~/.local/bin/notify-derek"
 echo "cli      -> ~/.local/bin/claude-chat-sync"
+echo "cli      -> ~/.local/bin/youtube-watch-sync"
 echo "cli      -> ~/.local/bin/blind-run"
 echo "cli      -> ~/.local/bin/craft-mount"
 echo "cli      -> ~/.local/bin/{visual-proof,drawing-review,press-python,craft-press,craft-shop,audio-post,voice-led-film,cold-arrival,gerber-check}"
@@ -312,6 +316,34 @@ install_claude_chat_sync() (
   echo "agent    -> $plist  (log: ~/.local/state/claude-chat-sync/sync.log)"
 )
 install_claude_chat_sync
+
+# 8d) Every-4-hours YouTube watch history & transcript sync LaunchAgent
+#     (exits cleanly if ~/.config/youtube-watch-sync/config.json is not configured).
+install_youtube_watch_sync() (
+  local label plist domain rendered
+  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.local/state/youtube-watch-sync"
+  label="com.derekbredensteiner.youtube-watch-sync"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  domain="gui/$(id -u)"
+  rendered="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
+  trap 'rm -f "$rendered"' EXIT
+  sed -e "s|__PYTHON__|$PYTHON|g" -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" \
+    "$REPO/launchd/$label.plist.in" > "$rendered"
+  /usr/bin/plutil -lint -s "$rendered"
+  if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    if cmp -s "$rendered" "$plist"; then
+      echo
+      echo "agent    -> $plist  (log: ~/.local/state/youtube-watch-sync/sync.log)"
+      return
+    fi
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+  fi
+  mv "$rendered" "$plist"
+  launchctl bootstrap "$domain" "$plist"
+  echo
+  echo "agent    -> $plist  (log: ~/.local/state/youtube-watch-sync/sync.log)"
+)
+install_youtube_watch_sync
 
 # 9) Sync per-repo mounted craft skills for any repo under ~/Developer with .agents/craft.json.
 echo
