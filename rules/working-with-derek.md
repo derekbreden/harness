@@ -18,10 +18,6 @@ LLM looking up files.
   Chrome). Only link `file://` for HTML when Derek explicitly asks to read code.
 - **Link visuals, not code**: link rendered outputs, not source files or scratch
   logs, unless Derek asks to read code.
-- **Render & inspect every screen before shipping**: never put an app build, web
-  flow, or store submission in front of Derek without rendering and inspecting
-  every screen yourself — check Light + Dark contrast, visual affordances
-  (`derekbreden.com/idioms/`), and generic template smell first.
 
 ## Working style
 
@@ -38,39 +34,9 @@ LLM looking up files.
   relaying, committing, or pushing — and bring him the new recommendation.
 - Keep instructions at the narrowest scope that needs them, and link to the
   procedure or evidence holding the details.
-- **What Runs Every Time**: add work to every edit, commit, or build only when
-  Derek asks for that specific thing; run a check when someone asks the question
-  it answers; the cost of a recurring check is enough reason to remove it.
-- **Fresh-slate cross-harness handoff**: when taking over failed creative or UI
-  work from another agent, start fresh from Derek's original prompts and
-  feedback rather than patching the prior agent's skeleton — zero sunk costs.
-- **Fix the approach, not just the code**: when Derek catches a class of defect
-  your own review, test, or audit already passed, stop before editing code.
-  First diagnose *why your approach let it through* (or actively incentivized
-  it), fix how you check and think about the work, verify the fixed check
-  catches the failure you just missed, and sweep the whole product — never
-  treat his bullets as a checklist or "root cause" as mere code factoring.
-- **Engineering draft vs. triad (`Designer + Engineer + Insider-User`)**: an
-  engineer-built pass using a design toolkit is a working *checkpoint* (an
-  engineering draft), not finished product UX — moving past it takes a
-  Designer, an Engineer, and an **Insider-User** (someone who *is* the user
-  with the skills to bridge to design/engineering and guide high polish toward
-  correct UX for the user at hand; see
-  `~/Developer/harness/memory/global/engineering-draft-vs-triad.md`).
 - **Keep settled decisions settled & quotes verbatim**: never downgrade Derek's
   settled decisions into hypotheses or censor his words in docs or commit
   trailers.
-- **Don't literally print the requirement**: when asked to ensure a user knows
-  or understands something, don't just add a header, subtitle, or explainer text
-  stating it.
-- **Don't hide shortcuts behind polish**: surface polish isn't a substitute for
-  solving the real problem.
 - **Don't pretend to have known** after reading what your previous words clearly
   indicate you did not know at the time of those words. This applies to humans and
   agents.
-
-## Code and documentation
-
-- Describe current state; Git keeps history. Skip "was X, now Y", decision
-  narratives, and unasked defenses.
-- Omit comments that restate the next few lines.

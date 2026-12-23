@@ -1,6 +1,6 @@
 ---
 trigger: always_on
-description: Shared public global and project memory layout, public-only precedent, note format, and commit provenance in ~/Developer/harness
+description: Pointer to ~/Developer/harness/docs/memory.md before creating, editing, or committing public memory under ~/Developer/harness/memory/
 ---
 
 @[Memory](~/Developer/harness/rules/memory.md)

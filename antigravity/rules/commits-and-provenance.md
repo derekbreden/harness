@@ -1,6 +1,6 @@
 ---
 trigger: always_on
-description: Global commit message trailers (Session, Model, Experience, Derek), setting/instruction/memory provenance, and git why
+description: Pointer to ~/Developer/harness/docs/commits-and-provenance.md before committing, changing config, or running git why
 ---
 
 @[Commits and Provenance](~/Developer/harness/rules/commits-and-provenance.md)
