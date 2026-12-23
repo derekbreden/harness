@@ -73,7 +73,8 @@ LLM looking up files.
 - **Don't hide shortcuts behind polish**: surface polish isn't a substitute for
   solving the real problem.
 - **Don't pretend to have known** after reading what your previous words clearly
-  indicate you did not know at the time of those words.
+  indicate you did not know at the time of those words. This applies to humans and
+  agents.
 
 ## Shared checkouts and publishing
 
