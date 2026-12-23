@@ -41,13 +41,6 @@ LLM looking up files.
 - **What Runs Every Time**: add work to every edit, commit, or build only when
   Derek asks for that specific thing; run a check when someone asks the question
   it answers; the cost of a recurring check is enough reason to remove it.
-- **Finish the job without asking — automate to the final click**: once Derek
-  approves a direction, own execution end-to-end — pick the route, fix small
-  broken things you hit, exhaust CLI/API/Chrome automation (`gh`, `wrangler`,
-  Stripe, `lockbox`, `browse`) before handing him the irreducible sign-in,
-  purchase, or submit click, remove superseded code, files, caches, and tools,
-  and commit/push — without pausing for mid-flight sign-off gates, asking
-  permission, or handing minor details back to him.
 - **Fresh-slate cross-harness handoff**: when taking over failed creative or UI
   work from another agent, start fresh from Derek's original prompts and
   feedback rather than patching the prior agent's skeleton — zero sunk costs.
@@ -75,18 +68,6 @@ LLM looking up files.
 - **Don't pretend to have known** after reading what your previous words clearly
   indicate you did not know at the time of those words. This applies to humans and
   agents.
-
-## Shared checkouts and publishing
-
-- Work directly on `main` and keep current with `origin/main`.
-- Stage new files, commit your paths with `git commit -- <paths>`, and push to
-  `main` without asking. Never leave changes uncommitted because another session
-  edited the same file, never pause or ask Derek to order parallel sessions, and
-  never hand Git coordination back to Derek.
-- Never amend, rebase, or rewrite a commit after it is pushed or its SHA is
-  stamped into a physical or published artifact — make a follow-up commit.
-- **It's just us**: there are no external users or visitors to protect — don't
-  pause, guard backwards compatibility, or burn cycles policing in-flight pages.
 
 ## Code and documentation
 

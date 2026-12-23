@@ -1,6 +1,6 @@
 ---
 trigger: always_on
-description: Derek's global preferences, visual-first communication, clickable visuals, shared checkouts, and writing discipline
+description: Derek's global preferences, visual-first communication, clickable visuals, and writing discipline
 ---
 
 @[Working with Derek](~/Developer/harness/rules/working-with-derek.md)

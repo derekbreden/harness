@@ -43,9 +43,8 @@ notes instead of duplicating, and delete obsolete ones.
 
 ## Committing memory changes
 
-For every change under `~/Developer/harness/memory/`, run
-`git -C ~/Developer/harness pull --rebase --autostash`, commit with
+When committing a change under `~/Developer/harness/memory/`, run
+`git -C ~/Developer/harness pull --rebase --autostash` and commit with
 `git -C ~/Developer/harness commit -F - -- <paths>` using subject
 `memory(<global|project>): <concise summary>` following
-`commits-and-provenance.md` (body + full trailer block), and push directly to
-`origin/main` without asking.
+`commits-and-provenance.md` (body + full trailer block).
