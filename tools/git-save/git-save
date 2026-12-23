@@ -1,0 +1,540 @@
+#!/usr/bin/env python3
+"""git-save: record changes with provenance and sync to shared history in one step."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+TRAILER_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*):[ \t]*(.*)$")
+CANONICAL_ORDER = [
+    "session",
+    "model",
+    "experience",
+    "derek",
+    "co-authored-by",
+    "claude-session",
+]
+SINGLE_VALUE_KEYS = {"session", "model", "experience", "claude-session"}
+NON_FF_HINTS = (
+    "non-fast-forward",
+    "fetch first",
+    "[rejected]",
+    "failed to push some refs",
+    "cannot lock ref",
+)
+
+
+def run_git(
+    args: list[str],
+    *,
+    cwd: str | None = None,
+    check: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        text=True,
+        capture_output=True,
+        check=check,
+    )
+
+
+def git_root() -> Path:
+    res = run_git(["rev-parse", "--show-toplevel"])
+    if res.returncode != 0:
+        sys.stderr.write("git save: not inside a git repository.\n")
+        sys.exit(1)
+    return Path(res.stdout.strip())
+
+
+def current_branch(root: Path) -> str:
+    res = run_git(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd=str(root))
+    if res.returncode != 0 or not res.stdout.strip():
+        sys.stderr.write(
+            "git save: HEAD is detached; switch to a branch (usually main) before saving.\n"
+        )
+        sys.exit(1)
+    return res.stdout.strip()
+
+
+def resolve_remote(root: Path, branch: str) -> str | None:
+    cfg = run_git(["config", "--get", f"branch.{branch}.remote"], cwd=str(root))
+    if cfg.returncode == 0 and cfg.stdout.strip():
+        return cfg.stdout.strip()
+    remotes = run_git(["remote"], cwd=str(root))
+    if remotes.returncode == 0:
+        names = [r.strip() for r in remotes.stdout.splitlines() if r.strip()]
+        if "origin" in names:
+            return "origin"
+        if len(names) == 1:
+            return names[0]
+    return None
+
+
+def compute_prefix(root: Path) -> str:
+    env_prefix = os.environ.get("GIT_PREFIX", "")
+    if env_prefix:
+        return env_prefix
+    try:
+        rel = Path.cwd().resolve().relative_to(root.resolve())
+    except ValueError:
+        return ""
+    return "" if str(rel) == "." else str(rel)
+
+
+def resolve_user_path(raw: str, prefix: str) -> str:
+    if not prefix or os.path.isabs(raw) or raw.startswith(":"):
+        return raw
+    return os.path.normpath(os.path.join(prefix, raw))
+
+
+def read_whoami(cwd: str) -> tuple[str | None, str | None]:
+    try:
+        res = subprocess.run(
+            ["jsonl2md", "whoami"],
+            cwd=cwd,
+            text=True,
+            capture_output=True,
+            timeout=5,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None, None
+    if res.returncode != 0:
+        return None, None
+    lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+    session: str | None = None
+    model: str | None = None
+    if lines:
+        if lines[0].lower().startswith("session:"):
+            session = lines[0].split(":", 1)[1].strip() or None
+        else:
+            session = lines[0]
+    for ln in lines[1:]:
+        if ln.lower().startswith("model:"):
+            model = ln.split(":", 1)[1].strip() or None
+            break
+    return session, model
+
+
+def parse_trailing_trailers(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """Split a commit message into (body_without_trailers, [(Key, value), ...])."""
+    stripped = text.rstrip()
+    if not stripped:
+        return "", []
+    parts = re.split(r"\n[ \t]*\n", stripped)
+    last_para = parts[-1]
+    raw_lines = last_para.splitlines()
+    parsed: list[tuple[str, str]] = []
+    for ln in raw_lines:
+        if ln.startswith((" ", "\t")) and parsed:
+            k, v = parsed[-1]
+            parsed[-1] = (k, f"{v}\n{ln}")
+            continue
+        m = TRAILER_LINE_RE.match(ln)
+        if not m:
+            return stripped, []
+        parsed.append((m.group(1), m.group(2).rstrip()))
+    if not parsed:
+        return stripped, []
+    # Only treat the last paragraph as a trailer block if it isn't the entire message
+    # (a 1-paragraph message like "docs: update foo" has a colon in the subject!).
+    if len(parts) == 1:
+        return stripped, []
+    body = "\n\n".join(parts[:-1]).rstrip()
+    return body, parsed
+
+
+def format_derek_quote(raw: str) -> str:
+    text = raw.strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        inner = text[1:-1]
+    else:
+        inner = text
+    quoted = f'"{inner}"'
+    return quoted.replace("\n", "\n ")
+
+
+def format_trailer_value(raw: str) -> str:
+    return raw.strip().replace("\n", "\n ")
+
+
+def build_commit_message(
+    raw_message: str,
+    *,
+    session: str | None,
+    model: str | None,
+    experience: str | None,
+    derek_quotes: list[str],
+    co_authored_by: list[str],
+    claude_session: str | None,
+) -> str:
+    body, existing = parse_trailing_trailers(raw_message)
+    existing_keys = {k.lower() for k, _ in existing}
+
+    merged: list[tuple[str, str]] = list(existing)
+
+    def add_if_missing(key: str, value: str | None) -> None:
+        if not value:
+            return
+        if key.lower() in SINGLE_VALUE_KEYS and key.lower() in existing_keys:
+            return
+        merged.append((key, format_trailer_value(value)))
+        existing_keys.add(key.lower())
+
+    add_if_missing("Session", session)
+    add_if_missing("Model", model)
+    add_if_missing("Experience", experience)
+    for q in derek_quotes:
+        if q.strip():
+            merged.append(("Derek", format_derek_quote(q)))
+    for ca in co_authored_by:
+        if ca.strip():
+            merged.append(("Co-Authored-By", format_trailer_value(ca)))
+    add_if_missing("Claude-Session", claude_session)
+
+    if not merged:
+        return body + "\n"
+
+    def sort_key(item: tuple[int, tuple[str, str]]) -> tuple[int, int]:
+        idx, (k, _) = item
+        lk = k.lower()
+        rank = CANONICAL_ORDER.index(lk) if lk in CANONICAL_ORDER else len(CANONICAL_ORDER)
+        return (rank, idx)
+
+    ordered = [pair for _, pair in sorted(enumerate(merged), key=sort_key)]
+    trailer_block = "\n".join(f"{k}: {v}" for k, v in ordered)
+    if body:
+        return f"{body}\n\n{trailer_block}\n"
+    return f"{trailer_block}\n"
+
+
+def detect_publish_notes(root: Path) -> list[str]:
+    notes: list[str] = []
+    if (root / "render.yaml").exists():
+        notes.append("render.yaml")
+    cname = root / "CNAME"
+    if cname.exists():
+        domain = cname.read_text(errors="ignore").strip().splitlines()
+        if domain:
+            notes.append(domain[0].strip())
+    wf_dir = root / ".github" / "workflows"
+    if wf_dir.is_dir():
+        wfs = sorted(p.name for p in wf_dir.iterdir() if p.suffix in {".yml", ".yaml"})
+        if wfs:
+            if len(wfs) <= 3:
+                notes.append(", ".join(wfs))
+            else:
+                notes.append(f"{len(wfs)} workflows")
+    return notes
+
+
+def remote_contains_head(root: Path, remote: str, branch: str) -> bool:
+    ref = f"refs/remotes/{remote}/{branch}"
+    verify = run_git(["rev-parse", "--verify", "--quiet", ref], cwd=str(root))
+    if verify.returncode != 0:
+        return False
+    anc = run_git(["merge-base", "--is-ancestor", "HEAD", ref], cwd=str(root))
+    return anc.returncode == 0
+
+
+def ahead_count(root: Path, remote: str, branch: str) -> int:
+    ref = f"refs/remotes/{remote}/{branch}"
+    verify = run_git(["rev-parse", "--verify", "--quiet", ref], cwd=str(root))
+    if verify.returncode != 0:
+        return 1
+    res = run_git(["rev-list", "--count", f"{ref}..HEAD"], cwd=str(root))
+    if res.returncode != 0:
+        return 1
+    try:
+        return int(res.stdout.strip())
+    except ValueError:
+        return 1
+
+
+def is_non_fast_forward(stderr: str) -> bool:
+    low = stderr.lower()
+    return any(hint in low for hint in NON_FF_HINTS)
+
+
+def sync_to_remote(root: Path, remote: str, branch: str) -> tuple[bool, str]:
+    """Push HEAD to remote/branch, cleanly rebasing unpushed commits if remote moved."""
+    if remote_contains_head(root, remote, branch):
+        return True, f"already synced on {remote}/{branch}"
+
+    last_err = ""
+    for attempt in range(3):
+        push = run_git(["push", remote, f"HEAD:refs/heads/{branch}"], cwd=str(root))
+        if push.returncode == 0:
+            return True, f"{remote}/{branch}"
+        last_err = (push.stderr or push.stdout).strip()
+        if not is_non_fast_forward(last_err):
+            return False, last_err
+
+        fetch = run_git(["fetch", remote, branch], cwd=str(root))
+        if fetch.returncode != 0:
+            return False, (fetch.stderr or fetch.stdout).strip()
+
+        rebase = run_git(
+            ["rebase", "--autostash", f"refs/remotes/{remote}/{branch}"],
+            cwd=str(root),
+        )
+        if rebase.returncode != 0:
+            rebase_err = (rebase.stderr or rebase.stdout).strip()
+            run_git(["rebase", "--abort"], cwd=str(root))
+            return (
+                False,
+                f"conflict reconciling with {remote}/{branch} (rebased aborted, local commit preserved): {rebase_err}",
+            )
+
+    return False, last_err or f"failed to push to {remote}/{branch} after 3 attempts"
+
+
+def validate_paths(root: Path, paths: list[str]) -> None:
+    missing: list[str] = []
+    for p in paths:
+        if p.startswith(":"):
+            continue
+        candidate = root / p if not os.path.isabs(p) else Path(p)
+        if candidate.exists() or candidate.is_symlink():
+            continue
+        # Allow deleted tracked files (present in HEAD or index).
+        in_index = run_git(["ls-files", "--error-unmatch", "--", p], cwd=str(root))
+        in_head = run_git(["cat-file", "-e", f"HEAD:{p}"], cwd=str(root))
+        if in_index.returncode != 0 and in_head.returncode != 0:
+            missing.append(p)
+    if missing:
+        sys.stderr.write(f"git save: path(s) not found: {', '.join(missing)}\n")
+        sys.exit(1)
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="git save",
+        description=(
+            "Save changes into shared forward-only Git history with provenance "
+            "and sync to origin in one step."
+        ),
+    )
+    parser.add_argument(
+        "-m",
+        "--message",
+        action="append",
+        default=[],
+        help="Commit subject (repeat -m for additional body paragraphs).",
+    )
+    parser.add_argument(
+        "-F",
+        "--file",
+        dest="msg_file",
+        help="Read commit message from FILE ('-' for stdin).",
+    )
+    parser.add_argument("--body", help="Optional commit body paragraph(s).")
+    parser.add_argument(
+        "--experience",
+        help="Experience: trailer describing how the request was read and completed.",
+    )
+    parser.add_argument(
+        "--derek",
+        action="append",
+        default=[],
+        help="Verbatim Derek: quote trailer (repeatable).",
+    )
+    parser.add_argument("--session", help="Override Session: trailer.")
+    parser.add_argument("--model", help="Override Model: trailer.")
+    parser.add_argument("--co-authored-by", action="append", default=[])
+    parser.add_argument("--claude-session", help="Optional Claude-Session: trailer.")
+    parser.add_argument(
+        "--no-whoami",
+        action="store_true",
+        help="Skip calling jsonl2md whoami for Session:/Model: trailers.",
+    )
+    parser.add_argument(
+        "-a",
+        "--all",
+        action="store_true",
+        help="Save all modified and deleted tracked files.",
+    )
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="Save locally without pushing to remote.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the formatted message and target without committing or pushing.",
+    )
+    parser.add_argument(
+        "paths",
+        nargs="*",
+        help="Paths to stage and save (recommended when sharing a checkout).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    root = git_root()
+    branch = current_branch(root)
+    remote = None if args.local else resolve_remote(root, branch)
+    prefix = compute_prefix(root)
+    resolved_paths = [resolve_user_path(p, prefix) for p in args.paths]
+
+    # Assemble raw message from -F / -m / --body.
+    chunks: list[str] = []
+    if args.msg_file:
+        if args.msg_file == "-":
+            chunks.append(sys.stdin.read().rstrip())
+        else:
+            msg_path = Path(args.msg_file)
+            if not msg_path.is_absolute() and prefix:
+                msg_path = root / prefix / msg_path
+            chunks.append(msg_path.read_text().rstrip())
+    for m in args.message:
+        if m.strip():
+            chunks.append(m.rstrip())
+    if args.body and args.body.strip():
+        chunks.append(args.body.rstrip())
+    raw_message = "\n\n".join(c for c in chunks if c)
+
+    # Sync-only mode: `git save` with no message and no paths syncs already-committed work.
+    if not raw_message and not resolved_paths and not args.all:
+        if not remote:
+            print(f"git save: no remote configured for {branch}; nothing to sync.")
+            return 0
+        if ahead_count(root, remote, branch) == 0:
+            print(f"git save: {branch} is already synced with {remote}/{branch}.")
+            return 0
+        if args.dry_run:
+            print(f"[dry-run] would sync {branch} -> {remote}/{branch}")
+            return 0
+        ok, detail = sync_to_remote(root, remote, branch)
+        sha = run_git(["rev-parse", "--short", "HEAD"], cwd=str(root)).stdout.strip()
+        if not ok:
+            sys.stderr.write(f"git save: {sha} still local on {branch} ({detail})\n")
+            return 2
+        print(f"saved {sha} -> {detail}")
+        return 0
+
+    if not raw_message:
+        sys.stderr.write("git save: pass -m <subject> or -F <file|->.\n")
+        return 1
+
+    # Gather Session:/Model: automatically unless suppressed.
+    auto_session: str | None = None
+    auto_model: str | None = None
+    if not args.no_whoami:
+        auto_session, auto_model = read_whoami(str(root))
+    session = args.session or auto_session
+    model = args.model or auto_model
+    claude_session = args.claude_session
+    if not claude_session and sys.platform.startswith("linux"):
+        claude_session = os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+
+    commit_msg = build_commit_message(
+        raw_message,
+        session=session,
+        model=model,
+        experience=args.experience,
+        derek_quotes=args.derek,
+        co_authored_by=args.co_authored_by,
+        claude_session=claude_session,
+    )
+
+    if resolved_paths:
+        validate_paths(root, resolved_paths)
+
+    if args.dry_run:
+        target = f"{remote}/{branch}" if remote else f"{branch} (local only)"
+        scope = ", ".join(resolved_paths) if resolved_paths else ("--all" if args.all else "(staged)")
+        print(f"[dry-run] target: {target}")
+        print(f"[dry-run] scope:  {scope}")
+        print("--- message ---")
+        print(commit_msg.rstrip())
+        return 0
+
+    # Stage & commit cleanly without disturbing unrelated sessions' edits or staged files.
+    if resolved_paths:
+        add = run_git(["add", "--", *resolved_paths], cwd=str(root))
+        if add.returncode != 0:
+            sys.stderr.write(f"git save: git add failed:\n{add.stderr}")
+            return 1
+        # Verify at least one of the requested paths actually differs from HEAD.
+        diff_head = run_git(["diff", "--cached", "--quiet", "HEAD", "--", *resolved_paths], cwd=str(root))
+        has_head = run_git(["rev-parse", "--verify", "--quiet", "HEAD"], cwd=str(root)).returncode == 0
+        if has_head and diff_head.returncode == 0:
+            # Also check if unstaged diff exists (shouldn't after git add, but safe).
+            sys.stderr.write(
+                f"git save: no changes to save in: {', '.join(resolved_paths)}\n"
+            )
+            return 1
+        commit_cmd = ["commit", "-F", "{msg}", "--", *resolved_paths]
+    elif args.all:
+        commit_cmd = ["commit", "-a", "-F", "{msg}"]
+    else:
+        has_head = run_git(["rev-parse", "--verify", "--quiet", "HEAD"], cwd=str(root)).returncode == 0
+        if has_head:
+            staged = run_git(["diff", "--cached", "--quiet"], cwd=str(root))
+            if staged.returncode == 0:
+                status = run_git(["status", "-sb"], cwd=str(root)).stdout.strip()
+                sys.stderr.write(
+                    "git save: nothing staged and no paths given. Pass paths after '--' or use -a.\n"
+                    f"{status}\n"
+                )
+                return 1
+        commit_cmd = ["commit", "-F", "{msg}"]
+
+    with tempfile.NamedTemporaryFile("w", prefix="git-save-", suffix=".txt", delete=False) as tf:
+        tf.write(commit_msg)
+        msg_tmp = tf.name
+    try:
+        actual_cmd = [msg_tmp if tok == "{msg}" else tok for tok in commit_cmd]
+        commit = run_git(actual_cmd, cwd=str(root))
+    finally:
+        try:
+            os.unlink(msg_tmp)
+        except OSError:
+            pass
+
+    if commit.returncode != 0:
+        sys.stderr.write(f"git save: commit failed:\n{commit.stderr or commit.stdout}")
+        return 1
+
+    sha = run_git(["rev-parse", "--short", "HEAD"], cwd=str(root)).stdout.strip()
+    changed = run_git(
+        ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
+        cwd=str(root),
+    ).stdout.splitlines()
+    n_files = len([c for c in changed if c.strip()])
+    file_word = "file" if n_files == 1 else "files"
+
+    if not remote:
+        reason = "local only" if args.local else "no remote configured"
+        print(f"saved {sha} locally on {branch} ({n_files} {file_word}; {reason})")
+        return 0
+
+    ok, detail = sync_to_remote(root, remote, branch)
+    # SHA may have changed if a rebase replayed our brand-new commit onto newer remote HEAD.
+    final_sha = run_git(["rev-parse", "--short", "HEAD"], cwd=str(root)).stdout.strip()
+    if not ok:
+        sys.stderr.write(
+            f"saved {final_sha} locally on {branch} ({n_files} {file_word}), "
+            f"not synced to {remote}/{branch}: {detail}\n"
+            "Run 'git save' when ready to sync.\n"
+        )
+        return 2
+
+    notes = detect_publish_notes(root)
+    suffix = f" · triggers: {'; '.join(notes)}" if notes else ""
+    print(f"saved {final_sha} -> {detail} ({n_files} {file_word}){suffix}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

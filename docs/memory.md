@@ -42,10 +42,10 @@ Set `model` from `jsonl2md whoami` (without `Model:`). Keep one
 `memory/global/TOOLING.md` for Mac, toolchain, media, print, and craft quirks);
 update existing notes instead of duplicating, and delete obsolete ones.
 
-## Committing memory changes
+## Saving memory changes
 
-When committing a change under `~/Developer/harness/memory/`, run
-`git -C ~/Developer/harness pull --rebase --autostash` and commit with
-`git -C ~/Developer/harness commit -F - -- <paths>` using subject
-`memory(<global|project>): <concise summary>` following
-`commits-and-provenance.md` (body + full trailer block).
+When saving a change under `~/Developer/harness/memory/`, run
+`git -C ~/Developer/harness save` on the changed paths with subject
+`memory(<global|project>): <concise summary>` (plus body, `--experience`, and
+`--derek` following `commits-and-provenance.md`). `git save` reconciles with
+`origin/main`, attaches provenance, and syncs to shared history in one step.

@@ -1,8 +1,37 @@
-# Commits and Provenance
+# Git Save and Provenance
+
+## Saving work (`git save`)
+
+Git across Derek's repositories is shared, forward-only history (companion to
+`git why` on the read side). Use `git save` (`~/.local/bin/git-save`) to persist
+finished work into shared history (`origin/main`) in one step:
+
+```sh
+git save -m "area: concise subject" \
+  --body "Optional explanation." \
+  --experience "I was asked to ..., so I ..." \
+  --derek "Derek's verbatim words" \
+  -- path/a path/b
+```
+
+Or pipe a multi-paragraph message on stdin (`git save -F - --experience ... --derek ... -- path/a`).
+
+- **Path-scoped:** pass the exact paths you changed after `--` so unrelated
+  edits or staged files from parallel sessions stay untouched.
+- **Provenance automatic:** `git save` calls `jsonl2md whoami` for `Session:`
+  and `Model:` and formats one contiguous trailer block readable by `git why`.
+- **Forward-only:** never amend, rebase, or rewrite a commit after it is on
+  `origin/main` or stamped into a published or physical artifact — make a
+  follow-up `git save` instead.
+- **Repo checks stay in the repo:** run any check required by a repository's
+  own `AGENTS.md` (such as `npm test` in `truce-web`) before `git save`.
+- **Offline:** if `origin` is unreachable, `git save` keeps the commit locally
+  and exits non-zero; run `git save` with no arguments once back online to sync.
 
 ## Commit messages
 
-End every commit message with one contiguous trailer block:
+End every commit message with one contiguous trailer block (`git save` assembles
+this automatically from `jsonl2md whoami` plus `--experience` and `--derek`):
 
 ```text
 Session: <session title>

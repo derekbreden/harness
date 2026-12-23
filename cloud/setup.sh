@@ -12,6 +12,8 @@ mkdir -p "$HOME/.claude" "$HOME/.local/bin" "$HOME/Developer" "$HOME/.config/tra
 ln -sfn "$REPO/cloud/instructions.md" "$HOME/.claude/CLAUDE.md"
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
+chmod +x "$REPO/tools/git-save/git-save"
+ln -sfn "$REPO/tools/git-save/git-save" "$HOME/.local/bin/git-save"
 [ -e "$HOME/Developer/harness" ] || ln -sfn "$REPO" "$HOME/Developer/harness"
 printf '{"claude_web_dirs": ["~/Developer/biography/claude-chats"]}\n' > "$HOME/.config/transcript-index/sources.json"
 
