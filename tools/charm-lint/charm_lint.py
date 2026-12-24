@@ -259,6 +259,18 @@ def _pattern_for_phrase(phrase: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){escaped}(?!\w)", re.IGNORECASE)
 
 
+def _bare_charm_pattern(cname: str) -> re.Pattern[str]:
+    """Compile the regex that finds one registered charm used bare.
+
+    A name that ends in a mark (`word.`) is the charm only when it is the whole
+    line. `\b` cannot close after a period, and inside a sentence the same
+    letters ("the right word.") are ordinary prose.
+    """
+    if cname and not (cname[-1].isalnum() or cname[-1] == "_"):
+        return re.compile(rf"(?m)^{re.escape(cname)}(?=[ \t]*$)", re.IGNORECASE)
+    return re.compile(rf"\b{re.escape(cname)}\b", re.IGNORECASE)
+
+
 def _scan_multiplane_in_span(
     span_text: str,
     base_line: int,
@@ -325,7 +337,7 @@ def _scan_bare_charms_in_span(
     for cname in charms:
         if cname in ("...", "…"):
             continue
-        cpat = re.compile(rf"\b{re.escape(cname)}\b", re.IGNORECASE)
+        cpat = _bare_charm_pattern(cname)
         for cm in cpat.finditer(span_text):
             before = span_text[: cm.start()]
             if META_MENTION_BEFORE_RE.search(before):
@@ -1254,7 +1266,7 @@ def analyze_utterance(
             for cname in charms:
                 if cname in ("...", "…"):
                     continue
-                cpat = re.compile(rf"\b{re.escape(cname)}\b", re.IGNORECASE)
+                cpat = _bare_charm_pattern(cname)
                 for cm in cpat.finditer(ln):
                     abs_pos = char_offset + cm.start()
                     if abs_pos < len(in_charm_or_mention) and in_charm_or_mention[abs_pos]:

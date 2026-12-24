@@ -257,6 +257,17 @@ class TestCharmLint(unittest.TestCase):
         self.assertEqual(res2.diagnostics, [])
         self.assertEqual([b.charm for b in res2.bare_charms], ["sleep", "photos"])
 
+    def test_charm_ending_in_a_mark_is_bare_only_as_a_whole_line(self):
+        charms = BASE_CHARMS + ["word.", "rich"]
+        under_quote = "> So a preview that looks right tells you the browser is right.\n\nword."
+        res = analyze_utterance(under_quote, charms)
+        self.assertEqual(res.diagnostics, [])
+        self.assertEqual([b.charm for b in res.bare_charms], ["word."])
+        self.assertEqual([b.charm for b in analyze_utterance("Word.", charms).bare_charms], ["word."])
+        for prose in ("That is the right word.", "I think Tickets might be the word. It fits.", "word.next"):
+            self.assertEqual([b.charm for b in analyze_utterance(prose, charms).bare_charms], [], prose)
+        self.assertEqual([b.charm for b in analyze_utterance("Its rich", charms).bare_charms], ["rich"])
+
     def test_render_for_speech_natural_and_expanded(self):
         self.assertEqual(render_for_speech("Im a poet", mode="natural"), "I'm a poet")
         self.assertEqual(render_for_speech("Im a poet", mode="expanded"), "I am a poet")

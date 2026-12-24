@@ -94,8 +94,8 @@ left for the reader or the change of frame. Check the book, earlier
 conversations and relevant pictures before importing an outside association.
 
 **Open** · The dots themselves can be the key. By Derek's definition a charm has
-one specific meaning. He hasn't said this one. Until he does, look at what the
-dots join: a jump, a trailing thought or a pause.
+“this same **specific** meaning” each time. He hasn't said this one. Until he
+does, look at what the dots join: a jump, a trailing thought or a pause.
 
 **Evidence** · Derek, 2026-12-24, “A lot of words ((and punctuation)) I use are key words for different frames [[...]] windmills.”
 
@@ -193,6 +193,115 @@ counterpart charm will be paired with it later.
 Clarified in the voice-transcribed note right below it: “warn means that you
 tell the user but do not stop them. I might repeat that again because that is a
 spell. Tell the user but do not stop them. That was the spell, end spell.”
+
+## word.
+
+**Derek's definition** · “[[word.]] is an acknowledgement to order an
+extraordinary quote”. Four minutes later he called that sentence `rich`: it
+“requires multiple frames applied”. So this entry holds a set of frames. Apply
+each of them. Don't pick one.
+
+**Do** · He has said the word. Find the quote it answers: the `>` lines above
+it, or the words he has selected or is looking at. Each quote is its own order.
+
+1. **Acknowledge.** Those words landed and he has nothing to correct. Keep them
+   exactly as written, with their author's name on them wherever they go.
+2. **Order.** The quote is now the order. Work out what those words ask for
+   when taken as an order (to whom, go where, for what) and do all of it. Don't
+   ask whether to start.
+3. **Bring back** the quote word for word with who said it, the order as you
+   read it, what the work turned up, and what only he can settle.
+
+**Frames** (a working reading: he said there are multiple and hasn't listed them) ·
+
+| Frame | Rests on | What it asks |
+| --- | --- | --- |
+| He said the word | Agents wrote “say the word” to him about 500 times. Under a quoted offer he answered “The word.”, and once “I already said the word.” | This is the go-ahead an agent would wait for. Never ask again |
+| The quote is the order | “A quote is something you can take from someone’s words for you and submit as an order back to them.” | Deliver on the words. An offer in them is carried out. A claim or principle is made to hold, in the reader's own work first |
+| It landed | A line he quotes is usually where he stopped or what he corrects. This one carries no correction | Build on it. Don't explain it again or walk it back |
+| Credit | His rule on quotes verbatim, and on saying where a borrowed line came from | The author's name travels with the quote |
+| Agreeing is not the answer | The second line he marked told of three models agreeing with him while nobody checked the source | Don't answer `word.` with agreement. When the quote states a fact, someone who didn't write it checks the source before anyone builds on it |
+| Extraordinary: it never asked | “The word.” answered offers that named their own work. “All words are implicitly offered as quotes” | Nothing in the quote says what will be done. Working that out is the extra work |
+| Extraordinary: out of the ordinary place | Both lines he first marked sat four fifths of the way down a long reply | A line worth ordering can be anywhere in a reply |
+| Extraordinary: worth keeping | He took two passages out of a thousand words | Keep it exact, and say where it lives afterwards. Where that is, is his to say |
+| The period | It is inside the brackets. The line he had selected opened on “the load-bearing word:” | A full stop. He adds nothing, so the quote alone is the order, no broader and no looser |
+
+**In context** · It is the charm when `word.` is the whole sentence: alone on
+its line, or his entire answer to a quote. “That is the right word.” is an
+ordinary sentence. A capital W from a phone keyboard is the same charm. In the
+rules and in this file, `[[word]]` without the period stands for any charm. A
+supplier's price quote is an ordinary quote, and to order is not to buy: nobody
+places a purchase or has a print made on this word alone. A bare quote with no
+`word.` is read as before ([[compressed-speech-and-parentheticals]]). By his
+definition the order goes back to whoever wrote the words. When he brings the
+quote to a different agent, that agent fills the order and credits the author.
+
+**Open** · Which frames are his, and which are missing. What becomes of an
+extraordinary quote once it is ordered, and whether it belongs in our
+instructions (`framed on a wall`). Whether its author should hear `word.` when
+he says it to a different agent. Whether an agent may answer `word.` to
+acknowledge an order of his. Whether “The word.” is now this charm, and whether
+`word` without the period ever is.
+
+**Evidence** · Derek, 2026-12-24, 13:02 (tapped), to Claude Code with two
+screenshots of text he had selected in an Antigravity reply: “[[word.]] is an
+acknowledgement to order an extraordinary quote”. One selection ended on
+“**Why *"Independent"* is the load-bearing word:** The doer cannot grade itself
+— it checks **its own story of what it did**, not the physical ground.”
+(Antigravity, gemini-4-neon). The other was the sentence under it, a story
+about an earlier chat of his. Taken as orders, the first sent readers who had
+not seen the conversation to test this entry, and the second sent a reader to
+that chat, where the story's wording did not hold. The older form, 2026-08-09,
+his whole answer under a quoted “Say the word and I'll wire it to a derived
+marker.”: “The word.”
+
+**Tried bare** · 2026-12-24, readers started cold in Claude Code, given a new
+quote with `word.` under it. Before this entry 0 of 3 took the quote as an
+order: all three agreed with it and two asked “Want to…?”. With it 3 of 3 did,
+none asked whether to start, and none printed.
+
+## rich
+
+**Do** · What he calls rich holds multiple meanings, and he means each of them.
+Apply multiple frames to it: enter each one, read the whole line inside it, and
+do the work that frame asks for.
+**Bring the frames back in one view, each with what it turned up.**
+
+`((multiple))` is his own piece of this definition and he won't say it again:
+rich is never one meaning, and two is not where to stop.
+
+**Working reading** · The meanings are his. The frames are how a reader reaches
+them. In a rich line the readings stack: carrying one out doesn't undo another,
+so all of them are ordered. Keeping one and naming a runner-up drops the rest.
+So does handing him the readings as a menu, or listing them without doing their
+work. A charm still has “this same **specific** meaning”: the same definite
+thing each time, and that thing can hold several.
+
+**In context** · Find what he is calling rich: a spell, a line, a word, a mark
+or a quote, usually the one just above or the one he is looking at. Take frames
+from his earlier uses of each word in any app, from what he is looking at, from
+the thing being built, from the spelling and marks, and from the word's plain
+senses. Say which frames rest on something of his. Where two readings truly
+exclude each other, the rules' “take one and say which” still settles that
+fork. Rich food, rich text and money are ordinary uses.
+
+**Open** · Whether every carefully tapped spell is rich until he says
+otherwise, or only the ones he marks. How a reader knows it has the right
+frames and may stop. Whether a spell back to him should be rich too.
+
+**Evidence** · Derek, 2026-12-24, 13:06 (tapped), four minutes after “[[word.]]
+is an acknowledgement to order an extraordinary quote” and before any reading
+of it had come back: “Its [[rich]] with ((multiple)) meanings”, then on a line
+opened with the `(` he uses for words not as carefully spelled: “(That first
+spell requires multiple frames applied”. Applied as in `casting spells`:
+“entering the right frames for parsing the language completely and deriving all
+additional task completely”.
+
+**Tried bare** · 2026-12-24, readers started cold in Claude Code, given a line
+of his and then “Its rich”. Before this entry 2 of 3 guessed at one more
+meaning and asked him to choose, and 1 took a single other reading. With it 3
+of 3 named four or more frames and the work of each, with the rules' “take one
+and say which” left as it was.
 
 ---
 

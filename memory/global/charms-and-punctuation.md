@@ -137,7 +137,7 @@ teach a word, phrase or mark by using it.
   can come.
 - **Read the marks themselves.** `[[]]` can refer to the syntax. In
   `[[...]] windmills`, what he put between the brackets is the ellipsis.
-  `windmills` is outside them. By his definition the dots have one specific
+  `windmills` is outside them. By his definition the dots have a specific
   meaning too. Nobody has written it down yet, and only Derek can.
 
 ## Punctuation as a series of orders (agent reasoning)

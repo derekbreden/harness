@@ -24,7 +24,7 @@ order is complete when both are true:
      Word it for the next time he would have had to say it, not only for this
      file or this case. Keep his words and add nothing he didn't say.
    - `[[word]]`: he will say it bare, and `word` alone is then the same command,
-     sub agent and all. Write its one meaning, even a partial or wrong one, in
+     sub agent and all. Write its **specific** meaning, even a partial or wrong one, in
      `~/Developer/harness/memory/global/charms.md` and its name in `MEMORY.md`,
      and show it back to him to clarify in his next draft. Fold his corrections
      into the same entry. Private material stays private.

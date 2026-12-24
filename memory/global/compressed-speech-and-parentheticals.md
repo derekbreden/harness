@@ -168,5 +168,8 @@ strip the live offer metaphor either — when he sends a bare quote of an offer
 you put on the table, read context before deciding whether he is taking it up or
 pointing at a spot.
 
+One piece has formed. At 13:02 the same day he named the acknowledgement that
+orders a quote: `word.` ([[charms]]). A quote with `word.` under it is taken up.
+
 Related: [[charms]], [[charms-and-punctuation]], [[how-derek-reads-ai-replies]],
 [[open-ended-asks]], [[do-you-get-me]].
