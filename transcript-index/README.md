@@ -64,6 +64,12 @@ origin and text match. Each session still retains its copy in `show`. For every
 CLI conversation, scripted ones included, use `--origin cli_input`. The project filter matches the
 recorded project name. Omit it when looking for a discussion in another workspace.
 
+The index folds case, so `self` also finds `Self`. When the matched words come in
+another case than the query's, the results open with a `case:` line that counts the
+turns for each. Add `--case` to keep only turns in the query's case, before the limit
+is applied (with `OR`, one such word is enough). `--json` lists each row's `matched`
+words as typed.
+
 ## Automatic updates
 
 `search`, `show` and `stats` refresh the default index from local sessions first.

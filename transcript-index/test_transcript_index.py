@@ -399,6 +399,44 @@ class TranscriptIndexTests(unittest.TestCase):
             ti.ingest_claude_web(con)
         self.assertEqual(self.lookup("search", "zero-clutter", "--origin", "memory", "--indexed-only"), [])
 
+    def printed(self, *args, code=0):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(ti.main(["search", *args]), code)
+        return out.getvalue()
+
+    def write_cases(self):
+        texts = ["my self again", "my selfs and Self", "The Self is big", "SELF loud", "plain indigo"]
+        self.write_records(ti.CLAUDE_PROJECTS / "-Users-x-Developer-widget" / "case.jsonl", *[
+            {"type": "user", "message": {"content": text}, "timestamp": f"2026-01-0{day}T01:00:00.000Z"}
+            for day, text in enumerate(texts, 1)])
+
+    def test_search_says_when_matches_come_in_another_case(self):
+        self.write_cases()
+        self.assertIn("case: self in 2 turns · Self in 2 · SELF in 1 (--case", self.printed("self"))
+        self.assertNotIn("case:", self.printed("indigo"))
+        self.assertIn("case: Indigo in 0 turns · indigo in 1 (--case", self.printed("Indigo"))
+        with patch.object(ti, "CASE_ROWS", 1):
+            self.assertIn("case in the first 1 turns: self in 0 turns · SELF in 1",
+                          self.printed("self", "--sort", "newest", "-n", "1"))
+        rows = self.lookup("search", "self", "--sort", "newest")
+        self.assertEqual([r["matched"] for r in rows], [["SELF"], ["Self"], ["Self", "selfs"], ["self"]])
+        self.assertNotIn("turn_id", rows[0])
+
+    def test_case_keeps_the_query_case_before_the_limit(self):
+        self.write_cases()
+        def snips(query, *args):
+            return [r["snip"] for r in self.lookup("search", query, "--case", "--sort", "newest", *args)]
+        self.assertEqual(snips("self", "-n", "1"), ["my [selfs] and Self"])
+        self.assertEqual(snips("Self"), ["The [Self] is big", "my selfs and [Self]"])
+        self.assertEqual(snips('"my self"'), ["[my selfs] and Self", "[my self] again"])
+        self.assertEqual(snips("The self"), [])
+        self.assertEqual(len(snips("The OR self")), 3)
+        self.assertEqual(snips("self-again"), ["my [self] [again]"])
+        self.assertIn("passed over 2 turns (SELF in 1 · Self in 1)",
+                      self.printed("self", "--case", "--sort", "newest"))
+        self.assertIn("passed over 1 turn (indigo in 1)", self.printed("Indigo", "--case", code=1))
+
 
 if __name__ == "__main__":
     unittest.main()

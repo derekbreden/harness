@@ -13,6 +13,7 @@ macOS `brctl` for explicit batched backfill or single-file drilldown).
 """
 
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import glob
 import json
@@ -2683,6 +2684,77 @@ def _human_only_sql(turn="t", session="s"):
     return sql, [*HUMAN_ORIGINS, root, len(root) + 1, root + "/"]
 
 
+# FTS5 folds case, so a search for `self` also finds `Self`. These read the matched words back
+# as they were typed, so a search can say so and --case can keep only the query's case.
+CASE_ROWS = 100  # turns read for the `case:` line
+MARKED_RE = re.compile("\ue000([^\ue001]*)\ue001")
+WORD_RE = re.compile(r"[^\W_]+")
+
+
+def _query_terms(q):
+    """Each word or quoted phrase of an FTS5 query as typed, split into words."""
+    terms = []
+    for phrase, word in re.findall(r'"((?:[^"]|"")*)"|([^\s"()*+:,^{}]+)', q):
+        words = WORD_RE.findall(phrase or word)
+        if words and words not in terms and word not in ("AND", "OR", "NOT", "NEAR"):
+            terms.append(words)
+    return terms
+
+
+def _match_case(terms, words):
+    """Which query term a match belongs to, and whether it has that term's case."""
+    best = (0, False, None)
+    for i, term in enumerate(terms):
+        if len(term) == len(words):
+            # Stemming only changes endings, so compare the letters the two share.
+            same = [len(os.path.commonprefix([a.lower(), b.lower()])) for a, b in zip(term, words)]
+            if all(same):
+                typed = all(a[:n] == b[:n] for a, b, n in zip(term, words, same))
+                best = max(best, (sum(same), typed, i), key=lambda b: b[:2])
+    return best[2], best[1]
+
+
+def _turn_matches(con, q, terms, turn_id):
+    """A turn's text with its matches marked, and {match as typed: (term, same case)}."""
+    text = con.execute(
+        "SELECT highlight(turns_fts, 0, char(57344), char(57345)) FROM turns_fts"
+        " WHERE turns_fts MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
+    matches = [WORD_RE.findall(m) for m in set(MARKED_RE.findall(text))]
+    return text, {" ".join(words): _match_case(terms, words) for words in matches}
+
+
+def _case_snippet(text, terms):
+    """The words around the first match in the query's case, bracketing only such matches."""
+    text = MARKED_RE.sub(
+        lambda m: m[0] if _match_case(terms, WORD_RE.findall(m[1]))[1] else m[1], text)
+    at = max(text.find("\ue000"), 0)
+    before, after = text[:at].split(), text[at:].split()
+    snip = " ".join(before[-8:] + after[:20]).replace("\ue000", "[").replace("\ue001", "]")
+    return " … " * (len(before) > 8) + snip + " … " * (len(after) > 20)
+
+
+def _turns(n):
+    return f"{n} turn{'s' * (n != 1)}"
+
+
+def _top_forms(counts):
+    """`Self in 162 · SELF in 25`, the three most frequent first."""
+    forms = [f"{form} in {-n}" for n, form in sorted((-n, form) for form, n in counts.items())]
+    return " · ".join(forms[:3] + [f"{len(forms) - 3} more"] * (len(forms) > 3))
+
+
+def _case_counts(terms, typed, other):
+    """`self in 37 turns · Self in 162`, for the three words least often in the query's case."""
+    lines = []
+    for i, term in enumerate(terms):
+        forms = {form: n for (j, form), n in other.items() if j == i}
+        if forms:
+            lines.append((typed[i] / sum(forms.values()),
+                          f"{' '.join(term)} in {_turns(typed[i])} · {_top_forms(forms)}"))
+    lines = [line for _, line in sorted(lines, key=lambda x: x[0])]
+    return "; ".join(lines[:3] + [f"{len(lines) - 3} more words"] * (len(lines) > 3))
+
+
 def cmd_search(args):
     if not Path(args.db).is_file() and (args.db != str(DEFAULT_DB) or args.indexed_only):
         sys.stderr.write(f"Index not found at {args.db}. Run 'transcript-index update' first.\n")
@@ -2744,7 +2816,7 @@ def cmd_search(args):
                 t.byte_offset,
                 t.raw_path,
                 (bm25(turns_fts) * CASE WHEN t.role = 'tool_summary' THEN 0.45 ELSE 1.0 END) AS rank,
-                snippet(turns_fts, 0, '[', ']', ' … ', 28) AS snip
+                t.id AS turn_id
               FROM turns_fts
               JOIN turns t ON t.id = turns_fts.rowid
               JOIN sessions s ON s.session_key = t.session_key
@@ -2754,25 +2826,60 @@ def cmd_search(args):
              LIMIT ?
         """
         q = _prepare_fts_query(args.query)
+        limit = args.limit if args.limit >= 0 else sys.maxsize
+        reach = sys.maxsize if args.case else limit if args.json else max(limit, CASE_ROWS)
         t0 = time.time()
         try:
-            rows = con.execute(sql, [q] + params + [args.limit]).fetchall()
+            found = con.execute(sql, [q] + params + [reach])
         except sqlite3.OperationalError:
-            safe_q = _escape_fts_query(args.query)
-            if not safe_q:
+            q = _escape_fts_query(args.query)
+            if not q:
                 return 0
-            rows = con.execute(sql, [safe_q] + params + [args.limit]).fetchall()
+            found = con.execute(sql, [q] + params + [reach])
+
+        terms = _query_terms(q)
+        either = re.search(r"\bOR\b", re.sub(r'"[^"]*"', "", q))
+        rows, typed, other, read, passed = [], Counter(), Counter(), 0, 0
+        for r in found:
+            if args.case and len(rows) >= limit:
+                break
+            read += 1
+            row = dict(r)
+            turn_id = row.pop("turn_id")
+            text, matches = _turn_matches(con, q, terms, turn_id)
+            here = {i for i, same in matches.values() if same}
+            elsewhere = {(i, m) for m, (i, same) in matches.items() if i is not None and not same}
+            if args.case and not (here if either else here >= {i for i, _ in elsewhere}):
+                passed += 1
+                other.update(elsewhere)
+                continue
+            if not args.case:
+                typed.update(here)
+                other.update(elsewhere)
+            if len(rows) < limit:
+                row["snip"] = _case_snippet(text, terms) if args.case else con.execute(
+                    "SELECT snippet(turns_fts, 0, '[', ']', ' … ', 28) FROM turns_fts"
+                    " WHERE turns_fts MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
+                row["matched"] = sorted(matches)
+                rows.append(row)
         ms = (time.time() - t0) * 1000.0
 
         if args.json:
-            print(json.dumps([dict(r) for r in rows], indent=2))
+            print(json.dumps(rows, indent=2))
             return 0
 
+        case = _case_counts(terms, typed, other)
+        if passed:
+            forms = _top_forms({form: n for (_, form), n in other.items()})
+            case = f"case: as typed in the query; passed over {_turns(passed)} ({forms})\n"
+        elif case:
+            first = f" in the first {read} turns" if read == reach else ""
+            case = f"case{first}: {case} (--case keeps only the query's case)\n"
         if not rows:
-            print(f"No matches for {args.query!r} ({ms:.1f} ms)")
+            print(f"No matches for {args.query!r} ({ms:.1f} ms)\n{case}".rstrip())
             return 1
 
-        print(f"{len(rows)} match(es) for {args.query!r} ({ms:.1f} ms):\n")
+        print(f"{len(rows)} match(es) for {args.query!r} ({ms:.1f} ms):\n{case}")
         for r in rows:
             date = (r["ts"] or "")[:16].replace("T", " ")
             proj = r["project"] or "-"
@@ -2989,6 +3096,7 @@ def main(argv=None):
     p_search.add_argument("--no-tools", action="store_true", help="exclude tool_summary turns")
     p_search.add_argument("--since", help="YYYY-MM-DD lower bound")
     p_search.add_argument("--until", help="YYYY-MM-DD upper bound")
+    p_search.add_argument("--case", action="store_true", help="only turns with the words in the query's case: `self` without `Self` (any one of them with OR)")
     p_search.add_argument("--sort", choices=["rank", "newest", "oldest"], default="rank")
     p_search.add_argument("-n", "--limit", type=int, default=20)
     p_search.add_argument("--json", action="store_true")
