@@ -178,6 +178,12 @@ class TestCharmLint(unittest.TestCase):
             self.assertEqual(len(e103), 1)
             self.assertFalse(e103[0].blocking)
 
+    def test_empty_paren_that_names_the_mark_is_no_error(self):
+        his = "(Please also tell me if () as things I’d like to drop but I need you (all) to specifically tell me"
+        self.assertEqual(self.error_codes(his), [])
+        self.assertEqual(self.error_codes("() marks what I would drop"), [])
+        self.assertIn("E103", self.error_codes("Fix the () title"))
+
     def test_voice_channel_tolerates_dictation_slips(self):
         msg = (
             "() This is a voice transcribed rant where other agent’s have missed more about sleep "

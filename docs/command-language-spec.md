@@ -101,9 +101,9 @@ margin_tag     := "<<" TAG_LABEL ":"? ;
 clause         := element+ ( "=" rhs_expr )? ;
 
 element        := charm_def            (* [[word | phrase | mark]]          *)
-                | form_literal         (* [[]] | (())                       *)
+                | form_literal         (* [[]] | (()) | (), naming the mark *)
                 | parenthetical        (* ((expr)): said once, sends a sub agent *)
-                | aside                (* (expr): for this request          *)
+                | aside                (* (expr): for this request, and can he drop it? *)
                 | bare_open            (* ( or (( with no close             *)
                 | constraint           (* !!expr!!                          *)
                 | strike               (* ~~expr~~                          *)
@@ -116,7 +116,7 @@ element        := charm_def            (* [[word | phrase | mark]]          *)
                 | word ;
 
 charm_def      := "[[" NON_EMPTY_KEY "]]" ;
-form_literal   := "[[]]" | "(())" ;
+form_literal   := "[[]]" | "(())" | "()" ;
 parenthetical  := "((" expr "))" ;
 aside          := "(" expr ")" ;
 bare_open      := ( "(" | "((" ) REST_OF_MESSAGE ;   (* "the end of careful spelling"; never an error *)
@@ -148,7 +148,8 @@ mention        := '"' text '"' | '“' text '”' ;
    and `(())` are valid **type literals** when referring to the syntax itself
    (*"document `[[]]`"*, *"the `(())` pattern"*). Using them in an execution
    slot (`use [[]] on that`) or leaving `!!!!`, `~~~~`, or an inline/mid-line
-   `()` empty is `E103` (soft-warn). **Exception — prefix `()` at paragraph
+   `()` empty is `E103` (soft-warn), unless it names the mark, as in “tell me
+   if () as things I’d like to drop”. **Exception — prefix `()` at paragraph
    start followed by prose** (`() What follows inside of these parentheses is a
    voice transcribed rant...`): treat as a dictation cursor-outside-parens
    slip, recover the following paragraph as a `voice_aside` (voice-transcribed
@@ -187,7 +188,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | --- | --- | --- | --- |
 | `E101` | Unclosed delimiter | `[[`, `!!`, `~~`, `*`, `**`, `***` or `"` left open at block/message end. Never `(` or `((`, which he leaves open on purpose | `[[sleep on my photos` |
 | `E102` | Crossing or mismatched nesting | Closing delimiter does not match innermost open delimiter | `((check [[photos))]]` or `((missing one)` |
-| `E103` | Empty or misplaced form literal | Empty `!!!!`, `~~~~`, or mid-line / lone `()`; or `[[]]` / `(())` used as an executable call instead of a syntax mention (paragraph-leading `() <prose>` is `W208`, not `E103`) | `use [[]] on **that**` or `Check () now` |
+| `E103` | Empty or misplaced form literal | Empty `!!!!`, `~~~~`, or mid-line / lone `()` that names no mark; or `[[]]` / `(())` used as an executable call instead of a syntax mention (paragraph-leading `() <prose>` is `W208`, not `E103`) | `use [[]] on **that**` or `Check () now` |
 | `E104` | Contradictory force wrappers | Same span directly wrapped in both `!!...!!` and `~~...~~` | `!!~~fix everything~~!!` |
 | `E105` | Orphan postfix operator | `<<` at line start with no left-hand clause; bare `*` with no word | `<< tangent` (alone on line) |
 | `E106` | Invalid charm nesting | `[[...]]` nested directly inside `[[...]]`, or ambiguous triple brackets `[[[...]]]` | `[[sleep [[photos]]]]` |

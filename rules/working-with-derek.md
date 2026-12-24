@@ -43,6 +43,12 @@ The rest of his language:
     two pull apart, density wins.
   - "(… please do those fixes … but if you end up with 15 then something has
     gone wrong)": make the fixes, then count.
+- **`(…)`, one pair, closed, also asks every agent a question.** Such words are, in
+  his words, "things I’d like to drop but I need you (all) to specifically tell
+  me if I can or cannot drop it and why, briefly, spelled out carefully for me".
+  Do what they say while they are there. Then answer each pair where your reply
+  is spelled carefully: can or cannot, and what would be lost. Read his sentence
+  without it to find out.
 - **"A plain bare `(` is the indicator for the end of careful spelling."** He
   uses opens without closes. A message that ends in one is whole where it ends.
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
@@ -80,12 +86,13 @@ punctuation choice (an open-ended family; full guide in
   he pulled back from); `<<` tags the line before it (`<< main thread`,
   `<< tangent`); `*...*`/`***...***` mark logical hinges (or rare stage beats
   like `*sigh*`); `...` / `.... ....` marks a frame pivot or stunned pause.
-- **Spelling and word splits**: don't silently flatten `key words`, `a kin`,
-  `Do words`, `aide` or `reigns`/`reins` — check whether a split or spelling opens a
-  second frame before treating it as a typo, and hold both layers lightly when
-  unsure.
+- **Spelling, lower case and word splits**: don't silently flatten `key words`,
+  `a kin`, `Do words`, `aide`, `reigns`/`reins`, or a small letter where a capital
+  is usual (`my self`, where his book has `my “Self”`) — check whether a split,
+  spelling or small letter opens a second frame before treating it as a typo, and
+  hold both layers lightly when unsure.
 - **Tapped vs. voice-transcribed**: carefully tapped text carries per-character
-  precision (spelling, word splits, capitalization, punctuation are deliberate);
+  precision (spelling, word splits, lower case, capitals, punctuation are deliberate);
   voice-transcribed prose carries dictation noise (slipped plurals, ASR
   punctuation, cursor outside `()`) — read it for intent without over-parsing
   dictation slips, except spans framed as spoken spells (`"that is a spell … end

@@ -47,6 +47,9 @@ META_LITERAL_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 
+# `()` followed by what the mark is, or is for: he is naming it, not leaving it empty.
+EMPTY_PAREN_NAMED_RE = re.compile(r"\(\)\s+(?:as|is|are|means?|marks?|for)\b", re.IGNORECASE)
+
 # Prepositions / meta frames where a bare charm is clearly mentioned, not invoked.
 META_MENTION_BEFORE_RE = re.compile(
     r"\b(?:about|word|called|term|charm|keyword|key\s+word|means?|meaning\s+of|"
@@ -826,8 +829,11 @@ def analyze_utterance(
             _attach_node(start_pos, node)
             closed_nodes.append((start_pos, end_pos, node))
 
-            # Empty () check (mid-line or lone empty () remains E103, soft-warn)
-            if kind == "paren" and inner.strip() == "":
+            # Empty () check (mid-line or lone empty () remains E103, soft-warn, unless it names the mark)
+            line_text = lines[node.line - 1]
+            if kind == "paren" and inner.strip() == "" and not (
+                META_LITERAL_CONTEXT_RE.search(line_text) or EMPTY_PAREN_NAMED_RE.search(line_text)
+            ):
                 diags.append(
                     Diagnostic(
                         code="E103",
@@ -837,7 +843,7 @@ def analyze_utterance(
                         col=node.col,
                         span="()",
                         message="Empty parenthetical `()` has no inner instruction",
-                        suggestion="Supply a scoped aside or use `(())` when mentioning the syntax",
+                        suggestion="Supply the words, or say what `()` is when naming the mark",
                     )
                 )
 

@@ -157,6 +157,48 @@ aside. Without "He uses opens without closes", 5 of 9 said the message was cut o
 Without the last, 2 of 9 did. A first wording of the last, "His message is whole where
 it ends", let a message through that really was cut.
 
+## A closed `(…)`: what he’d like to drop
+
+2026-12-24, 14:30:
+
+> "(Please also tell me if () as things I’d like to drop but I need you (all) to
+> specifically tell me if I can or cannot drop it and why, briefly, spelled out
+> carefully for me"
+
+The same message held two of them: "other recent transcript(!s)" and "you (all)".
+
+How to answer one (agent reasoning):
+
+- **Do what it says first.** It is still in his sentence.
+- **Read his sentence without it.** If you would have done the same thing, he can drop
+  it. Name what already says it: a word beside it, or a line in these notes. If not,
+  he cannot. Name what you would have done instead.
+- **Answer for yourself.** He asks "you (all)", and the answers differ. In "tell (show)
+  me what was removed" Claude and Codex say he can drop `(show)`, because the rules
+  already say "Show, don't just describe". An Antigravity agent said he cannot.
+- **Code, quotes and pasted text** aren't his to drop, and a bare `(` isn't one of
+  these.
+
+**Tested on fresh agents, 2026-12-24.** His message, whole and with one of them out:
+
+| | With it | Without it |
+| --- | --- | --- |
+| `(!s)`: read *one* transcript | 18 of 18 | 5 of 9 (Claude 0 of 3) |
+| `(all)`: every agent is asked | 24 of 25 | 0 of 9 |
+
+So he can drop neither. Given small jobs with such words in them, 0 of 6 agents told
+him anything before the rule. With it 12 of 12 did (Claude 6, Codex 4, Antigravity 2),
+and four jobs holding only a bare `(` or code got no such answer.
+
+**A `!` in front of a word, under consideration.** Two lines above that one he wrote
+"(I am consider introducing a leading exclamation as a not", and just before it
+"transcript(!s)": not s, so one. He has not introduced it, so where you read one that
+way, say so. With his line beside it, 18 of 18 fresh agents read one transcript. Without
+it 7 of 7 took the `!` for emphasis and read several, the opposite. With one line about
+it in the rules 3 of 3 read one, `!!...!!` still held, and a shout was still a shout. As
+the first character of a message, `!` makes Claude Code, Codex and OpenCode run the rest
+as a command.
+
 ### More on `((...))` (agent reasoning)
 
 - **It belongs to the words beside it**, usually the ones right before. In Derek's
@@ -168,7 +210,8 @@ it ends", let a message through that really was cut.
   instruction such as `"Spawn all the help you need"` into a UI label or a thread
   title.
 - **Single `(...)` and unbracketed asides** are instructions for the request they
-  are in ([[compressed-speech-and-parentheticals]]). The absence of `((...))`
+  are in ([[compressed-speech-and-parentheticals]]). A closed one also asks whether he
+  can drop it (above). The absence of `((...))`
   never means a bare line is literal or shallow.
 
 ### More on `[[word]]` (agent reasoning)
@@ -206,6 +249,7 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | --- | --- | --- |
 | `((...))` | **"I don’t want to say this again."** Send a sub agent, do it here, and write it where the next agent reads on arrival. | Defined by Derek 2026-12-24 (`words ((and punctuation))`, `((a kin to parenthetical))`, `**that** message ((and this one))`). |
 | `[[word]]` | **"I will say this again for this same **specific** meaning."** Send a sub agent, do it here, and record the meaning in [[charms]]. The bare word is the same command thereafter. | Defined by Derek 2026-12-24. Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
+| `(...)` closed | **"Things I’d like to drop but I need you (all) to specifically tell me if I can or cannot drop it and why, briefly, spelled out carefully for me."** Do what it says, then answer each one. | Derek 2026-12-24, [above](#a-closed--what-hed-like-to-drop). |
 | `(` with no `)` | **"The indicator for the end of careful spelling."** What follows is still his order. Nothing is cut off. | Defined by Derek 2026-12-24, [below](#a-bare--as-derek-defined-it). |
 | `!!...!!` | **Hard constraint** — do not skim, paraphrase away, or drop; follow through every part inside. | Paired debut 2026-12-24 (`!!follow through each word ((and punctuation)) choice!!`); trailing `!!`/`!!!` appears in only 16 turns (0.11%), almost always hard boundaries or sudden insight. |
 | `~~...~~` | **Withdrawn impulse kept visible** — he crossed it out instead of backspacing. Do not blindly execute the crossed-out scope, *do* read what he pulled back from and reconcile any real tension underneath. | Debut 2026-12-24 (`~~answer or fix all quotes and orders~~ *sigh* just`). |
@@ -247,6 +291,13 @@ frame intentionally:
 - `reigns` / **`reins`** (2026-12-24): steering straps in the driver's hands
   (paired with *harness* on the animal, and Latin *versus* = turning the plough
   → verse) layered with sovereign authority.
+- `“Self”` / **`self`** (2026-12-24): a small letter is chosen too. His book has
+  `my “Self”`, and that day he typed `my self`. With another word that day, an agent
+  answered his small spelling with his capital one, and told him his line left open
+  what the small letter had answered. He asked for the fix: “my intentional use of
+  ((lower)) case in a spell”. Given that line, 0 of 3 fresh agents used the small
+  letter. With the lines now under `spell` and `my self` in [[charms]], 3 of 3 said
+  what it changes and went on to where it is spelled small.
 - `quote` / **`quite`** (2026-12-24): *"On the quote, not quite"* / *"Quote not
   quite"* — slant-rhyme self-example.
 
@@ -266,7 +317,7 @@ conversations and in draft editors:
 
 | Register | What to trust | How to handle slips |
 | --- | --- | --- |
-| **Tapped** | Every character, apostrophe, capitalization, word split, line break, and punctuation mark is carefully crafted. | Parse every layer (`casting spells`); surface syntax issues softly (`warn`: tell the user, do not stop them). |
+| **Tapped** | Every character, apostrophe, capital, lower case letter, word split, line break, and punctuation mark is carefully crafted. | Parse every layer (`casting spells`); surface syntax issues softly (`warn`: tell the user, do not stop them). |
 | **Voice-transcribed** | Fluid spoken intent, context, clarifications, and rants. | Ignore ASR noise (missing periods, dropped plurals like `"all additional task"`, comma splices, cursor landing outside `()`), **except** spans explicitly framed as spoken spells (e.g. *"that is a spell. Tell the user but do not stop them. That was the spell, end spell."*), which enter strict spell parsing. |
 
 ## Other recurring language (agent observations)
