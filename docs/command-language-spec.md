@@ -175,7 +175,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | `R404` | Authority gate | Bound action requires Derek's own click/approval | Buying a domain, posting, deleting |
 | `R405` | Tool / build / test error | Underlying build, command, or test fails | `xcodebuild` killed by server reload |
 | `R406` | Order not completed | Only part of the work that an aside, `((…))` or `[[…]]` asked for was done, or a mark ran with no sub agent | *"it takes you minutes (or longer!)"*: the agent explained the minutes |
-| `R407` | Said again | Derek has to repeat what he put in `((…))`, because it was never written where the next agent reads on arrival | `((and punctuation))` on his iPad, and again twenty minutes later |
+| `R407` | Said again | Derek has to repeat what he put in `((…))`, because it was never written where the next agent reads on arrival | `((and punctuation))` at 04:36. At 09:43, to another agent: *"You don’t see more specific syntax choices in any more of my words from last night?"* |
 
 ## 5. Diagnostic Output Contract (How an Agent Should Point Out Errors)
 

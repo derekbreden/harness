@@ -91,8 +91,9 @@ past what he said either: an earlier version of these rules turned asides into
 general habits, and fresh readers began to loosen plain numbers
 ([[compressed-speech-and-parentheticals]]).
 
-**Said again means it failed.** He wrote `((and punctuation))` on his iPad, and
-about twenty minutes later had to write it again to another agent.
+**Said again means it failed.** He wrote `((and punctuation))` at 04:36. At 09:43
+he had to ask another agent, "You don’t see more specific syntax choices in any
+more of my words from last night?"
 
 **Tested with pairs of fresh agents, 2026-12-24.** The first got an order such as
 "Fix the typo ... ((and check every other note for the same one))". The second got
@@ -123,9 +124,11 @@ multi-layered speech (*poet*) with words that execute through a shared book
 wikilink syntax connecting notes. In Derek's speech the brackets let him
 teach a word, phrase or mark by using it.
 
-- **When he teaches it**, do the work in this request and write or refine
-  the corresponding entry in [[charms]]. Record even the part you have so
-  far. Plain-language corrections belong to the same definition.
+- **When he teaches it**, send a sub agent, do the work in this request, write or
+  refine the entry in [[charms]], and show him what you wrote. A wrong first
+  definition is fine. Derek, 2026-12-24: "The point is they get created and get
+  displayed back to the user for further clarification on the next draft".
+  Plain-language corrections belong to the same definition.
 - **When he uses it bare**, it is the same command, sub agent included. Read it
   in its sentence. Look up the entry and apply it to today's target. Trace
   missing context through project memory, `transcript-index` and his archives.
@@ -154,6 +157,18 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | `...` / `…` | **Pivot, stunned pause, or frame jump** — mid-sentence thinking breath; **`.... ....`** (two dot clusters opening a turn, 22 turns) is an incredulous double-take at an obvious miss; `...word` is a pre-punchline beat (`frames ...windmills` → `[[...]] windmills`); inside `((I mean to say …))` is a clarifying trail-off. | 1,077 turns (7.6% of corpus). |
 | `<<` | **Right-margin meta-tag** — points left at the sentence just written to declare its role or thread without interrupting it. | Dec 2026 (`<< main thread`, `<< tangent`, `<< My (rhetorical) point...`). |
 | `>` | **Quoted spot** — marks the exact line he is answering (often where he stopped reading) or an offer on the table he is taking up ([[how-derek-reads-ai-replies]], [[compressed-speech-and-parentheticals]]). | Same line quoted twice = two distinct requests. |
+
+**Quieter marks he chose on purpose.** `((and punctuation))` covers these too. All
+are from the night of 2026-12-23, and agents read past most of them:
+
+| What he typed | What the mark did |
+| --- | --- |
+| "Do words have meaning / To whom / Go where / For what", with no question mark | It reads as a question and is its own answer. He explained: "My first message in this chat is an answer to the question it poses in its first read." |
+| "Yes, do-words have meaning**:** To whom go where for what" | The colon opens the answer. |
+| "structurally (punctuation, line breaks, indentation, etc)" | Line breaks and indentation are marks. A new line can be a new request. |
+| One quote three times, longer each time: "I was startled here", "I started laughing here", "Oh you misunderstood me" | Each quote ends where he was in his reading. |
+| "“you” clearly understood here - was that from a sub agent?" | Quotation marks around one word doubt it. |
+| "save the PDF parentheses your peer looked into this a bit.)" | By voice, a mark can arrive as its name. Read it as the mark. |
 
 **Keep this open-ended.** Derek explicitly noted *"I could do more."* Do not
 treat this table as a closed grammar; when you meet a fresh paired or nested

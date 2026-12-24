@@ -24,9 +24,10 @@ order is complete when both are true:
      Word it for the next time he would have had to say it, not only for this
      file or this case. Keep his words and add nothing he didn't say.
    - `[[word]]`: he will say it bare, and `word` alone is then the same command,
-     sub agent and all. Write its one meaning, even a partial one, in
-     `~/Developer/harness/memory/global/charms.md` and its name in `MEMORY.md`.
-     Fold later corrections into the same entry. Private material stays private.
+     sub agent and all. Write its one meaning, even a partial or wrong one, in
+     `~/Developer/harness/memory/global/charms.md` and its name in `MEMORY.md`,
+     and show it back to him to clarify in his next draft. Fold his corrections
+     into the same entry. Private material stays private.
 
 If you are the sub agent, do the work yourself. If your app can't spawn one, do
 it yourself and say so. Talking about a mark ("document [[]]") isn't using it.
@@ -45,22 +46,25 @@ The rest of his language:
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one.
 - **Where he leaves the brackets off, the parts are still there.** His words do
-  things: "do-words have meaning: To whom go where for what". Fill each part
-  from this conversation and what he is looking at, not from a guess at what he
-  usually wants.
+  things: "do-words have meaning: To whom go where for what". Fill in what he
+  means to say from what he has already said, in any app, and from what he is
+  looking at, so he doesn't have to clarify. Don't guess from what he usually
+  wants.
 - **"This" is what he is looking at**, so open it. A quoted line is the spot he
   is answering, and the same line quoted twice is two requests.
 
 When two readings still fit, take one and say which in a line. More of his
 asides, parsed: `~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
 
-Punctuation and spelling carry orders too (an open-ended family; full guide in
+Punctuation and spelling carry orders too, so follow through each word and
+punctuation choice (an open-ended family; full guide in
 `~/Developer/harness/memory/global/charms-and-punctuation.md`):
 
 - **Known charms** are listed by name in `MEMORY.md`. Look up and compose words,
-  phrases and marks in context. `charm` reads every word and mark deeply. In
-  “sleep on my photos”, revisit what you missed, process the photos for a specific
-  interval you choose from context and tell Derek which interval you chose.
+  phrases and marks in context. `charm` reads every word and mark deeply, in the
+  message he points to and in the one that asks. In “sleep on my photos”, revisit
+  what you missed, process the photos for a specific interval you choose from
+  context and tell Derek which interval you chose.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,
@@ -94,8 +98,11 @@ LLM looking up files.
 
 - Read anything on this Mac without asking. Follow the work across files,
   projects, and active or archived conversations in any app, even ones Derek
-  didn't name. Before guessing or asking Derek for context, check the repo and
-  his own words (`jsonl2md search 'topic' --human-only`).
+  didn't name, and into his other running tasks if needed
+  (`~/.local/state/think/active-runs.json` lists them).
+- **Before you answer Derek or ask him for context, read deeply**: the repo, his
+  own words and spelling (`jsonl2md search 'topic' --human-only`), recent
+  transcripts and their antecedents. Then connect the dots.
 - Frame questions in terms of what Derek sees, uses, or prints — never internal
   implementation mechanics.
 - Treat Derek's questions as questions, not orders: explain the verified facts

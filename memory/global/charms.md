@@ -37,6 +37,7 @@ through on the work each asks for, including work inside a parenthetical.
 
 **In context** · Find the target of each instruction. In “Be sure to use
 [[charm]] on **that** message ((and this one))” there are two messages to read.
+The one that asks always counts, brackets or not.
 
 **Evidence** · Derek, 2026-12-24, “focus your effort on *each* and *every* word”.
 
