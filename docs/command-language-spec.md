@@ -14,8 +14,13 @@ in English:
 - **Words (and marked punctuation) are functions** — *"do-words have meaning:
   To whom, go where, for what."*
 - **Delimiters, punctuation, whitespace, hyphens, and emphasis shape the parse
-  tree** — scoping arguments, attaching extra per-request work, routing
-  threads, and declaring reusable charms.
+  tree** — scoping arguments, sending sub agents, routing threads, and
+  declaring reusable charms.
+- **`((…))` and `[[…]]` are commands.** Derek, 2026-12-24: *"they are both a
+  command to spawn a sub agent to complete my order"*. `((…))` is *"I don’t want
+  to say this again"* and `[[…]]` is *"I will say this again for this same
+  **specific** meaning"*. Both hold for every request after
+  (`memory/global/charms-and-punctuation.md`).
 - **The Book (`memory/global/charms.md`) is the symbol table** — `[[word]]`
   defines a charm by using it so bare `word` invokes it afterward.
 
@@ -73,7 +78,8 @@ clause         := element+ ( "=" rhs_expr )? ;
 
 element        := charm_def            (* [[word | phrase | mark]]          *)
                 | form_literal         (* [[]] | (())                       *)
-                | parenthetical        (* ((expr)) | (expr)                 *)
+                | parenthetical        (* ((expr)): said once, sends a sub agent *)
+                | aside                (* (expr): for this request          *)
                 | constraint           (* !!expr!!                          *)
                 | strike               (* ~~expr~~                          *)
                 | emphasis             (* *expr* | **expr** | ***expr***    *)
@@ -86,7 +92,8 @@ element        := charm_def            (* [[word | phrase | mark]]          *)
 
 charm_def      := "[[" NON_EMPTY_KEY "]]" ;
 form_literal   := "[[]]" | "(())" ;
-parenthetical  := "((" expr "))" | "(" expr ")" ;
+parenthetical  := "((" expr "))" ;
+aside          := "(" expr ")" ;
 constraint     := "!!" expr "!!" ;
 strike         := "~~" expr "~~" ;
 emphasis       := "***" expr "***" | "**" expr "**" | "*" expr "*" ;
@@ -146,7 +153,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | `W203` | Charm vs. parenthetical shape | `[[...]]` wraps a long clause (>4 words — looks like `((...))`) | `[[please read the last three commits first]]` |
 | `W204` | Bare charm / prose collision | Registered bare charm (`sleep`, `love`, `photos`, `charm`) appears in prose where literal vs. command reading could collide | `I need to say more about sleep` (mention vs. call) |
 | `W205` | Unhandled completion hole (`…`) | Trailing `…` / `...` with no following handler clause in an imperative turn | `I might wake up to …` |
-| `W206` | Lexical / spelling ambiguity | Probable typo vs. deliberate wordplay (`aide`/`aside`, `agent’s have`, `get`/`git`), or `[[...]]` placeholder vs. ellipsis charm | `Every aide has distinct purpose` |
+| `W206` | Lexical / spelling ambiguity | Probable typo vs. deliberate wordplay (`agent’s have`, `get`/`git`), or `[[...]]` placeholder vs. ellipsis charm | `other agent’s have so far` |
 | `W207` | Charm redeclaration | `[[word]]` wraps a charm already defined in `charms.md` (confirm refine vs. bare call) | `[[sleep]]` after `sleep` is already defined |
 
 ### `B3xx` — Binding & Context Errors (Pre-Execution · Not Syntax Errors)
@@ -167,6 +174,8 @@ mention        := '"' text '"' | '“' text '”' ;
 | `R403` | Postcondition failure | Inline assertion fails after running | `if you end up with 15 then something has gone wrong` |
 | `R404` | Authority gate | Bound action requires Derek's own click/approval | Buying a domain, posting, deleting |
 | `R405` | Tool / build / test error | Underlying build, command, or test fails | `xcodebuild` killed by server reload |
+| `R406` | Order not completed | Only part of the work that an aside, `((…))` or `[[…]]` asked for was done, or a mark ran with no sub agent | *"it takes you minutes (or longer!)"*: the agent explained the minutes |
+| `R407` | Said again | Derek has to repeat what he put in `((…))`, because it was never written where the next agent reads on arrival | `((and punctuation))` on his iPad, and again twenty minutes later |
 
 ## 5. Diagnostic Output Contract (How an Agent Should Point Out Errors)
 

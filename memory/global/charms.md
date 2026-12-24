@@ -12,6 +12,11 @@ metadata:
 
 > Still, I think even you might have missed that my use of [[]] was meant to define the future use of that charm without [[]] from me.
 
+> [[ ]] is “I will say this again for this same **specific** meaning”
+
+He also called the mark "a command to spawn a sub agent to complete my order".
+Send one for each charm, bracketed or bare, with the entry below as its order.
+
 **Teach by using it.** In Derek's speech, `[[word]]` both teaches the reader
 and does its work in this sentence. The next `word` can do the same work
 without brackets, even on the very next line. A phrase or mark works too.
@@ -87,8 +92,9 @@ action is evidence of the tension he saw.
 left for the reader or the change of frame. Check the book, earlier
 conversations and relevant pictures before importing an outside association.
 
-**Open** · The dots themselves can be the key. What they join, and whether
-they mark a jump, a trailing thought or a pause, depends on this use.
+**Open** · The dots themselves can be the key. By Derek's definition a charm has
+one specific meaning. He hasn't said this one. Until he does, look at what the
+dots join: a jump, a trailing thought or a pause.
 
 **Evidence** · Derek, 2026-12-24, “A lot of words ((and punctuation)) I use are key words for different frames [[...]] windmills.”
 
@@ -114,7 +120,7 @@ same conversation, before this entry, all planned a print.
 
 ### When Derek teaches the next one
 
-1. **Read and do it here.** Recover the meaning from his use, the surrounding
+1. **Send a sub agent to do it here.** Recover the meaning from his use, the surrounding
    instructions and his other words. `(())` and `[[]]` can name the forms
    themselves. See [[charms-and-punctuation]] for how they combine.
 2. **Write it down now.** Add or amend a `##` heading above under the bare

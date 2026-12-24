@@ -117,7 +117,9 @@ class TestCharmLint(unittest.TestCase):
         # W205 unhandled completion hole
         self.assertIn("W205", self.codes("I thought I might wake up to … You don't see it?"))
         # W206 lexical ambiguity
-        self.assertIn("W206", self.codes("Every aide has distinct purpose"))
+        # "aide" is the word he meant: each (( )) sends a helper (2026-12-24, 11:15)
+        self.assertNotIn("W206", self.codes("Every aide has distinct purpose"))
+        self.assertIn("W206", self.codes("read more into this than other agent’s have so far"))
         self.assertIn("W206", self.codes("other agent’s have missed this"))
         self.assertIn("W206", self.codes("A lot of words I use are key words [[...]] windmills."))
         # W207 charm redeclaration

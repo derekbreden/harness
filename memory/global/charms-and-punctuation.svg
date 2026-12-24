@@ -2,23 +2,23 @@
 <title>Charms, Parentheticals &amp; Punctuation Orders</title>
 <rect width="720" height="1196" fill="#191919"/>
 <text x="36" y="62" font-size="33" font-weight="600" fill="#efefef">Charms, parentheticals &amp; orders</text>
-<text x="36" y="96" font-size="20" fill="#b8b8b8">Derek can teach a word and use it in the same breath.</text>
-<text x="36" y="154" font-size="15.5" letter-spacing="1.4" font-weight="600" fill="#b8b8b8">HOW THE TWO MARKS WORK TOGETHER</text>
+<text x="36" y="96" font-size="20" fill="#b8b8b8">Both marks send a sub agent. Both hold for every request after.</text>
+<text x="36" y="154" font-size="15.5" letter-spacing="1.4" font-weight="600" fill="#b8b8b8">THE TWO MARKS</text>
 <line x1="36" y1="168" x2="684" y2="168" stroke="#474747" stroke-width="1"/>
 <rect x="36" y="192" width="298" height="176" rx="12" fill="#222222" stroke="#3a3a3a" stroke-width="1.2"/>
 <rect x="54" y="210" width="106" height="32" rx="7" fill="#2c2c2c" stroke="#525252" stroke-width="1"/>
 <text x="107" y="232" font-size="18" font-weight="600" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">((...))</text>
-<text x="172" y="232" font-size="19" font-weight="600" fill="#efefef">Parenthetical</text>
-<text x="54" y="270" font-size="17.5" fill="#d4d4d4">Do the work it adds to the</text>
-<text x="54" y="293" font-size="17.5" fill="#d4d4d4">words it belongs to.</text>
-<text x="54" y="328" font-size="15.5" fill="#b8b8b8">that message ((and this one))</text>
-<text x="54" y="350" font-size="15.5" fill="#b8b8b8">Read both messages.</text>
+<text x="172" y="232" font-size="19" font-weight="600" fill="#efefef">Said once</text>
+<text x="54" y="270" font-size="17.5" fill="#d4d4d4">“I don’t want to say</text>
+<text x="54" y="293" font-size="17.5" fill="#d4d4d4">this again”</text>
+<text x="54" y="328" font-size="15.5" fill="#b8b8b8">words ((and punctuation))</text>
+<text x="54" y="350" font-size="15.5" fill="#b8b8b8">Every reader after takes both.</text>
 <rect x="386" y="192" width="298" height="176" rx="12" fill="#1b2633" stroke="#338ced" stroke-width="1.5"/>
 <rect x="404" y="210" width="106" height="32" rx="7" fill="#1e3a5c" stroke="#338ced" stroke-width="1"/>
 <text x="457" y="232" font-size="18" font-weight="600" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">[[word]]</text>
 <text x="522" y="232" font-size="19" font-weight="600" fill="#efefef">Charm</text>
-<text x="404" y="270" font-size="17.5" fill="#e6edf5">Use it now. Record what it</text>
-<text x="404" y="293" font-size="17.5" fill="#e6edf5">means for the next reader.</text>
+<text x="404" y="270" font-size="17.5" fill="#e6edf5">“I will say this again for</text>
+<text x="404" y="293" font-size="17.5" fill="#e6edf5">this same **specific** meaning”</text>
 <text x="404" y="328" font-size="15.5" fill="#acd0f3">[[sleep]] on my [[photos]]</text>
 <text x="404" y="350" font-size="15.5" fill="#acd0f3">Later, just “sleep on my photos”.</text>
 <text x="360" y="286" font-size="22" font-weight="600" text-anchor="middle" fill="#9c9c9c">+</text>
@@ -33,7 +33,7 @@
 <text x="172" y="586" font-size="16" fill="#b8b8b8">charm  ·  sleep  ·  photos  ·  love  ·  Oy vey  ·  ...</text>
 <rect x="36" y="608" width="118" height="36" rx="7" fill="#262626" stroke="#444444" stroke-width="1"/>
 <text x="95" y="632" font-size="16.5" font-weight="600" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">((...))</text>
-<text x="172" y="626" font-size="20" font-weight="500" fill="#efefef">Apply it where it sits</text>
+<text x="172" y="626" font-size="20" font-weight="500" fill="#efefef">Do it now, and for good</text>
 <text x="172" y="650" font-size="16" fill="#9c9c9c">words ((and punctuation))  ·  **that** ((and this one))</text>
 <rect x="36" y="672" width="118" height="36" rx="7" fill="#1e3a5c" stroke="#338ced" stroke-width="1"/>
 <text x="95" y="696" font-size="16.5" font-weight="600" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">!!...!!</text>

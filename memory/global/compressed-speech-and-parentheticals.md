@@ -7,14 +7,21 @@ metadata:
 ---
 
 An aside is an instruction in Derek's written language. It is tied to the words
-beside it, it asks for its own extra work, and it holds for that one request.
+beside it and asks for its own extra work. This note is about asides in single
+brackets, after a dash or as a sentence of their own. Those hold for the request
+they are in. An order in `((…))` is different: he says it once and it holds from
+then on ([[charms-and-punctuation]]).
 
 ## Derek's words
 
-2026-12-24, to the agent that wrote this note, which had sorted his asides into
-kinds and turned each kind into a standing reading:
+2026-12-24, 09:47, to the agent that wrote this note, which had sorted his asides
+into kinds and turned each kind into a standing reading:
 
 > "Every aide has distinct purpose that involves more work to answer that **specific** request - it is not a general *anything* - it is a way for you to parse my written language as the programming language it is and I intend to"
+
+The agent took *aide* for a slip and wrote rules about asides. At 11:15 he said
+what `(( ))` and `[[ ]]` do: "they are both a command to spawn a sub agent to
+complete my order". An aide is a helper.
 
 The night before, on what a word of his carries:
 
@@ -28,8 +35,8 @@ And the request this note first answered:
 
 ## The instruction
 
-**Where it is** · In `(…)` or `((…))`, after a dash, after `<<`, or as a
-sentence of its own ("In there = In the think interface.").
+**Where it is** · In `(…)`, after a dash, after `<<`, or as a sentence of its own
+("In there = In the think interface.").
 
 **What it belongs to** · The words right before it. In 74 of 81 real asides the
 phrase it belongs to ends at the bracket. In 6 the bracket sits inside the
@@ -42,8 +49,8 @@ do all of that work, on this request.
 **Bring back** · What the work turned up, in the reply: the supplier he forgot,
 the count, the two extra edges.
 
-**Ends** · With the request. A word he wants to mean something every time after
-this, he defines with `[[ ]]` ([[charms]]).
+**Ends** · With the request. What should outlast it, he marks: `((…))` for
+something he won't say again, `[[word]]` for something he will.
 
 ## One message, parsed
 

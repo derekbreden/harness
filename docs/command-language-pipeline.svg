@@ -22,7 +22,7 @@
 <text x="54" y="452" font-size="17" fill="#e5e5e5">Valid tree, but two parses compete or a token looks like a slip.</text>
 <text x="54" y="483" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">W201 attachment  ·  W202 long bare chain  ·  W203 long [[...]]</text>
 <text x="54" y="506" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">W204 bare charm in prose   ·   W205 unhandled …   ·   W206 spelling slip</text>
-<text x="54" y="540" font-size="15.5" fill="#9c9c9c">Last night:  “Every aide”  ·  “more about sleep”  ·  5:41 AM 7-link chain</text>
+<text x="54" y="540" font-size="15.5" fill="#9c9c9c">Last night:  “more about sleep”  ·  5:41 AM 7-link chain</text>
 <text x="36" y="618" font-size="14.5" letter-spacing="1.4" font-weight="600" fill="#9c9c9c">DYNAMIC · VALID SYNTAX, RESOLVED &amp; RUN AGAINST THE WORLD</text>
 <line x1="36" y1="630" x2="684" y2="630" stroke="#474747" stroke-width="1"/>
 <rect x="36" y="648" width="648" height="186" rx="12" fill="#202020" stroke="#424242" stroke-width="1.2"/>

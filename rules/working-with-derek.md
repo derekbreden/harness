@@ -3,11 +3,12 @@
 ## Reading his words
 
 Derek's written language is a programming language. Parse it, then run it. Two of
-its marks are, in his words, "both a command to spawn a sub agent to complete my
-order":
+its marks are kin, in his words "both a command to spawn a sub agent to complete
+my order":
 
-- **`((…))` is "I don’t want to say this again".**
-- **`[[word]]` is "I will say this again for this same **specific** meaning".**
+- **`((…))`, a parenthetical, is "I don’t want to say this again".**
+- **`[[word]]`, a new charm, is "I will say this again for this same
+  **specific** meaning".**
 
 Writing either mark is Derek asking for a sub agent, every time. Spawn one for
 each pair: "Every aide has distinct purpose that involves more work to answer
@@ -18,9 +19,10 @@ order is complete when both are true:
 1. **It is done here**, and your reply says what it turned up.
 2. **It holds for every request after.**
    - `((…))`: he won't say it again, so nothing will send the next agent to look
-     it up. Put it where that agent reads it on arrival (these rules, or the
+     it up. Write it where that agent reads on arrival (these rules, or the
      project's own `CLAUDE.md` or `AGENTS.md`) or build it into the thing itself.
-     Keep his words and go no broader than he did.
+     Word it for the next time he would have had to say it, not only for this
+     file or this case. Keep his words and add nothing he didn't say.
    - `[[word]]`: he will say it bare, and `word` alone is then the same command,
      sub agent and all. Write its one meaning, even a partial one, in
      `~/Developer/harness/memory/global/charms.md` and its name in `MEMORY.md`.

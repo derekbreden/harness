@@ -1,6 +1,6 @@
 ---
 name: charms-and-punctuation
-description: "How Derek composes scoped ((parentheticals)), [[definitions]] of charms he can use bare, punctuation orders and deliberate word splits. The live definitions are in charms.md"
+description: "Derek's own definitions of ((said once)) and [[a word he will say again]], both of which send a sub agent, and how they combine with his other punctuation orders and deliberate word splits. The live charm definitions are in charms.md"
 metadata:
   type: user
   model: Codex, gpt-6.3-astra, max effort
@@ -9,24 +9,24 @@ metadata:
 Derek treats human language like a Lisp of nested parentheses and word-functions,
 where a single word — or punctuation mark — can unlock an entire frame inside a
 receiver that holds the shared book (`~/Developer/harness` and transcript
-history). On 2026-12-24 he formalized a **kin pair** of paired delimiters —
-`((...))` for **parentheticals** and `[[...]]` for **charms** — inside a broader,
-open-ended family of punctuation orders and deliberate word splits.
+history). On 2026-12-24 he made a **kin pair** of paired delimiters, `((...))`
+and `[[...]]`, and then said what they do. They sit inside a broader, open-ended
+family of punctuation orders and deliberate word splits.
 
 **[Read and update the definitions](charms.md)** even when Derek uses the
 word bare. This note describes how the marks attach and combine.
 
 ```text
-  words ((and punctuation))     include both in this request
-  [[sleep]] on my [[photos]]    teach both charms and use them here
-  sleep on my photos            use both again, with today's context
+  words ((and punctuation))     one sub agent. Every reader after includes the
+                                punctuation, and he never says so again
+  [[sleep]] on my [[photos]]    one sub agent each. Both words are taught and used
+  sleep on my photos            both again, with today's context
 ```
 
 ![Charms, parentheticals and punctuation orders](charms-and-punctuation.png)
 
-They can work together. A parenthetical may supply a piece of a definition
-or set an argument for just this request. Keep that distinction when
-recording a charm.
+They can work together. A `((...))` may supply a piece of a charm's definition.
+Then it belongs in that charm's entry, and holds whenever the word is used.
 
 ## Derek's words
 
@@ -55,34 +55,67 @@ recording a charm.
   >
   > "Still, I think even you might have missed that my use of [[]] was meant to define the future use of that charm without [[]] from me."
 
-## The kin pair: `((...))` and `[[...]]` (agent reasoning)
+## The kin pair, as Derek defined it
 
-### `((...))` — Parenthetical (scoped Lisp sub-expression)
+2026-12-24, to Claude Code. At 11:15, answering the line "`[[ ]]` is for every
+request after":
 
-In ordinary English a parenthetical is a skippable aside. In Derek's Lisp model
-of language (*"only parenthesis and words which are functions, which can take
-all the other functions as arguments"*), every `(...)` and `((...))` is a
-**scoped sub-expression attached to that specific request** — supplying an
-inline argument (`words ((and punctuation))`), naming a core relation
-(`new charm ((a kin to parenthetical))`), extending target scope
-(`**that** message ((and this one))`), or invoking specific extra work on the
-surrounding words.
+> "So is (( )) they are both a command to spawn a sub agent to complete my order"
 
-- **Evaluate in-tree for that specific request.** Parse how `((...))` modifies
-  the exact phrase or command beside it — not as generic commentary or
-  throwaway side-text.
-- **Keep its content active in both work and output** wherever it belongs to
-  the meaning (only avoid mechanically pasting a raw agent instruction like
-  `"Spawn all the help you need"` verbatim into a UI label or auto-generated
-  thread title).
-- **Read the surrounding lines at full compression.** Parentheticals still
-  appear in single `(...)` and unbracketed forms
-  ([[compressed-speech-and-parentheticals]]), and the absence of `((...))`
+At 11:17:
+
+> "(( )) is “I don’t want to say this again”
+> [[ ]] is “I will say this again for this same **specific** meaning”"
+
+They are kin in what they do. Both send a sub agent, and both hold for every
+request after. They differ in one thing: whether he will speak again.
+
+| | `((...))` | `[[word]]` |
+| --- | --- | --- |
+| He says it | once | again, bare |
+| What brings it back | nothing | the word |
+| So it is written | where the next agent reads on arrival: the rules, the project's own instructions, or the thing itself | in [[charms]], with the bare name in `MEMORY.md` |
+| It worked when | he never says it again | the word means that same thing each time |
+
+**One sub agent for each pair.** Give it that one order: the words inside, the
+words they belong to and what Derek is looking at. "Every aide has distinct
+purpose that involves more work to answer that **specific** request - it is not
+a general *anything*". He typed *aide* there, once, where he usually types
+*aside*. An agent corrected it. Leave it as typed: an aide is a helper, which is
+what the mark sends.
+
+**As wide as the next time, and no wider.** Word it for the next time he would
+have had to say it. Told to go "no broader than he did", a Codex agent wrote "When
+fixing “recieve” in `notes/kitchen.md`, …", which would never apply again. Don't go
+past what he said either: an earlier version of these rules turned asides into
+general habits, and fresh readers began to loosen plain numbers
+([[compressed-speech-and-parentheticals]]).
+
+**Said again means it failed.** He wrote `((and punctuation))` on his iPad, and
+about twenty minutes later had to write it again to another agent.
+
+**Tested with pairs of fresh agents, 2026-12-24.** The first got an order such as
+"Fix the typo ... ((and check every other note for the same one))". The second got
+the same kind of request without it. While the rules said an aside was for one
+request, the second Claude agent did the extra work 0 of 6 times. With these
+definitions it did 7 of 7. After the wording above was fixed for Codex, the second
+agent did it 6 of 6 times in Claude and 4 of 4 in Codex.
+
+### More on `((...))` (agent reasoning)
+
+- **It belongs to the words beside it**, usually the ones right before. In Derek's
+  Lisp picture of language (*"only parenthesis and words which are functions,
+  which can take all the other functions as arguments"*) the inner expression is
+  worked out and its value takes its place. The sub agent works it out. The main
+  agent uses the result there.
+- **Its content counts in the work and in the output.** Only avoid pasting a raw
+  instruction such as `"Spawn all the help you need"` into a UI label or a thread
+  title.
+- **Single `(...)` and unbracketed asides** are instructions for the request they
+  are in ([[compressed-speech-and-parentheticals]]). The absence of `((...))`
   never means a bare line is literal or shallow.
-- **Notice recurring seams.** When the same `((...))` work repeats across
-  sessions, it marks something the shared book can absorb into a charm.
 
-### `[[word]]` — Charm (*a kin* to parenthetical)
+### More on `[[word]]` (agent reasoning)
 
 *Charm* comes from Latin *carmen* — song, poem, and spell — fusing compressed
 multi-layered speech (*poet*) with words that execute through a shared book
@@ -93,15 +126,16 @@ teach a word, phrase or mark by using it.
 - **When he teaches it**, do the work in this request and write or refine
   the corresponding entry in [[charms]]. Record even the part you have so
   far. Plain-language corrections belong to the same definition.
-- **When he uses it bare**, read it in its sentence. Look up the entry and
-  apply it to today's target. Trace missing context through project memory,
-  `transcript-index` and his archives. Check his pictures before reaching
-  for an external literary guess. His use of `[[love]]` and then `love`
-  in the same message shows how soon the second use can come.
+- **When he uses it bare**, it is the same command, sub agent included. Read it
+  in its sentence. Look up the entry and apply it to today's target. Trace
+  missing context through project memory, `transcript-index` and his archives.
+  Check his pictures before reaching for an external literary guess. His use of
+  `[[love]]` and then `love` in the same message shows how soon the second use
+  can come.
 - **Read the marks themselves.** `[[]]` can refer to the syntax. In
   `[[...]] windmills`, what he put between the brackets is the ellipsis.
-  `windmills` is outside them. Don't assume every occurrence of three dots
-  does exactly the same job.
+  `windmills` is outside them. By his definition the dots have one specific
+  meaning too. Nobody has written it down yet, and only Derek can.
 
 ## Punctuation as a series of orders (agent reasoning)
 
@@ -112,8 +146,8 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 
 | Mark | What it orders | Evidence & examples |
 | --- | --- | --- |
-| `((...))` | **Scoped Lisp sub-expression** — inline argument, target extension, definition, or specific extra work attached to the surrounding expression; evaluate in-tree. | Formalized 2026-12-24 (`words ((and punctuation))`, `((a kin to parenthetical))`, `**that** message ((and this one))`, `((I mean to say …))`). |
-| `[[word]]` | **Define by use.** Execute here, record in [[charms]], recognize and execute the bare form thereafter. | Formalized 2026-12-24. Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
+| `((...))` | **"I don’t want to say this again."** Send a sub agent, do it here, and write it where the next agent reads on arrival. | Defined by Derek 2026-12-24 (`words ((and punctuation))`, `((a kin to parenthetical))`, `**that** message ((and this one))`). |
+| `[[word]]` | **"I will say this again for this same **specific** meaning."** Send a sub agent, do it here, and record the meaning in [[charms]]. The bare word is the same command thereafter. | Defined by Derek 2026-12-24. Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
 | `!!...!!` | **Hard constraint** — do not skim, paraphrase away, or drop; follow through every part inside. | Paired debut 2026-12-24 (`!!follow through each word ((and punctuation)) choice!!`); trailing `!!`/`!!!` appears in only 16 turns (0.11%), almost always hard boundaries or sudden insight. |
 | `~~...~~` | **Withdrawn impulse kept visible** — he crossed it out instead of backspacing. Do not blindly execute the crossed-out scope, *do* read what he pulled back from and reconcile any real tension underneath. | Debut 2026-12-24 (`~~answer or fix all quotes and orders~~ *sigh* just`). |
 | `*` / `**` / `***` | **Tiered logical hinges & pointers** (`*not*`, `*each*` and `*every*`, `**that**` / `**specific**` sharp pointer, `***you***` / `***all***` high-stakes hinge — skips `**` 3:1 in favor of `***` except for deliberate pointer emphasis) OR **rare inline stage beats** (`*sigh*`). | 756 turns `*...*`, 205 turns `***...***`, 72 turns `**...**`. Trailing `word*` is a live typo fix (`Fix everything* please`). |

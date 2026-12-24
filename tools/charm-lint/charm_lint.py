@@ -64,10 +64,6 @@ BROKEN_AUX_RE = re.compile(
 # Known lexical/spelling-ambiguity patterns (static W206).
 LEXICAL_AMBIGUITY_PATTERNS: List[Tuple[re.Pattern[str], str]] = [
     (
-        re.compile(r"\bEvery\s+aide\b", re.IGNORECASE),
-        "'aide' vs 'aside' — likely typing slip (though 'aide' = helper also reads)",
-    ),
-    (
         re.compile(r"\b(?:agent|button|word|line|file|item|note)[’']s\s+(?:have|are|were|can|don[’']t|aren[’']t|seem|reach)\b", re.IGNORECASE),
         "possessive apostrophe before plural verb — check plural vs intentional possessive",
     ),
@@ -417,7 +413,7 @@ def lint_utterance(
                             col=node.col,
                             span=text[start_pos:end_pos],
                             message=f"`[[...]]` wraps {len(words_in_charm)} words — looks like a parenthetical clause, not a charm key",
-                            suggestion="Use `((...))` for a per-request instruction, or shorten the `[[charm]]` key to 1–3 words",
+                            suggestion="Use `((...))` if he won't say it again, or shorten the `[[charm]]` key to 1–3 words",
                         )
                     )
                 elif inner.strip() in ("...", "…"):
