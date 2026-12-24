@@ -533,7 +533,10 @@ everything within that body, and I see that self as a small part of a much
 larger context that I am interdependent with.” Taking today's `my self` to be
 that one is a reading. If it holds, the record is never all of him: what he
 wrote, drew, built and said came out of his self, and those are the parts a
-reader can reach.
+reader can reach. His self checks a reading as well as feeding it. When a
+reading rests on two phrases that happen to match, or settles which of his
+meanings he meant, look first for how he himself accounts for such things, set
+his meanings side by side, and say what you do not know.
 
 **In context** · He keeps two spellings. `myself` is the ordinary pronoun (“To
 give some background about myself”). `my self` is a thing: it can be appended,
@@ -580,6 +583,13 @@ rename left his self alone. None of the ten read the conversation that taught
 the word. In Antigravity one cold reader opened this file and turned to the
 biography next; its headless run was refused the listing and stopped there.
 Codex and OpenCode were not tried.
+
+**Tried on a spell back to him** · The same day, fifteen fresh readers stood
+where he stands, with his self beside three drafts. Each draft was cut. One
+spoke in his voice and settled what he had left open. One took a phrase that
+turned up twice as proof of what it meant. One chose between two meanings his
+book gives one word. What was left set both meanings side by side and said “I
+do not know”.
 
 ---
 
