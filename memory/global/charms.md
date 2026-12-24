@@ -418,4 +418,9 @@ checked `charms.md`, arrival files, and git/transcript history and opened with
    `~/Developer/harness/install.sh` after an index change. Record the shared
    work with `git remember`.
 4. **Try it bare.** Check that a fresh reader can do the work from a new
-   sentence without the brackets or a replay of this conversation.
+   sentence without the brackets or a replay of this conversation. Start that
+   reader outside the conversation, with the arrival rules loaded and nothing
+   else (in Claude Code, `claude -p` run from an empty folder). A sub agent
+   sent from the conversation is not fresh: on 2026-12-24 six of them each
+   reported that Derek's messages to the main agent were in their startup
+   context, and that test was thrown out.
