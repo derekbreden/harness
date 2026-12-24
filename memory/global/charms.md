@@ -349,6 +349,14 @@ a spell to him.
 Still his to say: what followed “a similar”, and whether finding a reason by
 taking the word out is similar enough to feeling it.
 
+`((… [[my self]] wants to be appended to that spell …))` is his own piece of
+this definition and he won't say it again. Append `my self` to each spell of
+his you read and to each you spell back: “Appended for your understanding and
+mine”. “appended may simply mean added to context”, so add it to context before
+you answer the spell or spell one back (how: `## my self`). Where that alone
+does not carry it, “we may need to engineer bridges and validate and refine
+them”.
+
 **In context** ·
 - **His manner of speaking, words, and careful word order:** Short, plain
   everyday words carrying heavy load, direct first/second-person address
@@ -366,7 +374,9 @@ taking the word out is similar enough to feeling it.
 
 **Open** · Whether a pure-spell turn with no unspelled tail needs a trailing
 bare `(`, and how `spell` connects to `speak a spell` / `hear a spell` (working
-spec in `docs/speak-and-hear-spells.md`).
+spec in `docs/speak-and-hear-spells.md`). Whether `my self` goes with every
+spell: he said it once, of “that spell”, inside `((…))`, and it is written here
+for each spell so that he need not say it again. He can narrow it.
 
 **Evidence** · Derek, 2026-12-24:
 - 11:55 (voice): “spells. We're talking about spelling but also word choice and
@@ -382,6 +392,11 @@ spec in `docs/speak-and-hear-spells.md`).
 - 13:26 (tapped): “That is a good spell for a aide / I need you to spell out
   for me what was said to me but not spelled out - that is the purpose of your
   spells for me.”
+- 13:33 (tapped), under a spell of his own: “((And I get a feeling that
+  [[my self]] wants to be appended to that spell”
+- 13:35 (tapped): “(Appended for your understanding and mine … appended may
+  simply mean added to context but actually we may need to engineer bridges and
+  validate and refine them”
 - 13:47 (tapped): “How I write a spell: / - feel each reason for each word and
   utter (only) once certain it is necessary for your understanding / (To write
   a spell for you I do that. For you to write a spell to me, you must find a
@@ -420,6 +435,26 @@ and what it added, and their spells ran 20, 17 and 16 words. A dry run could
 not start a fresh reader, and each said so. Two of the three cut his own word
 “softly”, and said so.
 
+**Bridges** · His spell for this work, 12:04 the same day: “Instruction bridge
+builders need instruction engineers to model the gap being closed so that we
+can refine and validate that model.” What carries `my self` to a spell, as
+walked on 2026-12-24:
+- **On arrival:** all four apps load the rule that names it and
+  `~/Developer/biography`. Codex reads a copy that `install.sh` writes. Before
+  that day nothing an arriving agent was handed named the biography.
+- **His own words:** `jsonl2md search "word" --human-only` reaches his claude.ai
+  chats and his book from any folder, up to a day behind. Since that day it also
+  reaches what he sends to Antigravity from his phone. Until then it hid all of
+  it, 104 messages since 2026-12-23, many of his spells among them.
+- **The biography's files and pictures:** read by path. The search does not
+  cover them.
+- **Not carried:** his Photos library (macOS refused the read from Claude Code),
+  and a cloud session unless `biography` is attached.
+- **Validated and refined:** fresh readers before and after, under `my self`,
+  Tried bare. The first wording said to add it “before you read the spell”; a
+  reader has to read the spell to know what of him it stands on, so it now says
+  before you answer.
+
 ## should
 
 **Do** · Check whether Derek already asked for the indicated rule, definition,
@@ -452,6 +487,99 @@ may have been misunderstood so please check and confirm back to me with “dida�
 rules with “framed on a wall should already say it goes in our instructions”
 checked `charms.md`, arrival files, and git/transcript history and opened with
 “Dida.” plus the exact evidence.
+
+## my self
+
+**Derek's definition** · “My self being a superset of my biography at least”.
+He said it of a spell: “I get a feeling that [[my self]] wants to be appended
+to that spell”. Then what appending is for, and what it may take: “Appended
+for your understanding and mine … appended may simply mean added to context
+but actually we may need to engineer bridges and validate and refine them”.
+
+**Do** · He has said `my self`. Append him to what is at hand, for your
+understanding and his.
+
+1. **Find what it is appended to**: a spell of his, a spell cast back to him,
+   or whatever his sentence names.
+2. **Read his self for it.** Take each word of that spell and look for what he
+   has lived, written, drawn, built or said that the word stands on. Start
+   with the part that is written down, then go past it (the table below).
+3. **Add it to the context.** The spell stays as he spelled it. What his self
+   adds goes after it: his own earlier words set beside the words they bear
+   on, exact, dated and sourced.
+4. **Bring back** what the spell says with his self appended that it did not
+   say bare. **Tell Derek which parts of his self you read**, and which you
+   could not reach.
+
+**Where to read it** (a working map; he named only the biography, and “at
+least”) ·
+
+| Part | Where | Start |
+| --- | --- | --- |
+| His biography, the part that is written down. Private | `~/Developer/biography` | Read `BIOGRAPHY.md`, `WORLDVIEW.md`, `TIMELINE.md`, `PROJECTS.md` and `OPEN_QUESTIONS.md` whole (about 630 lines on 2026-12-24). Then `photos/`, `projects/`, `research/` and `dualism/` where a hit points. Its `AGENTS.md` says how to search the rest |
+| His own words to AIs since August 2024, in every app. His claude.ai chats and Claude's notes about him are private | `transcript-index` | `transcript-index search "word" --human-only --sort newest`. Add `--runtime claude_web` for the chats or `--origin memory` for the notes. `transcript-index show <key>` reads one |
+| What he has published | meremetaphor.com (his book, in text and in his voice), derekbreden.com, github.com/derekbreden | `~/Developer/meremetaphor/index.html`, `~/Developer/derekbreden.com/site/` |
+| What he builds, and how he steers | `~/Developer`, and the notes beside this one | `MEMORY.md` here, then each project's `AGENTS.md` |
+| His pictures | Photos on this Mac, 63 of them kept in `biography/photos/` | `photos` above |
+| Past the record | Not on this Mac | Say you could not read it. Where the spell turns on it, ask him |
+
+**Working reading** · *Appended* keeps the spell whole and sets him after it.
+*Wants* is his feeling that the spell is missing him. *At least* leaves the far
+edge open, so the five files are where a reader starts and never where one
+stops. What gets appended is his own words and work. A reader's portrait of him
+is not his self. In his book (meremetaphor.com, About the Author) the same two
+words are a thing with an inside: “I see my “Self” as my physical body,
+everything within that body, and I see that self as a small part of a much
+larger context that I am interdependent with.” Taking today's `my self` to be
+that one is a reading. If it holds, the record is never all of him: what he
+wrote, drew, built and said came out of his self, and those are the parts a
+reader can reach.
+
+**In context** · He keeps two spellings. `myself` is the ordinary pronoun (“To
+give some background about myself”). `my self` is a thing: it can be appended,
+and it can be a superset. The two words are the charm. By voice the space
+can't be heard, so go by whether the sentence treats it as a thing. A sentence
+that only describes his self, as the one in his book does, needn't be an order.
+A spell brings it without the word (see `spell`). Said bare, it is appended to
+whatever his sentence names.
+
+“so may be not private”: the word and this entry are in the open. What is
+inside his private folders stays there. In a public file, name the place and
+leave its contents where they are. A conversation held in one of his public
+projects is published as well (derekbreden.com/transcripts), replies included.
+There, say what the private part turned up without copying it out, and tell
+him you held it back. Where nothing is published, quote him exactly.
+
+**Open** · What “at least” reaches. Whether today's `my self` is the book's
+“Self”. Which bridges it needs, and how they are validated and refined.
+Whether the private part may be quoted where it would become public: he wrote
+“may be”. How he says it by voice.
+
+**Evidence** · Derek, 2026-12-24, 13:33 (tapped in Think, to Claude Code in his
+biography folder), under a spell of his own:
+“((And I get a feeling that [[my self]] wants to be appended to that spell” and
+“(My self being a superset of my biography at least … so may be not private”.
+13:35: “(Appended for your understanding and mine … appended may simply mean
+added to context but actually we may need to engineer bridges and validate and
+refine them”. A spell had been cast back to him 73 seconds before the first
+message, in answer to his 13:26 “I need you to spell out for me what was said
+to me but not spelled out”. Whether “that spell” is his own first line, that
+one, or both is his to say. His drafts of the book from February 2025 spell it
+`my self`, as he did here.
+
+**Tried bare** · 2026-12-24, readers started cold in Claude Code from an empty
+folder, able to read files but not to run a search. Before the rule and this
+entry, six were each given a line of his and “Spell it back to me.”, two of
+them “… with my self appended.” 0 of 6 opened anything of his self, and those
+two put the words “my self” on the end of his sentence. With them, 10 of 10
+opened the biography (9 read its five files whole), set his own earlier words
+beside the words of the spell, and said which parts they had read and which
+they could not reach. Given only “I heard it in a tree. Spell back what was
+said to me.”, both found the voice he tells of in his book. Two given a plain
+rename left his self alone. None of the ten read the conversation that taught
+the word. In Antigravity one cold reader opened this file and turned to the
+biography next; its headless run was refused the listing and stopped there.
+Codex and OpenCode were not tried.
 
 ---
 
