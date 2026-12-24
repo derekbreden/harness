@@ -11,7 +11,7 @@
 <text x="154" y="211" font-size="21" font-weight="600" fill="#efefef">Syntax Errors (Soft-Warn)</text>
 <text x="666" y="210" font-size="13.5" font-weight="600" letter-spacing="1" text-anchor="end" fill="#9c9c9c">PHASE 1</text>
 <text x="54" y="246" font-size="17" fill="#e5e5e5">Ill-formed tree — warn softly + recover parse (do not stop).</text>
-<text x="54" y="277" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E101 unclosed (( / [[ / !!   ·   E102 crossing (( [[ )) ]]</text>
+<text x="54" y="277" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E101 unclosed [[ / !! / ~~   ·   E102 crossing (( [[ )) ]]</text>
 <text x="54" y="300" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E103 inline empty () / [[]]  ·   E104 !!~~contradict~~!!  ·  E109 tapped tail</text>
 <text x="54" y="334" font-size="15.5" fill="#9c9c9c">warn spell:  “Tell the user but do not stop them.”  (pause only on R404)</text>
 <rect x="36" y="378" width="648" height="186" rx="12" fill="#222222" stroke="#525252" stroke-width="1.4"/>

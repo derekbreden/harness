@@ -104,6 +104,7 @@ element        := charm_def            (* [[word | phrase | mark]]          *)
                 | form_literal         (* [[]] | (())                       *)
                 | parenthetical        (* ((expr)): said once, sends a sub agent *)
                 | aside                (* (expr): for this request          *)
+                | bare_open            (* ( or (( with no close             *)
                 | constraint           (* !!expr!!                          *)
                 | strike               (* ~~expr~~                          *)
                 | emphasis             (* *expr* | **expr** | ***expr***    *)
@@ -118,6 +119,7 @@ charm_def      := "[[" NON_EMPTY_KEY "]]" ;
 form_literal   := "[[]]" | "(())" ;
 parenthetical  := "((" expr "))" ;
 aside          := "(" expr ")" ;
+bare_open      := ( "(" | "((" ) REST_OF_MESSAGE ;   (* "the end of careful spelling"; never an error *)
 constraint     := "!!" expr "!!" ;
 strike         := "~~" expr "~~" ;
 emphasis       := "***" expr "***" | "**" expr "**" | "*" expr "*" ;
@@ -128,7 +130,10 @@ mention        := '"' text '"' | '“' text '”' ;
 
 1. **Strict LIFO nesting (Lisp tree):** Paired delimiters (`(( ))`, `( )`,
    `[[ ]]`, `!! !!`, `~~ ~~`, `* *`, `** **`, `*** ***`, quotes) must balance
-   and nest cleanly without crossing spans.
+   and nest cleanly without crossing spans. **Exception, a bare `(` or `((`:**
+   Derek, 2026-12-24: *"A plain bare `(` is the indicator for the end of
+   careful spelling."* It holds the rest of the message, opens inside it too,
+   and is never an error (`memory/global/charms-and-punctuation.md`).
 2. **Attachment direction:**
    - `((...))` and `(...)` attach **left (postfix)** to the immediately
      preceding constituent (`words ((and punctuation))`, `**that** message
@@ -180,7 +185,7 @@ mention        := '"' text '"' | '“' text '”' ;
 
 | Code | Name | Condition | Example |
 | --- | --- | --- | --- |
-| `E101` | Unclosed delimiter | Any paired delimiter (`((`, `[[`, `!!`, `~~`, `(`, `*`, `**`, `***`, `"`) left open at block/message end | `((read deeply into this` |
+| `E101` | Unclosed delimiter | `[[`, `!!`, `~~`, `*`, `**`, `***` or `"` left open at block/message end. Never `(` or `((`, which he leaves open on purpose | `[[sleep on my photos` |
 | `E102` | Crossing or mismatched nesting | Closing delimiter does not match innermost open delimiter | `((check [[photos))]]` or `((missing one)` |
 | `E103` | Empty or misplaced form literal | Empty `!!!!`, `~~~~`, or mid-line / lone `()`; or `[[]]` / `(())` used as an executable call instead of a syntax mention (paragraph-leading `() <prose>` is `W208`, not `E103`) | `use [[]] on **that**` or `Check () now` |
 | `E104` | Contradictory force wrappers | Same span directly wrapped in both `!!...!!` and `~~...~~` | `!!~~fix everything~~!!` |

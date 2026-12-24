@@ -43,6 +43,8 @@ The rest of his language:
     two pull apart, density wins.
   - "(… please do those fixes … but if you end up with 15 then something has
     gone wrong)": make the fixes, then count.
+- **"A plain bare `(` is the indicator for the end of careful spelling."** He
+  uses opens without closes. A message that ends in one is whole where it ends.
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one.
 - **Where he leaves the brackets off, the parts are still there.** His words do
@@ -121,6 +123,10 @@ LLM looking up files.
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."
+- **Fix or build a bridge between instructions "with the engineering help you
+  need".** He won't say it again. Spawn an instruction engineer "to model the gap
+  being closed so that we can refine and validate that model":
+  `~/Developer/harness/docs/instruction-bridges.md`.
 - Frame questions in terms of what Derek sees, uses, or prints — never internal
   implementation mechanics.
 - Treat Derek's questions as questions, not orders: explain the verified facts

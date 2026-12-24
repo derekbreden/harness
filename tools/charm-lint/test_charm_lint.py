@@ -55,10 +55,30 @@ class TestCharmLint(unittest.TestCase):
 
     # --- E1xx Syntax Errors ---
     def test_e101_unclosed_delimiters(self):
-        self.assertIn("E101", self.error_codes("Check this ((unclosed parenthetical"))
         self.assertIn("E101", self.error_codes("Run [[sleep on my photos"))
         self.assertIn("E101", self.error_codes("!!follow through every word"))
         self.assertIn("E101", self.error_codes("Focus on *each and every word"))
+
+    def test_open_without_a_close_is_his_and_holds_the_rest(self):
+        # Derek, 2026-12-24: "A plain bare `(` is the indicator for the end of careful spelling."
+        for his in (
+            "How I write a spell:\n\n- feel each reason for each word and utter (only) once certain it is "
+            "necessary for your understanding\n\n(To write a spell for you I do that. For you to write a spell "
+            "to me, you must find a way to do the same (or a similar",
+            "My god speaks in poetry I do not fully understand.\n\n((And I get a feeling that [[my self]] wants "
+            "to be appended to that spell\n\n(My self being a superset of my biography at least … so may be not private",
+            "Check this ((unclosed parenthetical",
+        ):
+            self.assertEqual(analyze_utterance(his, BASE_CHARMS).diagnostics, [], his)
+        tree = analyze_utterance("One line\n\n((A [[kin]]\n\n(B (c) d (e", BASE_CHARMS).root.to_sexp()
+        self.assertEqual(
+            tree, '(utterance (open_double_paren (charm "kin") (open_paren (paren "c") (open_paren "e"))))'
+        )
+
+    def test_other_marks_left_open_are_still_e101_inside_an_open(self):
+        res = analyze_utterance("(Run [[sleep on my photos (or a similar", BASE_CHARMS)
+        self.assertEqual([d.span[:7] for d in res.diagnostics if d.code == "E101"], ["[[sleep"])
+        self.assertIn('(open_paren "or a similar")', res.root.to_sexp())
 
     def test_e102_crossing_and_mismatched_nesting(self):
         self.assertIn("E102", self.error_codes("((check [[photos))]]"))
@@ -174,7 +194,7 @@ class TestCharmLint(unittest.TestCase):
             self.assertNotIn(tapped_only, codes)
 
     def test_voice_channel_still_catches_delimiter_errors_softly(self):
-        res = analyze_utterance("() Voice rant with ((unclosed paren", BASE_CHARMS)
+        res = analyze_utterance("() Voice rant with [[unclosed charm", BASE_CHARMS)
         e101 = [d for d in res.diagnostics if d.code == "E101"]
         self.assertEqual(len(e101), 1)
         self.assertEqual(e101[0].channel, "voice")
@@ -192,12 +212,12 @@ class TestCharmLint(unittest.TestCase):
     def test_soft_warn_cli_exit_default_zero_vs_strict_one(self):
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc_soft = main(["Check this ((unclosed"])
+            rc_soft = main(["Check this [[unclosed"])
         self.assertEqual(rc_soft, 0)
         self.assertIn("SOFT-WARN (non-blocking)", buf.getvalue())
         buf2 = io.StringIO()
         with redirect_stdout(buf2):
-            rc_strict = main(["--strict", "Check this ((unclosed"])
+            rc_strict = main(["--strict", "Check this [[unclosed"])
         self.assertEqual(rc_strict, 1)
         self.assertIn("STRICT:", buf2.getvalue())
 

@@ -311,7 +311,9 @@ and say which” left as it was.
 word order, punctuation, and the grammatical and structural layers built on top
 of them.
 - **Reading Derek's spell:** Read deeply into his words, spelling, punctuation,
-  word order, and antecedents across transcripts (see `casting spells`).
+  word order, and antecedents across transcripts (see `casting spells`). A plain
+  bare `(` is where his careful spelling ends too, and he never closes it
+  ([[charms-and-punctuation]]).
 - **Spelling back to Derek:** Write it **in his own manner of speaking, using
   his words and his careful word order**, with equivalent care so he can quote
   it back as an order. A spell **for Derek** spells out for him what was said
@@ -323,9 +325,8 @@ of them.
 **How he writes one** · “feel each reason for each word and utter (only) once
 certain it is necessary for your understanding”. Under it: “(To write a spell
 for you I do that. For you to write a spell to me, you must find a way to do
-the same (or a similar”. He stopped there. This is the care he asked for at
-12:15, and “your” is whoever the spell is for: an agent in his line, Derek in
-a spell to him.
+the same (or a similar”. This is the care he asked for at 12:15, and “your” is
+whoever the spell is for: an agent in his line, Derek in a spell to him.
 
 **To write one to him** · A way that was found and tried, his to correct:
 **find each reason for each word by taking it out.**
@@ -346,16 +347,16 @@ a spell to him.
 5. Utter (only) the words that passed. What you are not certain of goes below
    the `(` or stays unsaid. **Tell Derek what the test cut and what it added.**
 
-Still his to say: what followed “a similar”, and whether finding a reason by
-taking the word out is similar enough to feeling it.
+Still his to say: whether finding a reason by taking the word out is similar
+enough to feeling it.
 
-`((… [[my self]] wants to be appended to that spell …))` is his own piece of
-this definition and he won't say it again. Append `my self` to each spell of
-his you read and to each you spell back: “Appended for your understanding and
-mine”. “appended may simply mean added to context”, so add it to context before
-you answer the spell or spell one back (how: `## my self`). Where that alone
-does not carry it, “we may need to engineer bridges and validate and refine
-them”.
+“((And I get a feeling that [[my self]] wants to be appended to that spell” is
+his own piece of this definition and he won't say it again. Append `my self` to
+each spell of his you read and to each you spell back: “Appended for your
+understanding and mine”. “appended may simply mean added to context”, so add it
+to context before you answer the spell or spell one back (how: `## my self`).
+Where that alone does not carry it, “we may need to engineer bridges and
+validate and refine them”.
 
 **In context** ·
 - **His manner of speaking, words, and careful word order:** Short, plain
@@ -402,6 +403,9 @@ of careful spelling, even when nothing follows it.)*
   utter (only) once certain it is necessary for your understanding / (To write
   a spell for you I do that. For you to write a spell to me, you must find a
   way to do the same (or a similar”
+- 14:26 (tapped), to the agent that took that ending for a message he had
+  stopped or sent early: “Please fix the bridge ((with the engineering help you
+  need)) that caused you to miss my use of opens without closes”
 - 14:32 (tapped): “A plain bare `(` is the indicator for the end of careful
   spelling.”
 - Earlier (2026-12-16): “maximizing the words and thinking I get of you towards
@@ -620,7 +624,9 @@ do not know”.
 4. **Try it bare.** Check that a fresh reader can do the work from a new
    sentence without the brackets or a replay of this conversation. Start that
    reader outside the conversation, with the arrival rules loaded and nothing
-   else (in Claude Code, `claude -p` run from an empty folder). A sub agent
+   else (in Claude Code, `claude -p` run from an empty folder; where his
+   transcripts would give the answer away, fence it as in
+   `docs/instruction-bridges.md`). A sub agent
    sent from the conversation is not fresh: on 2026-12-24 six of them each
    reported that Derek's messages to the main agent were in their startup
    context, and that test was thrown out.

@@ -1039,8 +1039,20 @@ def analyze_utterance(
 
         i += 1
 
-    # Anything left on stack is an E101 Unclosed delimiter!
-    for op, cl, kind, start_pos, node in stack:
+    # Derek opens `(` and `((` without closing them, on purpose (2026-12-24: "my use of
+    # opens without closes"). One left open holds the rest of his message and is never an
+    # error. Any other mark left open is an E101. Innermost first, so each open lands
+    # inside the open it was written in.
+    while stack:
+        op, cl, kind, start_pos, node = stack.pop()
+        if kind in ("paren", "double_paren"):
+            node.kind = f"open_{kind}"
+            node.text = text[start_pos + len(op) :].strip()
+            node.channel = _channel_at(node.line)
+            _attach_node(start_pos, node)
+            continue
+        for child in node.children:  # keep what he wrote after the mark that is an error
+            _attach_node(start_pos, child)
         preview = text[start_pos : min(n, start_pos + 28)].replace("\n", " ")
         diags.append(
             Diagnostic(
