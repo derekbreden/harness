@@ -340,7 +340,8 @@ whoever the spell is for: an agent in his line, Derek in a spell to him.
    one” says. Give it his words and your draft with one word out, and ask it
    to say the draft back and to quote each spot where it had to guess. Do this
    for every word of a short spell, or for the words you are least certain of.
-   For the rest, take each out in thought.
+   For the rest, take each out in thought. One reader who does not miss a word is
+   too few to cut it: ask three more.
 4. Give the whole draft to such a reader too. Where it has to guess, a word is
    missing, unless every reader supplies the same thing, as every reader of
    his line supplied what is uttered.
@@ -433,6 +434,12 @@ did not notice. Ten left a hole the reader guessed shut: both `for`, the second
 left no hole: `(only)`, the word he put in brackets. The agent guessed first
 what each reader would lose and was right for 16 of the 17.
 
+One reader was too few for `(only)`. Twenty more read the line the same day, ten
+with it and ten without. With it ten of ten held a word back until certain: “only
+then”, or “it stays unsaid”. Without it three of ten did, and one said “You don't
+say what happens to a word that never reaches certain”. So he cannot drop it. With
+it, five of five Opus readers also heard “one time only”.
+
 **Tried on a spell to him** · The same day. The first draft changed one word
 of his line, `feel` to `find`. Three of three readers standing where he stands
 could not tell where the reasons are found or how the agent becomes certain.
@@ -440,6 +447,13 @@ One said it “names the goal, not the way”. With “by taking it out” added
 three of three said the way back: he feels each reason, the agent finds it by
 taking the word out and seeing what is lost. Each of its 21 words was missed
 when taken out, most of them by comparing with his line beside it.
+
+**One reader is too few to cut a word** · The same day, on three lines that
+answered his 14:26 message. Each of 34 words was taken out for one reader, and nine
+were not missed. Given three more readers each, five of the nine were: `that` (“do
+what?”), `both` (“tells them what?”), `every` (“one agent, or every one?”), `me`, and
+`to` in “told me to open”. The other four were taken out together and the lines still
+stood. Three went: `a`, and `to` twice. `The` stayed, because “the bridge” is his.
 
 **Tried bare, with and without the way** · The same day, three readers started
 cold with “spell back what the warn charm asks of you”. Before this part of

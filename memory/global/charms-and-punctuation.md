@@ -152,6 +152,11 @@ The old rules told an agent to leave a `(` open when it writes to him. Nothing s
 does it when he writes to us. Reading further did not help: given his own message and
 the whole book, 4 of 4 told him it stops there. Now 0 of 4 do.
 
+Those were Claude. Codex, with his live rules and no run before the change to compare,
+said whole 5 of 5 times. It caught 10 of 15 that really were cut. With a half word
+inside an open bracket ("and not the bl") it caught 3 of 6, though all six saw the half
+word. OpenCode and Antigravity load the same rule and were not tried.
+
 All three sentences are needed. Without his definition, 4 of 6 took it for an ordinary
 aside. Without "He uses opens without closes", 5 of 9 said the message was cut off.
 Without the last, 2 of 9 did. A first wording of the last, "His message is whole where

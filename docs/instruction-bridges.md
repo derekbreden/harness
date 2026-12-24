@@ -48,6 +48,14 @@ claude -p --setting-sources project --permission-mode manual --strict-mcp-config
 
 With `--tools ""` it has only what every agent is handed on arrival.
 
+Once the words are live, a Codex reader that has them and leaves no chat in his list:
+
+```sh
+/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex exec --ephemeral \
+  --ignore-user-config --sandbox read-only --skip-git-repo-check -m <his model> \
+  -c approval_policy=never -C <an empty folder> - < message.txt
+```
+
 **One that was walked** · 2026-12-24, his second quote above. The rules told every
 agent to leave a `(` open when it writes to him. Nothing said that he does it when he
 writes to us. Seven chats had seen a checker call his open bracket an error, and none
