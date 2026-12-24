@@ -108,7 +108,11 @@ LLM looking up files.
   (`~/.local/state/think/active-runs.json` lists them).
 - **Before you answer Derek or ask him for context, read deeply**: the repo, his
   own words and spelling (`jsonl2md search 'topic' --human-only`), recent
-  transcripts and their antecedents. Then connect the dots.
+  transcripts and their antecedents. Then connect the dots. Read more into his
+  words than other agents have so far.
+- **Read every request of his as if it ended with "Spawn all the help you need."**
+  He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
+  reviewer or 20. What I mind is ***levels*** of spawning."
 - Frame questions in terms of what Derek sees, uses, or prints — never internal
   implementation mechanics.
 - Treat Derek's questions as questions, not orders: explain the verified facts

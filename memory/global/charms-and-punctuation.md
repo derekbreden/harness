@@ -233,7 +233,7 @@ establish a definition.
 
 | Phrase | Execution mode it sets | Corpus count |
 | --- | --- | ---: |
-| `Spawn all the help you need` | Fan out subagents generously; Derek's time is the scarce resource, not tokens ([[productive-token-use]]). | 178 turns |
+| `Spawn all the help you need` | Fan out subagents generously; Derek's time is the scarce resource, not tokens ([[productive-token-use]]). He put it in `((…))` on 2026-12-24, so the rules now read it into every request. | 178 turns |
 | `Make it so` | Green light; execute end-to-end without further hedging. | 172 turns |
 | `Talk to me` | Stay in dialogue/thinking mode; don't rush to edit. | 106 turns |
 | `Take over` | Inherit dirty state, audit the previous agent's confusion, finish cleanly. | 94 turns |
