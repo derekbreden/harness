@@ -9,11 +9,12 @@ if [ "$(uname)" != Linux ]; then
 fi
 
 mkdir -p "$HOME/.claude" "$HOME/.local/bin" "$HOME/Developer" "$HOME/.config/transcript-index"
+rm -f "$HOME/.local/bin/git-save"
 ln -sfn "$REPO/cloud/instructions.md" "$HOME/.claude/CLAUDE.md"
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
-chmod +x "$REPO/tools/git-save/git-save"
-ln -sfn "$REPO/tools/git-save/git-save" "$HOME/.local/bin/git-save"
+chmod +x "$REPO/tools/git-remember/git-remember"
+ln -sfn "$REPO/tools/git-remember/git-remember" "$HOME/.local/bin/git-remember"
 [ -e "$HOME/Developer/harness" ] || ln -sfn "$REPO" "$HOME/Developer/harness"
 printf '{"claude_web_dirs": ["~/Developer/biography/claude-chats"]}\n' > "$HOME/.config/transcript-index/sources.json"
 

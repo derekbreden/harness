@@ -123,12 +123,13 @@ for proj_dir in "$REPO"/memory/projects/*; do
   echo "memory   -> ~/.claude/projects/$encoded/memory -> $proj_dir"
 done
 
-# 6) Global CLIs under ~/.local/bin/: git-save, git-why, jsonl2md, transcript-index, lockbox,
+# 6) Global CLIs under ~/.local/bin/: git-remember, git-why, jsonl2md, transcript-index, lockbox,
 #    local-url, harness-sync, modal, video-venv, craft-mount, craft studio benches,
 #    disk-watch, and walkguard.
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/harness"
+rm -f "$HOME/.local/bin/git-save"
 chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.py" \
-  "$REPO/tools/git-save/git-save" \
+  "$REPO/tools/git-remember/git-remember" \
   "$REPO/tools/lockbox/lockbox" "$REPO/tools/local-url/local-url" \
   "$REPO/tools/harness-sync/harness-sync" \
   "$REPO/tools/walkguard/walkguard" \
@@ -157,7 +158,7 @@ chmod +x "$REPO/jsonl2md/jsonl2md.py" "$REPO/transcript-index/transcript_index.p
   "$REPO/craft/pcb-gerber-check/setup.sh" 2>/dev/null || true
 ln -sfn "$REPO/jsonl2md/jsonl2md.py" "$HOME/.local/bin/jsonl2md"
 ln -sfn "$REPO/transcript-index/transcript_index.py" "$HOME/.local/bin/transcript-index"
-ln -sfn "$REPO/tools/git-save/git-save" "$HOME/.local/bin/git-save"
+ln -sfn "$REPO/tools/git-remember/git-remember" "$HOME/.local/bin/git-remember"
 ln -sfn "$REPO/tools/lockbox/lockbox" "$HOME/.local/bin/lockbox"
 ln -sfn "$REPO/tools/local-url/local-url" "$HOME/.local/bin/local-url"
 ln -sfn "$REPO/tools/harness-sync/harness-sync" "$HOME/.local/bin/harness-sync"
@@ -200,7 +201,7 @@ if [ ! -x "$MODAL_VENV/bin/modal" ]; then
 fi
 
 echo
-echo "cli      -> ~/.local/bin/git-save"
+echo "cli      -> ~/.local/bin/git-remember"
 echo "cli      -> ~/.local/bin/jsonl2md"
 echo "cli      -> ~/.local/bin/transcript-index"
 echo "cli      -> ~/.local/bin/lockbox"

@@ -3,13 +3,15 @@
 You work here the way Derek's agents on the Mac do, under the same rules. The notes imported below
 were written on the Mac, so a path or tool they name may exist only there.
 
-- **Main (`git save`):** Derek gives explicit permission to save directly on `main` and sync to
-  `origin/main` in every `derekbreden` repository using `git save` (`~/.local/bin/git-save`). This
-  is the permission a session's own branch instructions ask for. `git save` reconciles with
-  `origin/main`, attaches provenance trailers, and pushes in one step; other agents save all day.
-- **Provenance:** `git save` fills `Session:`, `Model:`, and `Claude-Session:` automatically; pass
-  `--experience` and verbatim `--derek` quotes (or `--session` from `get_session` when `jsonl2md
-  whoami` prints only an id). Keep all trailers in one contiguous block with no blank lines inside.
+- **Main (`git remember`):** Derek gives explicit permission to record directly on `main` and sync
+  to `origin/main` in every `derekbreden` repository using `git remember`
+  (`~/.local/bin/git-remember`). This is the permission a session's own branch instructions ask
+  for. `git remember` reconciles with `origin/main`, attaches provenance trailers, and syncs in
+  one step; other agents record all day.
+- **Provenance:** `git remember` fills `Session:`, `Model:`, and `Claude-Session:` automatically;
+  pass `--experience` and verbatim `--derek` quotes (or `--session` from `get_session` when
+  `jsonl2md whoami` prints only an id). Keep all trailers in one contiguous block with no blank
+  lines inside.
 - **Why a line exists:** `git why <path>:<line>`. Record a rewrite or a move between repositories
   with `git why link`; the link reaches the Mac through each repository's `agent-trace` branch.
 - **Past conversations:** `transcript-index search "topic" --human-only`. It covers Derek's
