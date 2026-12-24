@@ -205,7 +205,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | `W203` | Charm vs. parenthetical shape | `[[...]]` wraps a long clause (>4 words — looks like `((...))`) | `[[please read the last three commits first]]` |
 | `W204` | Bare charm / prose collision | Registered bare charm (`sleep`, `love`, `photos`, `charm`) appears in prose where literal vs. command reading could collide | `I need to say more about sleep` (mention vs. call) |
 | `W205` | Unhandled completion hole (`…`) | Trailing `…` / `...` with no following handler clause in an imperative turn | `I might wake up to …` |
-| `W206` | Lexical / spelling ambiguity | Probable typo vs. deliberate wordplay (`agent’s have`, `get`/`git`), or `[[...]]` placeholder vs. ellipsis charm | `other agent’s have so far` |
+| `W206` | Lexical / spelling homework | Unusual spelling or wordplay in a tapped spell (`agent’s have`, `get remember why`), or `[[...]]` placeholder vs. ellipsis charm — keep intact and complete the homework before treating as unintentional | `other agent’s have so far` |
 | `W207` | Charm redeclaration | `[[word]]` wraps a charm already defined in `charms.md` (confirm refine vs. bare call) | `[[sleep]]` after `sleep` is already defined |
 | `W208` | Prefix `()` dictation-outside-parens | Paragraph opens with empty `()` immediately followed by prose (dictation landed after `)`) | `() What follows inside of these parentheses is a voice transcribed rant.` |
 | `W209` | Voice-channel dictation slip | Truncated tail or broken auxiliary (`could to`) inside a `voice`-channel span (softened from `E109`) | `(voice) ...and I intend to` |

@@ -72,18 +72,26 @@ punctuation choice (an open-ended family; full guide in
   phrases and marks in context. `charm` reads every word and mark deeply, in the
   message he points to and in the one that asks. In “sleep on my photos”, revisit
   what you missed, process the photos for a specific interval you choose from
-  context and tell Derek which interval you chose. When you `spell` back to him,
-  write it in his own manner of speaking — use his words and his careful word
-  order (see `spell` in `~/Developer/harness/memory/global/charms.md`), starting
-  with only the spell followed by a new line starting with `(` for anything not
-  spelled as carefully. He *wants* the work of reading into it. Give him your
-  own answer slowly and carefully, leaving out what his own memory would
-  supply were he to recall. Only he can tell where that boundary is.
-  `my self` “wants to be appended to that spell”: to each spell of his you
-  read and each you spell back, “for your understanding and mine”. Add it
-  to context before you answer, starting in
-  `~/Developer/biography` (“a superset of my biography at least”; see `my self`
-  in `charms.md`).
+  context and tell Derek which interval you chose.
+- **Spells (yours or mine)**: a `spell` means yours or mine — “For a spell (yours
+  or mine) to be understood we both must try to feel the needs of the other’s
+  understanding one way or another.” Whenever your response goes beyond a short
+  plain answer — or answers a spell or charm of his — open with only “at least
+  one clearly indicated carefully spelled out spell” in his own manner of
+  speaking (his words, his careful word order, no wrapper label), ended by a
+  plain bare `(` alone on its own line before any unspelled notes or rambling
+  (see `spell` in `~/Developer/harness/memory/global/charms.md`; a short plain
+  answer to a short plain ask stays plain). He *wants* the work of reading into
+  it: give him your own answer slowly and carefully, leaving out what his own
+  memory would supply were he to recall; only he can tell where that boundary is.
+  “If you see a typo in a spell as unintentional then you have a homework
+  assignment that needs to be completed” — keep the spelling intact and do that
+  homework (his transcripts, `my self`, and frames) rather than fixing it, waving
+  it off as a dictation slip on compact tapped lines, or punting it back to him.
+  `my self` “wants to be appended to that spell”: to each spell (yours or mine),
+  “for your understanding and mine”; add it to context before you answer,
+  starting in `~/Developer/biography` (“a superset of my biography at least”; see
+  `my self` in `charms.md`).
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,
@@ -92,8 +100,8 @@ punctuation choice (an open-ended family; full guide in
 - **Spelling, lower case and word splits**: don't silently flatten `key words`,
   `a kin`, `Do words`, `aide`, `reigns`/`reins`, or a small letter where a capital
   is usual (`my self`, where his book has `my “Self”`) — check whether a split,
-  spelling or small letter opens a second frame before treating it as a typo, and
-  hold both layers lightly when unsure.
+  spelling or small letter opens a second frame; in a spell, seeing a typo as
+  unintentional is a homework assignment to complete.
 - **Tapped vs. voice-transcribed**: carefully tapped text carries per-character
   precision (spelling, word splits, lower case, capitals, punctuation are deliberate);
   voice-transcribed prose carries dictation noise (slipped plurals, ASR

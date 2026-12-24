@@ -74,11 +74,11 @@ BROKEN_AUX_RE = re.compile(
 LEXICAL_AMBIGUITY_PATTERNS: List[Tuple[re.Pattern[str], str]] = [
     (
         re.compile(r"\b(?:agent|button|word|line|file|item|note)[’']s\s+(?:have|are|were|can|don[’']t|aren[’']t|seem|reach)\b", re.IGNORECASE),
-        "possessive apostrophe before plural verb — check plural vs intentional possessive",
+        "possessive apostrophe before plural verb — keep intact in a spell and complete homework across transcripts and frames before treating as unintentional",
     ),
     (
         re.compile(r"\bget\s+remember\s+why\b", re.IGNORECASE),
-        "'get remember why' vs 'git remember why' — deliberate double-chord or voice dictation",
+        "'get remember why' beside 'git remember why' — keep intact in a spell and complete homework across transcripts and frames before treating as unintentional",
     ),
 ]
 
@@ -1186,7 +1186,7 @@ def analyze_utterance(
                         col=bm.start() + 1,
                         span=bm.group(0),
                         message=f"Missing verb in `{bm.group(0)}` — broken auxiliary-to-infinitive sequence",
-                        suggestion=f"Supply the missing verb (e.g. `{bm.group(0).split()[0]} use to`)",
+                        suggestion="Keep intact in a spell and complete homework (transcripts, my self, frames) before treating as unintentional",
                     )
                 )
             else:

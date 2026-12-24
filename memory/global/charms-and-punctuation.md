@@ -80,9 +80,9 @@ request after. They differ in one thing: whether he will speak again.
 **One sub agent for each pair.** Give it that one order: the words inside, the
 words they belong to and what Derek is looking at. "Every aide has distinct
 purpose that involves more work to answer that **specific** request - it is not
-a general *anything*". He typed *aide* there, once, where he usually types
-*aside*. An agent corrected it. Leave it as typed: an aide is a helper, which is
-what the mark sends.
+a general *anything*". He typed *aide* there (and again at 13:26, "for a aide"),
+where he usually types *aside*. An agent corrected it. Leave it as typed: an
+aide is a helper, which is what the mark sends.
 
 **As wide as the next time, and no wider.** Word it for the next time he would
 have had to say it. Told to go "no broader than he did", a Codex agent wrote "When
@@ -314,13 +314,14 @@ frame intentionally:
 - `quote` / **`quite`** (2026-12-24): *"On the quote, not quite"* / *"Quote not
   quite"* — slant-rhyme self-example.
 
-**Dual-layer guardrail (stay honest, don't over-read typos):** Derek also has
-recurring fast-typing habits across thousands of turns (e.g., plural `agent's`
-before plural verbs, `hm`, `whoah`, `anyways`, `word*` corrections). Check
-whether an unusual spelling or split genuinely opens a live frame — never
-silently flatten a deliberate split, and never fabricate certainty when an
-ordinary typing habit and a double reading overlap. Hold both layers lightly and
-say what you saw.
+**In a spell, seeing a typo as unintentional is a homework assignment:**
+Derek, 2026-12-24: “If you see a typo in a spell as unintentional then you have
+a homework assignment that needs to be completed.” Keep the spelling intact and
+do the homework across his transcripts, `my self`, and competing frames rather
+than dismissing it as a slip or punting the question back to him. (Outside
+carefully spelled spells — in voice-transcribed prose or casual turns — ordinary
+slips like `word*` self-patches still happen; even `agent's` before a plural
+verb appeared in only 4 of 18,668 turns, not across thousands.)
 
 ## Tapped vs. voice-transcribed messages
 

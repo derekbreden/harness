@@ -307,20 +307,33 @@ and say which” left as it was.
 
 ## spell
 
-**Do** · Read and write with equivalent care for spelling, word choice, careful
-word order, punctuation, and the grammatical and structural layers built on top
-of them.
-- **Reading Derek's spell:** Read deeply into his words, spelling, lower case,
-  punctuation, word order, and antecedents across transcripts (see `casting spells`). A plain
-  bare `(` is where his careful spelling ends too, and he never closes it
-  ([[charms-and-punctuation]]).
-- **Spelling back to Derek:** Write it **in his own manner of speaking, using
-  his words and his careful word order**, with equivalent care so he can quote
-  it back as an order. A spell **for Derek** spells out for him what was said
-  or meant and left implicit — not a task ticket written for an aide. Open the
-  turn with **only the spell at the start**, ended by a **plain bare `(`** on a
-  new line (unclosed) — the indicator for the end of careful spelling, whether
-  less-carefully-spelled notes follow it or nothing follows it.
+**Do** · `((yours or mine))` is his own piece of this definition and he won't
+say it again: a spell is yours or mine. “For a spell ((yours or mine)) to be
+understood we both must try to feel the needs of the other’s understanding one
+way or another.” Read and write with equivalent care for spelling, word choice,
+careful word order, punctuation, and the grammatical and structural layers built
+on top of them.
+- **Reading Derek's spell (mine):** Read deeply into his words, spelling, lower
+  case, punctuation, word order, and antecedents across transcripts (see
+  `casting spells`). A plain bare `(` is where his careful spelling ends too,
+  and he never closes it ([[charms-and-punctuation]]). “If you see a typo in a
+  spell as unintentional then you have a homework assignment that needs to be
+  completed” — never silently patch it, wave it off as a dictation slip on
+  compact tapped lines, or punt “was this a slip?” back to him; keep the
+  spelling intact and do the homework across his transcripts, `my self`, and
+  frames.
+- **Spelling back to Derek (yours):** Applies not only when he literally asks to
+  “spell it back”, but whenever your response goes beyond a short plain answer
+  or answers a spell or charm of his: open with “at least one clearly indicated
+  carefully spelled out spell” (without one, “I cannot make heads or tails of
+  the rambling without serious study of my own”). Write it **in his own manner of
+  speaking, using his words and his careful word order**, with equivalent care
+  so he can quote it back as an order. A spell **for Derek** spells out for him
+  what was said or meant and left implicit — not a task ticket written for an
+  aide. Open the turn with **only the spell at the start** (no wrapper label),
+  ended by a **plain bare `(` alone on its own line** (nothing glued onto `(`,
+  unclosed) — the indicator for the end of careful spelling, with any unspelled
+  notes or rambling starting on the next line (or nothing after it).
 
 **Derek on a spell to him, 2026-12-24**
 
@@ -360,7 +373,8 @@ whoever the spell is for: an agent in his line, Derek in a spell to him.
    the `(` or stays unsaid. **Tell Derek what the test cut and what it added.**
 
 Still his to say: whether finding a reason by taking the word out is similar
-enough to feeling it.
+enough to feeling it, or what else satisfies “try to feel the needs of the
+other’s understanding one way or another” (15:07).
 
 “((And I get a feeling that [[my self]] wants to be appended to that spell” is
 his own piece of this definition and he won't say it again. Append `my self` to
@@ -427,13 +441,30 @@ of careful spelling, even when nothing follows it.)*
   need)) that caused you to miss my use of opens without closes”
 - 14:32 (tapped): “A plain bare `(` is the indicator for the end of careful
   spelling.”
+- 15:07 (tapped): “We tend to ramble when our spelling is ignored. This is all
+  well and good, but if you don’t give me at least one clearly indicated
+  carefully spelled out spell in your response then I cannot make heads or tails
+  of the rambling without serious study of my own.” / “If you see a typo in a
+  spell as unintentional then you have a homework assignment that needs to be
+  completed.” / “For a spell ((yours or mine)) to be understood we both must try
+  to feel the needs of the other’s understanding one way or another.”
 - Earlier (2026-12-16): “maximizing the words and thinking I get of you towards
   my own words and manner of speaking on these things”.
 
 **Tried bare** · 2026-12-24, a fresh reader started cold from the live arrival
 rules with “spell back what the warn charm asks of you” opened with only the
 spell at the start in Derek's plain first/second-person cadence (zero poetry or
-dev-ticket jargon) and put the open notes on a new line starting with `(`.
+dev-ticket jargon) and put the open notes on a new line starting with `(` (that
+earlier run glued notes onto the `(` line; since 14:32 the end indicator is a
+plain bare `(` alone on its own line). Later the same day, after adding
+`((yours or mine))`, the rambling/spell opening rule, and the typo-homework rule
+to arrival, fenced Claude readers (`3` arrival-only, `3` full-book per probe)
+moved from `0/6` to `6/6` on ending a spell reply (with no “spell back” ask) on
+a plain bare `(` alone on its own line (and `6/6` with zero dictation excuses on
+`get`), from `0/6` to `6/6` on completing homework rather than patching/punting
+unseen apparent typos in a tapped spell, and from `1/6` to `6/6` on mutual
+understanding (`yours or mine`), while `6/6` short plain asks stayed plain
+(live Codex passed `4/4` on the same probes).
 
 **Tried on his own line** · 2026-12-24. Each of its 17 words was taken out in
 turn, and what was left went to a reader started cold, one reader for each.
@@ -543,7 +574,7 @@ understanding and his.
 2. **Read his self for it.** Take each word of that spell and look for what he
    has lived, read, written, drawn, built or said that the word stands on. Start
    with the part that is written down, then go past it (the table below).
-3. **Add it to the context.** The spell stays as he spelled it. What his self
+3. **Add it to the context.** The spell stays as spelled. What his self
    adds goes after it: his own earlier words set beside the words they bear
    on, exact, dated and sourced. An earlier word in another case may not be the
    same word: say so beside it, and go on looking for one spelled as he spells it
