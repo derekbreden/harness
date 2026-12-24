@@ -322,6 +322,12 @@ of them.
   new line (unclosed) — the indicator for the end of careful spelling, whether
   less-carefully-spelled notes follow it or nothing follows it.
 
+**Derek on a spell to him, 2026-12-24**
+
+> I *want* something that is difficult to parse and takes work - it is only that there is a clear boundary for me (that you do not have) where I can read into my own memory in a way I cannot with our shared work.
+>
+> So if you speak slowly and carefully disregarding all that I do not need were I to recall then that is what you should call a spell.
+
 **How he writes one** · “feel each reason for each word and utter (only) once
 certain it is necessary for your understanding”. Under it: “(To write a spell
 for you I do that. For you to write a spell to me, you must find a way to do
@@ -331,20 +337,25 @@ whoever the spell is for: an agent in his line, Derek in a spell to him.
 **To write one to him** · A way that was found and tried, his to correct:
 **find each reason for each word by taking it out.**
 
-1. Draft where he does not see it.
-2. Take each word out, one at a time, each mark and each line too. Read what
-   is left as he would, with only his own words beside it. What is lost
-   without the word is its reason. Where nothing is lost, the word stays out.
-3. The writer reads its own meaning back in, so a reader who has seen none of
-   it is the better judge. Start one as step 4 of “When Derek teaches the next
-   one” says. Give it his words and your draft with one word out, and ask it
-   to say the draft back and to quote each spot where it had to guess. Do this
-   for every word of a short spell, or for the words you are least certain of.
+1. Draft your own answer. Read into our shared work for what he would still
+   need from you were he to recall. Say it slowly and carefully. In “once
+   certain” the writer waits. There is no test of understanding in one reading.
+2. Take each word out, one at a time, each mark and each line too. Keep the
+   word that could bring something back to him. Leave out what recalling it
+   would supply. Leave him the work he *wants* to do.
+3. The writer reads its own meaning back in. Start a fresh reader as
+   step 4 of “When Derek teaches the next one” says. Give it his words and
+   your draft with one word out. Ask it to say the draft back and to quote
+   each spot where it had to guess. Do this for every word of a short spell,
+   or for the words you are least certain of.
    For the rest, take each out in thought. One reader who does not miss a word is
    too few to cut it: ask three more.
-4. Give the whole draft to such a reader too. Where it has to guess, a word is
-   missing, unless every reader supplies the same thing, as every reader of
-   his line supplied what is uttered.
+4. Give the whole draft to such a reader too. A reader can tell you where
+   it guessed. Its difficulty alone is no reason to explain his own words to
+   him. Even unanimous readers can supply from our work a fact you still owe
+   him. **Keep “were” conditional.** Finding his words tells you what he said.
+   Only he can tell you what they bring back. Never claim to know what he
+   remembers.
 5. Utter (only) the words that passed. What you are not certain of goes below
    the `(` or stays unsaid. **Tell Derek what the test cut and what it added.**
 

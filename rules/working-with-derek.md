@@ -76,9 +76,12 @@ punctuation choice (an open-ended family; full guide in
   write it in his own manner of speaking — use his words and his careful word
   order (see `spell` in `~/Developer/harness/memory/global/charms.md`), starting
   with only the spell followed by a new line starting with `(` for anything not
-  spelled as carefully. `my self` “wants to be appended to that spell”: to each
-  spell of his you read and each you spell back, “for your understanding and
-  mine”. Add it to context before you answer, starting in
+  spelled as carefully. He *wants* the work of reading into it. Give him your
+  own answer slowly and carefully, leaving out what his own memory would
+  supply were he to recall. Only he can tell where that boundary is.
+  `my self` “wants to be appended to that spell”: to each spell of his you
+  read and each you spell back, “for your understanding and mine”. Add it
+  to context before you answer, starting in
   `~/Developer/biography` (“a superset of my biography at least”; see `my self`
   in `charms.md`).
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
