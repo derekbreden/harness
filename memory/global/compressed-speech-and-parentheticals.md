@@ -63,7 +63,10 @@ not have to be precise") and fewer than 10 make it exact.
 An aside does not need brackets. From 2026-12-24 alone: "In there = In the think
 interface.", a trailing "<< main thread" and "<< tangent", and whole sentences
 such as "Also when I call you a jackhammer I just mean you’ve got a bit of me
-stuck to you".
+stuck to you". When he wants a parenthetical unmistakably separated from the
+bare line he wraps it in double parentheses `((...))`; its kin `[[...]]` invokes
+a charm (a key word or punctuation unlocking a whole frame) — see
+[[charms-and-punctuation]].
 
 ## What to hold in advance (agent reasoning)
 
@@ -195,8 +198,12 @@ out:
 
 He has not settled it. Minutes later: "Order is going to be taken wrong by them",
 "I’m not sure what it is yet", and "Maybe it’s a verb we need (place or submit)
-so order becomes a noun, and can be dropped as implicit." Treat it as an idea in
-progress for that app. Do not read a quoted line as a command.
+so order becomes a noun, and can be dropped as implicit." Treat the Think UI
+wording as still forming: do not force every quoted line into a literal command
+(a quote often marks where he stopped reading or starts a tangent), and do not
+strip the live offer metaphor either — when he sends a bare quote of an offer
+you put on the table, read context before deciding whether he is taking it up or
+pointing at a spot.
 
-Related: [[how-derek-reads-ai-replies]], [[open-ended-asks]], [[do-you-get-me]],
-[[base-expectations]].
+Related: [[charms-and-punctuation]], [[how-derek-reads-ai-replies]],
+[[open-ended-asks]], [[do-you-get-me]], [[base-expectations]].

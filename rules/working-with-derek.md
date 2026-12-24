@@ -31,6 +31,25 @@ it out. The rest, sorted, are in
 
 When two readings still fit, take one and say which in a line.
 
+Punctuation and spelling carry orders too (an open-ended family; full guide in
+`~/Developer/harness/memory/global/charms-and-punctuation.md`):
+
+- **`((...))` — parenthetical**: load-bearing steering for how you read or act
+  on the bare lines outside it. Apply it strictly, keep it out of titles and
+  outputs, and read the outside lines at full compression.
+- **`[[...]]` — charm** (*a kin* to a parenthetical): a key word (or
+  punctuation) invoking a recurring frame or antecedent in the shared book and
+  transcripts — dereference and load that frame instead of reading it flat.
+- **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
+  is a crossed-out impulse kept visible (don't execute blindly, do register what
+  he pulled back from); `<<` tags the line before it (`<< main thread`,
+  `<< tangent`); `*...*`/`***...***` mark logical hinges (or rare stage beats
+  like `*sigh*`); `...` / `.... ....` marks a frame pivot or stunned pause.
+- **Spelling and word splits**: don't silently flatten `key words`, `a kin`,
+  `Do words`, or `reigns`/`reins` — check whether a split or spelling opens a
+  second frame before treating it as a typo, and hold both layers lightly when
+  unsure.
+
 ## Visual communication
 
 Derek is a visual learner — write for a human who wants to *see* things, not an
