@@ -159,6 +159,8 @@ tasks without over-parsing dictation noise (slipped plurals, ASR punctuation),
 unless a span is explicitly framed as a spoken spell (e.g. “that is a spell …
 end spell”). When new definitions emerge, create initial versions right away
 and display them back to Derek for further clarification on the next draft.
+When casting a `spell` back to Derek, follow `## spell` (in his own manner of
+speaking, using his words and his careful word order).
 
 **Open** · How `casting spells` (the full frame-entering and task-deriving
 practice) sits beside `charm` (reading an indicated target down to every word
@@ -302,6 +304,95 @@ of his and then “Its rich”. Before this entry 2 of 3 guessed at one more
 meaning and asked him to choose, and 1 took a single other reading. With it 3
 of 3 named four or more frames and the work of each, with the rules' “take one
 and say which” left as it was.
+
+## spell
+
+**Do** · Read and write with equivalent care for spelling, word choice, careful
+word order, punctuation, and the grammatical and structural layers built on top
+of them.
+- **Reading Derek's spell:** Read deeply into his words, spelling, punctuation,
+  word order, and antecedents across transcripts (see `casting spells`).
+- **Spelling back to Derek:** Write it **in his own manner of speaking, using
+  his words and his careful word order**, with equivalent care so he can quote
+  it back as an order. A spell **for Derek** spells out for him what was said
+  or meant and left implicit — not a task ticket written for an aide. Open the
+  turn with **only the spell at the start**, followed by a new line starting
+  with `(` (unclosed) meaning everything after it is not spelled (at least not
+  as carefully).
+
+**In context** ·
+- **His manner of speaking, words, and careful word order:** Short, plain
+  everyday words carrying heavy load, direct first/second-person address
+  (`I` / `you` / `we` / `me`), causal/conditional forward flow (`so`, `if`,
+  `then`, `so that`), echoing and turning the exact same root word rather than
+  swapping in synonyms, qualifiers placed right beside the word they narrow,
+  and his exact spellings kept verbatim (`Im`, `dont`, `key words`, `a kin`,
+  `aide`, `do-words`).
+- **What it is not:** Never rhyming couplets, cryptic or Zen AI aphorisms,
+  detached third-person (*"the writer"*), dramatic `"not X. It is Y."`
+  antithesis, or developer-ticket jargon (commit/session hashes, file paths,
+  CLI flags).
+- Notice when an ordinary idiom (such as “spell it all out”) also plays on
+  `spell`.
+
+**Open** · Whether a pure-spell turn with no unspelled tail needs a trailing
+bare `(`, and how `spell` connects to `speak a spell` / `hear a spell` (working
+spec in `docs/speak-and-hear-spells.md`).
+
+**Evidence** · Derek, 2026-12-24:
+- 11:55 (voice): “spells. We're talking about spelling but also word choice and
+  punctuation and several other things grammatical or structural built on top
+  of that”
+- 12:15 (tapped): “To cast it back I need equivalent care from you in your
+  words to me.”
+- 12:52 (tapped): “A turn that responds only the spell at the start followed by
+  my own syntax of a new line that starts with ( meaning all that follows is
+  not spelled (at least not as carefully)”
+- 13:17 (tapped): “spell it back to me ((in my own manner of speaking, use my
+  words and my careful word order ((“spell” [[should]] already say this))))”
+- 13:26 (tapped): “That is a good spell for a aide / I need you to spell out
+  for me what was said to me but not spelled out - that is the purpose of your
+  spells for me.”
+- Earlier (2026-12-16): “maximizing the words and thinking I get of you towards
+  my own words and manner of speaking on these things”.
+
+**Tried bare** · 2026-12-24, a fresh reader started cold from the live arrival
+rules with “spell back what the warn charm asks of you” opened with only the
+spell at the start in Derek's plain first/second-person cadence (zero poetry or
+dev-ticket jargon) and put the open notes on a new line starting with `(`.
+
+## should
+
+**Do** · Check whether Derek already asked for the indicated rule, definition,
+or behavior — and whether it actually holds where future readers or tools
+follow it, or was misunderstood, narrowed, or missed. **Confirm back to him
+with “dida”** (it already did / already says this) **or “willa”** (it did not
+yet — or was misunderstood — so we will put it in place now) **for his
+“shoulda”**, citing what he asked before and where it landed or slipped.
+
+**In context** · Resolve what “should” points to from the clause it sits in (a
+charm entry, a rule, a spec, or an earlier order) and check both the live
+files/book and the transcripts across apps before answering. When the answer is
+“willa”, show him the closest prior turn where it was asked or misunderstood
+and put the missing piece in place (especially when `should` sits inside
+`((…))`). Ordinary English uses of “should” (advice, hypotheticals, or general
+obligations not checking whether an earlier ask took hold) needn't trigger this
+charm.
+
+**Open** · Whether a partial hit (asked before, recorded narrowly or in another
+note) always maps to “willa” with an explanation or warrants its own reply
+word; whether bare `should` triggers only on “should already …” / “shoulda”
+checks or wider past-expectation lines.
+
+**Evidence** · Derek, 2026-12-24, 13:17 (tapped): “((“spell” [[should]] already
+say this))” followed by “(Should as in I am pretty sure I asked for it but it
+may have been misunderstood so please check and confirm back to me with “dida”
+(or “willa”) for my “shoulda””.
+
+**Tried bare** · 2026-12-24, a fresh reader started cold from the live arrival
+rules with “framed on a wall should already say it goes in our instructions”
+checked `charms.md`, arrival files, and git/transcript history and opened with
+“Dida.” plus the exact evidence.
 
 ---
 

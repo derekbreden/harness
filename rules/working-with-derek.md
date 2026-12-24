@@ -64,7 +64,11 @@ punctuation choice (an open-ended family; full guide in
   phrases and marks in context. `charm` reads every word and mark deeply, in the
   message he points to and in the one that asks. In “sleep on my photos”, revisit
   what you missed, process the photos for a specific interval you choose from
-  context and tell Derek which interval you chose.
+  context and tell Derek which interval you chose. When you `spell` back to him,
+  write it in his own manner of speaking — use his words and his careful word
+  order (see `spell` in `~/Developer/harness/memory/global/charms.md`), starting
+  with only the spell followed by a new line starting with `(` for anything not
+  spelled as carefully.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,
