@@ -34,12 +34,17 @@ When two readings still fit, take one and say which in a line.
 Punctuation and spelling carry orders too (an open-ended family; full guide in
 `~/Developer/harness/memory/global/charms-and-punctuation.md`):
 
-- **`((...))` — parenthetical**: load-bearing steering for how you read or act
-  on the bare lines outside it. Apply it strictly, keep it out of titles and
-  outputs, and read the outside lines at full compression.
-- **`[[...]]` — charm** (*a kin* to a parenthetical): a key word (or
-  punctuation) invoking a recurring frame or antecedent in the shared book and
-  transcripts — dereference and load that frame instead of reading it flat.
+- **`((...))` — parenthetical**: a scoped Lisp-style sub-expression inside
+  that specific request — an inline argument (`words ((and punctuation))`),
+  target extension (`**that** message ((and this one))`), definition
+  (`((a kin to parenthetical))`), or specific extra work attached directly to
+  the surrounding words. Evaluate it in-tree as part of the expression (only
+  avoid pasting raw agent directives into literal UI copy or titles).
+- **`[[...]]` — charm** (*a kin* to a parenthetical): an executable key word
+  (or punctuation) invoking a specific operation, recurring frame, or
+  antecedent across the book, transcripts, and photos — e.g. `[[charm]]` (parse
+  every word deeply, bare lines included), `[[sleep]]` (re-process what failed
+  to parse), `[[Oy vey]]`. Dereference and run it instead of reading it flat.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,
