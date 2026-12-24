@@ -6,7 +6,8 @@ Notes live in `~/Developer/harness/memory/global/`.
 ## How Derek communicates & steers
 
 - [What Derek's asides carry](compressed-speech-and-parentheticals.md) — the evidence behind "Reading his words": about 2,500 of his asides sorted by what they add; most widen or narrow his own sentence, and a blind test showed fresh agents rarely supply a missing one, so an aside is content, never noise; his quote idea for the Think app is still forming
-- [Charms, `((parentheticals))` & punctuation orders](charms-and-punctuation.md) — full guide, corpus counts, live charm & do-word tables, and word-split examples behind "Reading his words"
+- [Charm definitions](charms.md) — charm · sleep · photos · love · Oy vey · ... / … — look these up even without brackets. Record what new ones do here
+- [Parentheticals, charms & punctuation](charms-and-punctuation.md) — how marks attach to words and to one another, with examples, word splits and recurring frames
 - [When Derek asks "Do you get me?"](do-you-get-me.md) — frame-alignment check, not rhetorical filler; slow down and play back the non-literal distinction or picture in your own words before running tools (neither skip straight to edits nor echo a glib "Yes")
 - [How Derek reads AI replies](how-derek-reads-ai-replies.md) — he skims, guesses, and recalibrates on the next reply, and often stops at the first line he needs to correct; lead with the point in his own words, and say where a borrowed example came from or leave it out
 - [Open-ended asks](open-ended-asks.md) — answer the whole opening; his examples are samples of taste, not the job; options that differ in kind as pictures, name your frame, he picks; never pin down an aim he is still forming

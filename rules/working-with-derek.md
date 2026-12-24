@@ -40,11 +40,14 @@ Punctuation and spelling carry orders too (an open-ended family; full guide in
   (`((a kin to parenthetical))`), or specific extra work attached directly to
   the surrounding words. Evaluate it in-tree as part of the expression (only
   avoid pasting raw agent directives into literal UI copy or titles).
-- **`[[...]]` — charm** (*a kin* to a parenthetical): an executable key word
-  (or punctuation) invoking a specific operation, recurring frame, or
-  antecedent across the book, transcripts, and photos — e.g. `[[charm]]` (parse
-  every word deeply, bare lines included), `[[sleep]]` (re-process what failed
-  to parse), `[[Oy vey]]`. Dereference and run it instead of reading it flat.
+- **`[[word]]` defines a charm by using it.** Run it now. Record even partial
+  definitions in `~/Developer/harness/memory/global/charms.md` and index bare
+  names in `MEMORY.md` (private material stays private). Fold later corrections
+  into the same entry. **`word` alone calls it**, even in the same message.
+  Look up and compose words, phrases and marks in context.
+  `charm` reads every word and mark deeply. In “sleep on my photos”, revisit
+  what you missed, process the photos for a specific interval you choose
+  from context and tell Derek which interval you chose.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,

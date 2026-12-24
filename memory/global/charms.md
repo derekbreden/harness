@@ -1,0 +1,114 @@
+---
+name: charms
+description: "The words Derek has taught readers to use without brackets, what to do, what to decide in context, and what to bring back"
+metadata:
+  type: user
+  model: Codex, gpt-6.3-astra, max effort
+---
+
+# Charms
+
+**Derek, 2026-12-24**
+
+> Still, I think even you might have missed that my use of [[]] was meant to define the future use of that charm without [[]] from me.
+
+**Teach by using it.** In Derek's speech, `[[word]]` both teaches the reader
+and does its work in this sentence. The next `word` can do the same work
+without brackets, even on the very next line. A phrase or mark works too.
+Read for what he's doing with the word. A quote he is discussing, an ordinary
+description of someone sleeping, or a memory wikilink needn't be an order.
+
+**Keep the definition, resolve the particulars afresh.** In “sleep on my
+photos”, *sleep* supplies the work and *photos* supplies the material and
+an obligation to report the interval. Go back to the original miss with
+those pictures. Keep both instructions. A date chosen for this reading
+doesn't become part of the definition.
+
+## charm
+
+**Do** · Read the indicated words as instructions, down to the spelling,
+spaces, punctuation and their antecedents. Include the bare lines. Follow
+through on the work each asks for, including work inside a parenthetical.
+
+**In context** · Find the target of each instruction. In “Be sure to use
+[[charm]] on **that** message ((and this one))” there are two messages to read.
+
+**Evidence** · Derek, 2026-12-24, “focus your effort on *each* and *every* word”.
+
+## sleep
+
+**Do** · Reprocess what failed to parse. Reopen the original material and
+the first reading, find what it missed, and redo the affected work. Bring
+back the correction or the part you still can't resolve.
+
+**In context** · Find the miss across readers if necessary. Use what follows
+“on” to focus the second pass. Waiting for time to pass won't do that work.
+
+**Evidence** · Derek, 2026-12-24, “very specifically charm you to re-process things that clearly failed to be parsed”.
+
+## photos
+
+**Do** · Process the pictures in a specific time frame for the purpose at hand.
+**Tell Derek the time frame you chose.**
+
+**In context** · Use any bounds Derek gave. Supply the rest from the events
+or conversation, with concrete dates and times where useful. Look at the
+pictures themselves, including relevant screenshots. If access is partial,
+distinguish the intended interval from the material you could actually see.
+
+**Evidence** · Derek, 2026-12-24, “One thing I didn’t say, that I will now, is that for photos specifically I expect part of the charm instruction to include that I expect a specific time frame of photos to be processed and what time frame is an exercise for the reader in that context and I expect them to report back the time frame they chose”
+
+## love
+
+**Working reading** · Follow who is addressing whom and what the person
+cares about. Let that bear on how you respond to the request. Take a report
+of feeling seriously in its own right.
+
+**Open** · Derek taught the word and immediately used it bare. What else it
+asks the reader to do is still open. Keep the request for a human record
+attached to the sentence that asked for it.
+
+**Evidence** · Derek, 2026-12-24, “I’d [[love]] for you to [[sleep]] on my [[photos]]” followed by a second, bare “love”.
+
+## Oy vey
+
+**Working reading** · A reader may have missed something recoverable.
+Find where the readings diverged, consult the actual history and repair
+the miss without making Derek reconstruct it again.
+
+**In context** · Follow the surviving request. A crossed-out course of
+action is evidence of the tension he saw.
+
+**Evidence** · Derek, 2026-12-24, “[[Oy vey]]” with “please read deeply into the spelling and recent transcripts and their antecedents”.
+
+## ... / …
+
+**Working reading** · Look on both sides of the pause. Recover the step
+left for the reader or the change of frame. Check the book, earlier
+conversations and relevant pictures before importing an outside association.
+
+**Open** · The dots themselves can be the key. What they join, and whether
+they mark a jump, a trailing thought or a pause, depends on this use.
+
+**Evidence** · Derek, 2026-12-24, “A lot of words ((and punctuation)) I use are key words for different frames [[...]] windmills.”
+
+---
+
+### When Derek teaches the next one
+
+1. **Read and do it here.** Recover the meaning from his use, the surrounding
+   instructions and his other words. `(())` and `[[]]` can name the forms
+   themselves. See [[charms-and-punctuation]] for how they combine.
+2. **Write it down now.** Add or amend a `##` heading above under the bare
+   word, phrase or mark. Capture the work and its target, what the reader chooses,
+   what to return, and dated evidence as available. Keep his definitions
+   distinct from a working reading. Leave unknowns open. Fold later
+   corrections into the same entry, even when he gives them in plain prose.
+3. **Put it within reach.** Add the bare name to the Charm definitions line of
+   `memory/global/MEMORY.md` so a new reader sees it on arrival. Follow
+   `docs/memory.md` for scope and privacy. Keep private meanings and
+   evidence in the appropriate private memory. On the Mac run
+   `~/Developer/harness/install.sh` after an index change. Record the shared
+   work with `git remember`.
+4. **Try it bare.** Check that a fresh reader can do the work from a new
+   sentence without the brackets or a replay of this conversation.

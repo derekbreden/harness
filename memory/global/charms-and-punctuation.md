@@ -1,9 +1,9 @@
 ---
 name: charms-and-punctuation
-description: "Derek's kin pair of paired delimiters — ((parentheticals)) as Lisp-style scoped sub-expressions/specific extra work and [[charms]] as executable key words & frames — plus punctuation-as-orders (!!, ~~, <<, *, ...) and deliberate word splits/spelling"
+description: "How Derek composes scoped ((parentheticals)), [[definitions]] of charms he can use bare, punctuation orders and deliberate word splits. The live definitions are in charms.md"
 metadata:
   type: user
-  model: Antigravity, gemini-4-neon, xhigh effort
+  model: Codex, gpt-6.3-astra, max effort
 ---
 
 Derek treats human language like a Lisp of nested parentheses and word-functions,
@@ -13,22 +13,20 @@ history). On 2026-12-24 he formalized a **kin pair** of paired delimiters —
 `((...))` for **parentheticals** and `[[...]]` for **charms** — inside a broader,
 open-ended family of punctuation orders and deliberate word splits.
 
+**[Read and update the definitions](charms.md)** even when Derek uses the
+word bare. This note describes how the marks attach and combine.
+
 ```text
-  ((parenthetical))                      [[charm]]
-  ─────────────────                      ─────────
-  part of the book still                 key word (or punctuation)
-  carried inside the line                invoking what is ALREADY
-  to steer the reader                    in the book / shared frames
-          │                                      ▲
-          └──── absorb into ~/Developer/harness ─┘
-                         (the magic book)
+  words ((and punctuation))     include both in this request
+  [[sleep]] on my [[photos]]    teach both charms and use them here
+  sleep on my photos            use both again, with today's context
 ```
 
 ![Charms, parentheticals and punctuation orders](charms-and-punctuation.png)
 
-They are exact inverses: moving recurring steering out of `((...))` and into the
-shared book lets Derek later invoke the whole frame with `[[charm]]` — or drop
-the brackets altogether as a bet on the reader.
+They can work together. A parenthetical may supply a piece of a definition
+or set an argument for just this request. Keep that distinction when
+recording a charm.
 
 ## Derek's words
 
@@ -51,9 +49,11 @@ the brackets altogether as a bet on the reader.
   >
   > "Be sure to use [[charm]] on **that** message ((and this one))"
   >
-  > "Every aide [aside] has distinct purpose that involves more work to answer that **specific** request - it is not a general *anything* - it is a way for you to parse my written language as the programming language it is and I intend to"
+  > "Every aide has distinct purpose that involves more work to answer that **specific** request - it is not a general *anything* - it is a way for you to parse my written language as the programming language it is and I intend to"
   >
-  > "I thought sleep was going to be a new key word I could [use] to very specifically charm you to re-process things that clearly failed to be parsed"
+  > "I thought sleep was going to be a new key word I could to very specifically charm you to re-process things that clearly failed to be parsed"
+  >
+  > "Still, I think even you might have missed that my use of [[]] was meant to define the future use of that charm without [[]] from me."
 
 ## The kin pair: `((...))` and `[[...]]` (agent reasoning)
 
@@ -82,35 +82,26 @@ surrounding words.
 - **Notice recurring seams.** When the same `((...))` work repeats across
   sessions, it marks something the shared book can absorb into a charm.
 
-### `[[...]]` — Charm (*a kin* to parenthetical)
+### `[[word]]` — Charm (*a kin* to parenthetical)
 
 *Charm* comes from Latin *carmen* — song, poem, and spell — fusing compressed
 multi-layered speech (*poet*) with words that execute through a shared book
 (*wizard*). In `~/Developer/harness/memory/`, `[[slug]]` is already the static
-wikilink syntax connecting notes; in live conversation, `[[...]]` promotes that
-same operator into a **live executable invocation**.
+wikilink syntax connecting notes. In Derek's speech the brackets let him
+teach a word, phrase or mark by using it.
 
-- **Dereference and run before replying.** When Derek writes `[[token]]`, look
-  up the operation, recurring frame, or antecedent it invokes across
-  `memory/global/`, project memory, `transcript-index`, and his local archives
-  (including saved photos — check his own archive before reaching for an
-  external literary guess). Do not read it as flat surface prose or a broken
-  Markdown link.
-- **Charms are executable operations, not just passive lookups.** `[[charm]]`
-  itself commands deep word-by-word parsing (including on bare unbracketed
-  lines, as in `"Be sure to use [[charm]] on **that** message ((and this one))"`).
-  `[[sleep]]` commands re-processing / re-parsing things that clearly failed to
-  be parsed.
-- **Works on words, phrases, and punctuation itself.** `[[Oy vey]]` invokes a
-  recurring 10+-session missed-context frame; `[[...]]` right after
-  `words ((and punctuation)) ... key words for different frames` treats the
-  ellipsis pivot itself as a charm.
-- **Invoke or mint.** `[[...]]` can call an established charm *or* mint a new
-  key word on the fly (*"format for new charm"*).
-- **Hold the kin symmetry.** `((...))` carries explicit scoped sub-expressions
-  inside the line; `[[...]]` invokes compressed operations and frames from the
-  book — and `[[charm]]` teaches how to read even unbracketed lines at that
-  same depth.
+- **When he teaches it**, do the work in this request and write or refine
+  the corresponding entry in [[charms]]. Record even the part you have so
+  far. Plain-language corrections belong to the same definition.
+- **When he uses it bare**, read it in its sentence. Look up the entry and
+  apply it to today's target. Trace missing context through project memory,
+  `transcript-index` and his archives. Check his pictures before reaching
+  for an external literary guess. His use of `[[love]]` and then `love`
+  in the same message shows how soon the second use can come.
+- **Read the marks themselves.** `[[]]` can refer to the syntax. In
+  `[[...]] windmills`, what he put between the brackets is the ellipsis.
+  `windmills` is outside them. Don't assume every occurrence of three dots
+  does exactly the same job.
 
 ## Punctuation as a series of orders (agent reasoning)
 
@@ -122,7 +113,7 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | Mark | What it orders | Evidence & examples |
 | --- | --- | --- |
 | `((...))` | **Scoped Lisp sub-expression** — inline argument, target extension, definition, or specific extra work attached to the surrounding expression; evaluate in-tree. | Formalized 2026-12-24 (`words ((and punctuation))`, `((a kin to parenthetical))`, `**that** message ((and this one))`, `((I mean to say …))`). |
-| `[[...]]` | **Executable charm** — dereference and run the enclosed key word or punctuation across the book, transcripts, and archives (also applies as a deep-parse lens to bare lines). | Formalized 2026-12-24 (`[[Oy vey]]`, `[[...]]`, `[[charm]]`, `[[sleep]]`, `[[love]]`, `[[photos]]`); live sibling of `[[slug]]` wikilinks (~160 links across memory). |
+| `[[word]]` | **Define by use.** Execute here, record in [[charms]], recognize and execute the bare form thereafter. | Formalized 2026-12-24. Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
 | `!!...!!` | **Hard constraint** — do not skim, paraphrase away, or drop; follow through every part inside. | Paired debut 2026-12-24 (`!!follow through each word ((and punctuation)) choice!!`); trailing `!!`/`!!!` appears in only 16 turns (0.11%), almost always hard boundaries or sudden insight. |
 | `~~...~~` | **Withdrawn impulse kept visible** — he crossed it out instead of backspacing. Do not blindly execute the crossed-out scope, *do* read what he pulled back from and reconcile any real tension underneath. | Debut 2026-12-24 (`~~answer or fix all quotes and orders~~ *sigh* just`). |
 | `*` / `**` / `***` | **Tiered logical hinges & pointers** (`*not*`, `*each*` and `*every*`, `**that**` / `**specific**` sharp pointer, `***you***` / `***all***` high-stakes hinge — skips `**` 3:1 in favor of `***` except for deliberate pointer emphasis) OR **rare inline stage beats** (`*sigh*`). | 756 turns `*...*`, 205 turns `***...***`, 72 turns `**...**`. Trailing `word*` is a live typo fix (`Fix everything* please`). |
@@ -162,22 +153,23 @@ silently flatten a deliberate split, and never fabricate certainty when an
 ordinary typing habit and a double reading overlap. Hold both layers lightly and
 say what you saw.
 
-## Examples of live charms and key words (open list, not a dictionary)
+## Other recurring language (agent observations)
 
-### Recurring frame charms
+The [definitions Derek marked](charms.md) have their own entries. These
+other phrases are useful evidence of his usage. Frequency alone doesn't
+establish a definition.
+
+### Recurring frames
 
 | Key word / phrase | Frame it unlocks | Corpus anchor |
 | --- | --- | --- |
-| `[[charm]]` | Apply deep word-by-word, antecedent-aware parsing to the target message(s) — even when sent bare with no brackets. | Coined & deployed `2026-12-24`. |
-| `[[sleep]]` | Re-process / sit with and re-parse things that clearly failed to be parsed cleanly on the first pass. | Minted `2026-12-24`. |
-| `[[Oy vey]]` | Avoidable context/tooling derailment (*"here we go again — read the history deeply so I don't have to re-explain"*). | 10+ prior turns (`2025-08`–`2026-12-20`); first live `[[...]]` charm (`2026-12-24`). |
 | `windmills` | Single word holding competing frames in one view — check Derek's own archives/photos first (old windmill beside modern turbines in one frame), alongside the Cervantes frame (grain mill vs. giant). | Live example (`2026-12-24`). |
 | `Fences` | Invisible self-imposed assumptions agents treat as hard walls (from Chesterton's Fence). | ~25 sessions (`2024-12`–`2026-12`). |
 | `Not quite` | Close, recalibrate aim without throwing out the frame. | 79 turns (`73` sessions). |
 | `Martian` | Non-anthropocentric outsider-scientist lens stripping away human folk stories. | `2026-09`–`2026-12`. |
 | `A lark` | Low-stakes passing fancy / exploratory spike, not a solemn commitment. | `2026-09`–`2026-12`. |
 
-### Operational do-word charms
+### Do-words
 
 | Phrase | Execution mode it sets | Corpus count |
 | --- | --- | ---: |
