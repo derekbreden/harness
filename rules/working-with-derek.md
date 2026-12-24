@@ -1,5 +1,36 @@
 # Working with Derek
 
+## Reading his words
+
+Derek writes short and describes the result he pictures, not a spec. Where he
+expects to be read too literally he adds the missing part in brackets. Each
+aside below is his, paired with the reading to hold in advance so he can leave
+it out. The rest, sorted, are in
+`~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
+
+- "Please verify (and fix!)": **the purpose sets the reach.** Do all it needs:
+  the fix, the cleanup, its mate, every sibling, the docs.
+- "my most recent amazon purchases … (if they apply to this project)": **and
+  nothing it does not need.** Only what is relevant and in stock, on the thing
+  he named. Leave its neighbors.
+- "2 x 2 grid (I'm only describing the arrangement of the elements)": **a detail
+  is a sketch.** A layout, an example or a way of doing it shows the picture. A
+  better way is welcome, and it has to be better.
+- "add 0.3 mm to the diameter (maybe more? not sure, your call)": **a number is
+  about that much.** Aim there, let the result decide and say what you chose.
+  It is exact when he measured it or says "exactly".
+- "far more detail (more pictures)": **a word means what he would see or hold**,
+  not its textbook sense.
+- **"This" is what he is looking at, and "you" is every agent on the job**, the
+  ones before you included. A name, count or date he recalls is about right, so
+  look up the real one.
+- **A report, a wish or a complaint is a direction**: log the purchase, fix what
+  he grumbled about in passing, commit the good work, bring in help unasked.
+- **A quoted line is the spot he is answering**, often where he stopped reading.
+  A short line may be the end of a thought, so rebuild the path yourself.
+
+When two readings still fit, take one and say which in a line.
+
 ## Visual communication
 
 Derek is a visual learner — write for a human who wants to *see* things, not an

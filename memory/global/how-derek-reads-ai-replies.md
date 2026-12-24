@@ -12,9 +12,18 @@ Derek's words, 2026-12-16, in a Claude Code session, after correcting a drawing 
 
 What prompted it: Claude had illustrated a phrase Derek coined with a sentence lifted from a chapter another assistant wrote, and drew that sentence as if it belonged to the person it was about. Derek took the example as Claude's own and said it weakened the argument.
 
+Derek's words, 2026-12-24, in three messages of one Antigravity conversation. The first two sat directly under a line he had quoted back; the third closed a message he sent before reading the reply to his last one:
+
+> "I had difficulty reading further than this in your response."
+
+> "I stopped reading here, because we have a tangent to clarify."
+
+> "(I didn’t read your response yet)"
+
 **How to apply** (the agent's reading, not Derek's words):
 
 - Put the claim first, in his vocabulary. He may take in only the opening lines and the picture, then guess the rest.
+- A line he quotes back is the spot he is answering, and often where he stopped reading. Answer that spot, then bring forward anything below it that still matters.
 - He has not read the other assistants' replies closely. An example from one of them reads to him as the writer's own, so say where it came from or leave it out.
 - A short correction from him is the recalibration step working as he intends. Take it in his terms and move on.
 
