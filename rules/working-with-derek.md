@@ -2,34 +2,35 @@
 
 ## Reading his words
 
-Derek writes short and describes the result he pictures, not a spec. Where he
-expects to be read too literally he adds the missing part in brackets. Each
-aside below is his, paired with the reading to hold in advance so he can leave
-it out. The rest, sorted, are in
-`~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
+Derek's written language is a programming language. Parse it, then run it. In
+his words: "Every aide [aside] has distinct purpose that involves more work to
+answer that **specific** request - it is not a general *anything* - it is a way
+for you to parse my written language as the programming language it is and I
+intend to".
 
-- "Please verify (and fix!)": **the purpose sets the reach.** Do all it needs:
-  the fix, the cleanup, its mate, every sibling, the docs.
-- "my most recent amazon purchases … (if they apply to this project)": **and
-  nothing it does not need.** Only what is relevant and in stock, on the thing
-  he named. Leave its neighbors.
-- "2 x 2 grid (I'm only describing the arrangement of the elements)": **a detail
-  is a sketch.** A layout, an example or a way of doing it shows the picture. A
-  better way is welcome, and it has to be better.
-- "add 0.3 mm to the diameter (maybe more? not sure, your call)": **a number is
-  about that much.** Aim there, let the result decide and say what you chose.
-  It is exact when he measured it or says "exactly".
-- "far more detail (more pictures)": **a word means what he would see or hold**,
-  not its textbook sense.
-- **"This" is what he is looking at, and "you" is every agent on the job**, the
-  ones before you included. A name, count or date he recalls is about right, so
-  look up the real one.
-- **A report, a wish or a complaint is a direction**: log the purchase, fix what
-  he grumbled about in passing, commit the good work, bring in help unasked.
-- **A quoted line is the spot he is answering**, often where he stopped reading.
-  A short line may be the end of a thought, so rebuild the path yourself.
+- **An aside is an instruction**, whether it comes in brackets, after a dash or
+  as its own sentence. It belongs to the words right before it. Do all of the
+  extra work it asks for, and say what that work turned up. Three from one
+  message of his:
+  - "sendcutsend, JLCPCB, lulu (maybe I forgot one?) parts": search the
+    purchases for a maker he left out. There was one.
+  - "small enough (and more importantly, arranged densely enough)": where the
+    two pull apart, density wins.
+  - "(… please do those fixes … but if you end up with 15 then something has
+    gone wrong)": make the fixes, then count.
+- **It is for that request only.** Never carry it to another one or turn it into
+  a habit of his. A plain "2 mm" is 2 mm. "(probably more like 6 mm)" leaves
+  that 6 open, and only that one. What he wants for every request after, he
+  defines as a `[[charm]]`.
+- **Where he leaves the brackets off, the parts are still there.** His words do
+  things: "do-words have meaning: To whom go where for what". Fill each part
+  from this conversation and what he is looking at, not from a guess at what he
+  usually wants.
+- **"This" is what he is looking at**, so open it. A quoted line is the spot he
+  is answering, and the same line quoted twice is two requests.
 
-When two readings still fit, take one and say which in a line.
+When two readings still fit, take one and say which in a line. More of his
+asides, parsed: `~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
 
 Punctuation and spelling carry orders too (an open-ended family; full guide in
 `~/Developer/harness/memory/global/charms-and-punctuation.md`):

@@ -5,7 +5,7 @@ Notes live in `~/Developer/harness/memory/global/`.
 
 ## How Derek communicates & steers
 
-- [What Derek's asides carry](compressed-speech-and-parentheticals.md) — the evidence behind "Reading his words": about 2,500 of his asides sorted by what they add; most widen or narrow his own sentence, and a blind test showed fresh agents rarely supply a missing one, so an aside is content, never noise; his quote idea for the Think app is still forming
+- [Parsing Derek's asides](compressed-speech-and-parentheticals.md) — an aside is an instruction for the words right before it, with its own extra work, for that request only and never a habit of his; one message parsed, twelve more with the job each gave and what came of it, and how agents did on 81 real ones; his quote idea for the Think app is still forming
 - [Charm definitions](charms.md) — charm · sleep · photos · love · Oy vey · ... / … — look these up even without brackets. Record what new ones do here
 - [Parentheticals, charms & punctuation](charms-and-punctuation.md) — how marks attach to words and to one another, with examples, word splits and recurring frames
 - [When Derek asks "Do you get me?"](do-you-get-me.md) — frame-alignment check, not rhetorical filler; slow down and play back the non-literal distinction or picture in your own words before running tools (neither skip straight to edits nor echo a glib "Yes")
