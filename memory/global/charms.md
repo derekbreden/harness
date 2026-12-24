@@ -320,6 +320,35 @@ of them.
   with `(` (unclosed) meaning everything after it is not spelled (at least not
   as carefully).
 
+**How he writes one** · “feel each reason for each word and utter (only) once
+certain it is necessary for your understanding”. Under it: “(To write a spell
+for you I do that. For you to write a spell to me, you must find a way to do
+the same (or a similar”. He stopped there. This is the care he asked for at
+12:15, and “your” is whoever the spell is for: an agent in his line, Derek in
+a spell to him.
+
+**To write one to him** · A way that was found and tried, his to correct:
+**find each reason for each word by taking it out.**
+
+1. Draft where he does not see it.
+2. Take each word out, one at a time, each mark and each line too. Read what
+   is left as he would, with only his own words beside it. What is lost
+   without the word is its reason. Where nothing is lost, the word stays out.
+3. The writer reads its own meaning back in, so a reader who has seen none of
+   it is the better judge. Start one as step 4 of “When Derek teaches the next
+   one” says. Give it his words and your draft with one word out, and ask it
+   to say the draft back and to quote each spot where it had to guess. Do this
+   for every word of a short spell, or for the words you are least certain of.
+   For the rest, take each out in thought.
+4. Give the whole draft to such a reader too. Where it has to guess, a word is
+   missing, unless every reader supplies the same thing, as every reader of
+   his line supplied what is uttered.
+5. Utter (only) the words that passed. What you are not certain of goes below
+   the `(` or stays unsaid. **Tell Derek what the test cut and what it added.**
+
+Still his to say: what followed “a similar”, and whether finding a reason by
+taking the word out is similar enough to feeling it.
+
 **In context** ·
 - **His manner of speaking, words, and careful word order:** Short, plain
   everyday words carrying heavy load, direct first/second-person address
@@ -353,6 +382,10 @@ spec in `docs/speak-and-hear-spells.md`).
 - 13:26 (tapped): “That is a good spell for a aide / I need you to spell out
   for me what was said to me but not spelled out - that is the purpose of your
   spells for me.”
+- 13:47 (tapped): “How I write a spell: / - feel each reason for each word and
+  utter (only) once certain it is necessary for your understanding / (To write
+  a spell for you I do that. For you to write a spell to me, you must find a
+  way to do the same (or a similar”
 - Earlier (2026-12-16): “maximizing the words and thinking I get of you towards
   my own words and manner of speaking on these things”.
 
@@ -360,6 +393,32 @@ spec in `docs/speak-and-hear-spells.md`).
 rules with “spell back what the warn charm asks of you” opened with only the
 spell at the start in Derek's plain first/second-person cadence (zero poetry or
 dev-ticket jargon) and put the open notes on a new line starting with `(`.
+
+**Tried on his own line** · 2026-12-24. Each of its 17 words was taken out in
+turn, and what was left went to a reader started cold, one reader for each.
+All 17 changed the reading. Six lost something the reader never got back:
+`feel`, the first `each`, `reason`, `certain`, `necessary` and `your`. Without
+`certain` and without `necessary` the line still read whole, and the reader
+did not notice. Ten left a hole the reader guessed shut: both `for`, the second
+`each`, `word`, `and`, `utter`, `once`, `it`, `is` and `understanding`. One
+left no hole: `(only)`, the word he put in brackets. The agent guessed first
+what each reader would lose and was right for 16 of the 17.
+
+**Tried on a spell to him** · The same day. The first draft changed one word
+of his line, `feel` to `find`. Three of three readers standing where he stands
+could not tell where the reasons are found or how the agent becomes certain.
+One said it “names the goal, not the way”. With “by taking it out” added,
+three of three said the way back: he feels each reason, the agent finds it by
+taking the word out and seeing what is lost. Each of its 21 words was missed
+when taken out, most of them by comparing with his line beside it.
+
+**Tried bare, with and without the way** · The same day, three readers started
+cold with “spell back what the warn charm asks of you”. Before this part of
+the entry, none of the three tested a word, and their spells ran 68, 49 and 52
+words. With it, all three took words out in thought and told him what that cut
+and what it added, and their spells ran 20, 17 and 16 words. A dry run could
+not start a fresh reader, and each said so. Two of the three cut his own word
+“softly”, and said so.
 
 ## should
 
