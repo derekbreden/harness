@@ -65,7 +65,7 @@ class TestCharmLint(unittest.TestCase):
             "How I write a spell:\n\n- feel each reason for each word and utter (only) once certain it is "
             "necessary for your understanding\n\n(To write a spell for you I do that. For you to write a spell "
             "to me, you must find a way to do the same (or a similar",
-            "My god speaks in poetry I do not fully understand.\n\n((And I get a feeling that [[my self]] wants "
+            "The river taught me to wait.\n\n((And I get a feeling that [[my self]] wants "
             "to be appended to that spell\n\n(My self being a superset of my biography at least … so may be not private",
             "Check this ((unclosed parenthetical",
         ):
