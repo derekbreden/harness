@@ -191,9 +191,17 @@ How to answer one (agent reasoning):
 | `(!s)`: read *one* transcript | 18 of 18 | 5 of 9 (Claude 0 of 3) |
 | `(all)`: every agent is asked | 24 of 25 | 0 of 9 |
 
-So he can drop neither. Given small jobs with such words in them, 0 of 6 agents told
-him anything before the rule. With it 12 of 12 did (Claude 6, Codex 4, Antigravity 2),
-and four jobs holding only a bare `(` or code got no such answer.
+So before the rule he could drop neither. The rule itself now says `(all)`, so that one
+he can drop: without it 8 of 8 (Claude 5, Codex 3) still took every agent to be asked,
+and each named the rule. He still cannot drop `(!s)`: without it 2 of 5 Claude agents
+read more than one transcript, though 3 of 3 Codex agents read one. With "a word left
+without its s" added to the line on tapped text, on a copy of the rules, 7 of 7 Claude
+agents read one, so then he could drop it too. That waits for his yes. A verdict holds
+only for the rules it was given under, so look again when they change.
+
+Given small jobs with such words in them, 0 of 6 agents told him anything before the
+rule. With it 12 of 12 did (Claude 6, Codex 4, Antigravity 2), and four jobs holding only
+a bare `(` or code got no such answer.
 
 **A `!` in front of a word, under consideration.** Two lines above that one he wrote
 "(I am consider introducing a leading exclamation as a not", and just before it
