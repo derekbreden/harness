@@ -102,10 +102,12 @@ next and judged it by the work, the commits and his next messages.
   day for "syntax errors (which are distinct from run time errors)", and in those
   terms ([draft spec](../../docs/command-language-spec.md)) none of these was a
   syntax error. The twelve that went wrong went wrong at run time: the aside was
-  clear and the agent did part of the work, once none of it.
-- **Mostly it was half done.** One part of two, the minutes without the "(or
-  longer!)", the product photo never opened. In four of the twelve he had to ask
-  again.
+  clear and the work was not what it asked for.
+- **Eight of the twelve left some or all of the job undone.** One part of two,
+  the minutes without the "(or longer!)", the product photo never opened. The
+  other four: one did more than he asked, one held his open number as fixed, one
+  leaned on another agent's summary of his words, and one argued first. In four
+  of the twelve he had to ask again.
 
 Each aside was judged once, so a count or two either way is noise.
 
