@@ -343,7 +343,7 @@ establish a definition.
 
 | Key word / phrase | Frame it unlocks | Corpus anchor |
 | --- | --- | --- |
-| `windmills` | Single word holding competing frames in one view — check Derek's own archives/photos first (old windmill beside modern turbines in one frame), alongside the Cervantes frame (grain mill vs. giant). | Live example (`2026-12-24`). |
+| `windmills` | Derek: "Windmills are a metaphor. / Don Quixote sees a dragon. / Derek sees a frame rotating he can wind however he likes, if any agent could follow him." Agent's reading: the word stays where it is and he turns the frame, as with his own `wind` there (the air, and the turn of a hand). Turn with him. Holding the frame at one turn is how an agent sees a dragon. | Derek, 2026-12-24, 15:27 (tapped), after an agent went where this row used to point, his photos, and handed him a picture of a windmill. |
 | `Fences` | Invisible self-imposed assumptions agents treat as hard walls (from Chesterton's Fence). | ~25 sessions (`2024-12`–`2026-12`). |
 | `Not quite` | Close, recalibrate aim without throwing out the frame. | 79 turns (`73` sessions). |
 | `Martian` | Non-anthropocentric outsider-scientist lens stripping away human folk stories. | `2026-09`–`2026-12`. |
