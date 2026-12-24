@@ -21,6 +21,11 @@ CANONICAL_ORDER = [
     "claude-session",
 ]
 SINGLE_VALUE_KEYS = {"session", "model", "experience", "claude-session"}
+# Looking up a title reads a file for every past conversation, which takes far longer on a busy Mac.
+LOOKUP_SECONDS = float(os.environ.get("GIT_REMEMBER_LOOKUP_SECONDS") or 60)
+# Git ends the trailer block at a blank line, and a line of plain spaces counts as blank. A line
+# holding a no-break space doesn't, so it keeps the blank line inside a quote where Derek typed it.
+KEPT_BLANK = " \u00a0"
 NON_FF_HINTS = (
     "non-fast-forward",
     "fetch first",
@@ -94,19 +99,36 @@ def resolve_user_path(raw: str, prefix: str) -> str:
     return os.path.normpath(os.path.join(prefix, raw))
 
 
-def read_whoami(cwd: str) -> tuple[str | None, str | None]:
+def calling_conversation_id() -> str | None:
+    """The calling agent's own conversation id, which its app gives to every command it runs."""
+
+    def env(name: str) -> str:
+        return os.environ.get(name, "").strip()
+
+    claude, codex = env("CLAUDE_CODE_SESSION_ID"), env("CODEX_THREAD_ID")
+    antigravity = env("ANTIGRAVITY_ROOT_CONVERSATION_ID") or env("ANTIGRAVITY_CONVERSATION_ID")
+    if claude and (env("CLAUDECODE") or not (codex or antigravity)):
+        return claude
+    return codex or env("OPENCODE_SESSION_ID") or antigravity or None
+
+
+def read_whoami(cwd: str) -> tuple[str | None, str | None, str | None]:
+    """The calling conversation's title and model, and what went wrong if the lookup failed."""
     try:
         res = subprocess.run(
             ["jsonl2md", "whoami"],
             cwd=cwd,
             text=True,
             capture_output=True,
-            timeout=5,
+            timeout=LOOKUP_SECONDS,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return None, None
+    except FileNotFoundError:
+        return None, None, "jsonl2md is not installed here"
+    except subprocess.TimeoutExpired:
+        return None, None, f"looking up this conversation took over {LOOKUP_SECONDS:g} seconds"
     if res.returncode != 0:
-        return None, None
+        said = (res.stderr.strip().splitlines() or [f"exit {res.returncode}"])[-1]
+        return None, None, f"looking up this conversation failed ({said})"
     lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
     session: str | None = None
     model: str | None = None
@@ -119,31 +141,70 @@ def read_whoami(cwd: str) -> tuple[str | None, str | None]:
         if ln.lower().startswith("model:"):
             model = ln.split(":", 1)[1].strip() or None
             break
-    return session, model
+    return session, model, None if session and model else "the lookup came back incomplete"
+
+
+def parse_trailer_block(lines: list[str]) -> list[tuple[str, str]]:
+    """Read lines as one trailer block, or return [] if they aren't one.
+
+    A quote typed by hand can hold blank or unindented lines, which belong to it if it closes.
+    A blank line between two of our own trailers is dropped, because git would stop there.
+    """
+    parsed: list[tuple[str, str]] = []
+    gap = unindented = False
+
+    def quote_is_open() -> bool:
+        value = parsed[-1][1] if parsed else ""
+        return value.startswith('"') and not (len(value) > 1 and value.endswith('"'))
+
+    def extend(line: str) -> None:
+        parsed[-1] = (parsed[-1][0], f"{parsed[-1][1]}\n{line}")
+
+    for ln in lines:
+        m = TRAILER_LINE_RE.match(ln)
+        key = m.group(1).lower() if m else ""
+        if m and (key in CANONICAL_ORDER or not (gap or quote_is_open())):
+            repeated = key in SINGLE_VALUE_KEYS and key in (k.lower() for k, _ in parsed)
+            if repeated or (unindented and quote_is_open()):
+                return []
+            if parsed:
+                parsed[-1] = (parsed[-1][0], parsed[-1][1].rstrip())
+            parsed.append((m.group(1), m.group(2).rstrip()))
+            gap = unindented = False
+        elif not ln.strip():
+            if quote_is_open():
+                extend(KEPT_BLANK)
+            else:
+                gap = True
+        elif gap or not parsed:
+            return []
+        elif ln[0] in " \t":
+            extend(ln.rstrip())
+        elif quote_is_open():
+            extend(f" {ln.rstrip()}")
+            unindented = True
+        else:
+            return []
+    return [] if unindented and quote_is_open() else parsed
 
 
 def parse_trailing_trailers(text: str) -> tuple[str, list[tuple[str, str]]]:
     """Split a commit message into (body_without_trailers, [(Key, value), ...])."""
     stripped = text.rstrip()
-    if not stripped:
-        return "", []
-    parts = re.split(r"\n[ \t]*\n", stripped)
-    last_para = parts[-1]
-    raw_lines = last_para.splitlines()
-    parsed: list[tuple[str, str]] = []
-    for ln in raw_lines:
-        if ln.startswith((" ", "\t")) and parsed:
-            k, v = parsed[-1]
-            parsed[-1] = (k, f"{v}\n{ln}")
-            continue
-        m = TRAILER_LINE_RE.match(ln)
-        if not m:
-            return stripped, []
-        parsed.append((m.group(1), m.group(2).rstrip()))
-    if not parsed or len(parts) == 1:
-        return stripped, []
-    body = "\n\n".join(parts[:-1]).rstrip()
-    return body, parsed
+    lines = stripped.split("\n")
+    openings = [i for i in range(1, len(lines)) if lines[i].strip() and not lines[i - 1].strip()]
+    ours = [i for i in openings if lines[i].split(":", 1)[0].lower() in CANONICAL_ORDER]
+    for start in ours + openings[-1:]:
+        parsed = parse_trailer_block(lines[start:])
+        if parsed:
+            return "\n".join(lines[:start]).rstrip(), parsed
+    return stripped, []
+
+
+def fold(value: str) -> str:
+    """Indent every line after the first, so git reads them all as one trailer."""
+    first, *rest = value.strip().split("\n")
+    return "\n".join([first, *(f" {ln}" if ln.strip() else KEPT_BLANK for ln in rest)])
 
 
 def format_derek_quote(raw: str) -> str:
@@ -152,12 +213,7 @@ def format_derek_quote(raw: str) -> str:
         inner = text[1:-1]
     else:
         inner = text
-    quoted = f'"{inner}"'
-    return quoted.replace("\n", "\n ")
-
-
-def format_trailer_value(raw: str) -> str:
-    return raw.strip().replace("\n", "\n ")
+    return fold(f'"{inner}"')
 
 
 def build_commit_message(
@@ -169,7 +225,8 @@ def build_commit_message(
     derek_quotes: list[str],
     co_authored_by: list[str],
     claude_session: str | None,
-) -> str:
+) -> tuple[str, list[str]]:
+    """The full commit message, and the key of each trailer it ends with."""
     body, existing = parse_trailing_trailers(raw_message)
     existing_keys = {k.lower() for k, _ in existing}
 
@@ -180,7 +237,7 @@ def build_commit_message(
             return
         if key.lower() in SINGLE_VALUE_KEYS and key.lower() in existing_keys:
             return
-        merged.append((key, format_trailer_value(value)))
+        merged.append((key, fold(value)))
         existing_keys.add(key.lower())
 
     add_if_missing("Session", session)
@@ -191,11 +248,11 @@ def build_commit_message(
             merged.append(("Derek", format_derek_quote(q)))
     for ca in co_authored_by:
         if ca.strip():
-            merged.append(("Co-Authored-By", format_trailer_value(ca)))
+            merged.append(("Co-Authored-By", fold(ca)))
     add_if_missing("Claude-Session", claude_session)
 
     if not merged:
-        return body + "\n"
+        return body + "\n", []
 
     def sort_key(item: tuple[int, tuple[str, str]]) -> tuple[int, int]:
         idx, (k, _) = item
@@ -204,10 +261,26 @@ def build_commit_message(
         return (rank, idx)
 
     ordered = [pair for _, pair in sorted(enumerate(merged), key=sort_key)]
+    keys = [k for k, _ in ordered]
     trailer_block = "\n".join(f"{k}: {v}" for k, v in ordered)
     if body:
-        return f"{body}\n\n{trailer_block}\n"
-    return f"{trailer_block}\n"
+        return f"{body}\n\n{trailer_block}\n", keys
+    return f"{trailer_block}\n", keys
+
+
+def unreadable_trailers(message: str, keys: list[str]) -> list[str]:
+    """Which of these trailers git cannot read back out of the message."""
+    res = subprocess.run(
+        ["git", "interpret-trailers", "--parse", "--no-divider"],
+        input=message,
+        text=True,
+        capture_output=True,
+    )
+    if res.returncode != 0:
+        return []
+    found = [ln.split(":", 1)[0].lower() for ln in res.stdout.splitlines()]
+    wanted = [k.lower() for k in keys]
+    return [k for k in dict.fromkeys(keys) if found.count(k.lower()) < wanted.count(k.lower())]
 
 
 def detect_publish_notes(root: Path) -> list[str]:
@@ -329,9 +402,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         dest="msg_file",
         help="Read commit message from FILE ('-' for stdin).",
     )
-    parser.add_argument("--body", help="Optional commit body paragraph(s).")
+    parser.add_argument(
+        "--body",
+        action="append",
+        default=[],
+        help="Optional commit body paragraph(s) (repeatable).",
+    )
     parser.add_argument(
         "--experience",
+        action="append",
+        default=[],
         help="Experience: trailer describing how the request was read and completed.",
     )
     parser.add_argument(
@@ -393,8 +473,9 @@ def main(argv: list[str]) -> int:
     for m in args.message:
         if m.strip():
             chunks.append(m.rstrip())
-    if args.body and args.body.strip():
-        chunks.append(args.body.rstrip())
+    for b in args.body:
+        if b.strip():
+            chunks.append(b.rstrip())
     raw_message = "\n\n".join(c for c in chunks if c)
 
     if not raw_message and not resolved_paths and not args.all:
@@ -419,25 +500,44 @@ def main(argv: list[str]) -> int:
         sys.stderr.write("git remember: pass -m <subject> or -F <file|->.\n")
         return 1
 
-    auto_session: str | None = None
-    auto_model: str | None = None
-    if not args.no_whoami:
-        auto_session, auto_model = read_whoami(str(root))
-    session = args.session or auto_session
-    model = args.model or auto_model
+    session, model = args.session, args.model
+    written = {k.lower() for k, _ in parse_trailing_trailers(raw_message)[1]}
+    need_session = not session and "session" not in written
+    need_model = not model and "model" not in written
+    if not args.no_whoami and (need_session or need_model):
+        title, auto_model, problem = read_whoami(str(root))
+        own_id = calling_conversation_id()
+        session = session or title or own_id
+        model = model or auto_model
+        if problem and own_id:
+            effects = []
+            if need_session and not title:
+                effects.append(f"records its id, {own_id}, instead of its title")
+            if need_model and not auto_model:
+                effects.append("leaves out the model")
+            if effects:
+                sys.stderr.write(f"git remember: {problem}, so this {' and '.join(effects)}.\n")
     claude_session = args.claude_session
     if not claude_session and sys.platform.startswith("linux"):
         claude_session = os.environ.get("CLAUDE_CODE_SESSION_ID") or None
 
-    commit_msg = build_commit_message(
+    commit_msg, keys = build_commit_message(
         raw_message,
         session=session,
         model=model,
-        experience=args.experience,
+        experience=" ".join(e.strip() for e in args.experience if e.strip()) or None,
         derek_quotes=args.derek,
         co_authored_by=args.co_authored_by,
         claude_session=claude_session,
     )
+
+    unread = unreadable_trailers(commit_msg, keys)
+    if unread:
+        sys.stderr.write(
+            f"git remember: git can't read back {', '.join(unread)} from this message, "
+            "so nothing was recorded. The message:\n\n" + commit_msg
+        )
+        return 1
 
     if resolved_paths:
         validate_paths(root, resolved_paths)

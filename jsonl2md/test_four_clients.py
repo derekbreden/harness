@@ -425,6 +425,32 @@ class FourClientFixtureTests(unittest.TestCase):
         with self.isolated_env():
             self.assertIsNone(relay.own_session_name(str(self.proj)))
 
+    def test_whoami_reads_each_desktop_record_once(self):
+        sid = "aaaaaaaa-0000-0000-0000-000000000001"
+        folder = self.root / "desktop" / "workspace" / "device"
+        folder.mkdir(parents=True)
+        for name, text in {
+            "local_mine.json": json.dumps({"cliSessionId": sid, "title": "My Chat", "titleSource": "user",
+                                           "model": "claude-test", "effort": "max"}),
+            "local_mentions_me.json": json.dumps({"cliSessionId": "someone-else", "title": f"about {sid}"}),
+            "local_unrelated.json": json.dumps({"cliSessionId": "unrelated", "title": "Other"}),
+            "local_half_written.json": '{"cliSessionId": "' + sid,
+        }.items():
+            (folder / name).write_text(text)
+        opened = []
+
+        def counting_open(path, *args, **kwargs):
+            opened.append(Path(path).name)
+            return open(path, *args, **kwargs)
+
+        relay._desktop_records.cache_clear()
+        with self.isolated_env({"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": sid}), \
+                patch.object(relay, "META_ROOT", str(self.root / "desktop")), \
+                patch.object(relay, "open", counting_open, create=True):
+            self.assertEqual(relay.own_session_name(str(self.proj)), "My Chat")
+            self.assertEqual(relay.own_session_model(str(self.proj)), "Claude Code, claude-test, max effort")
+        self.assertEqual(sorted(opened), sorted(p.name for p in folder.iterdir()))
+
     def test_export_stdout_and_redirected_cwd_guard(self):
         # Verify --out - and omitted --out on redirected stdout write NO files to CWD.
         cwd_guard = self.root / "clean-cwd"

@@ -21,6 +21,8 @@ Or pipe a multi-paragraph message on stdin (`git remember -F - --experience ... 
   edits or staged files from parallel sessions stay untouched.
 - **Provenance automatic:** `git remember` calls `jsonl2md whoami` for `Session:`
   and `Model:` and formats one contiguous trailer block readable by `git why`.
+  If the lookup fails, it records the conversation's id and says what is
+  missing. The id leads to the rest, so the commit needs no repair.
 - **Forward-only:** never amend, rebase, or rewrite a commit after it is on
   `origin/main` or stamped into a published or physical artifact — make a
   follow-up `git remember` instead.

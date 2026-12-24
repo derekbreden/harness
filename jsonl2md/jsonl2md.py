@@ -67,6 +67,7 @@ CLI in temporary background tabs that close automatically after each call.
 
 import argparse
 import contextlib
+import functools
 import glob
 import hashlib
 import json
@@ -2897,6 +2898,26 @@ def _title_in_transcript(sid):
     return f'{titles["ai-title"]} (auto-generated)' if titles.get("ai-title") else None
 
 
+@functools.lru_cache(maxsize=None)
+def _desktop_records(cli_id, root):
+    """The desktop app's records for one Claude session id.
+
+    Each record is its own file and there are thousands, so a file is parsed only when its
+    text holds the id, and whoami's two questions share one pass.
+    """
+    needle, records = cli_id.encode(), []
+    for p in glob.glob(f"{root}/*/*/local_*.json"):
+        try:
+            with open(p, "rb") as f:
+                raw = f.read()
+            m = json.loads(raw) if needle in raw else None
+        except (OSError, ValueError):
+            continue
+        if isinstance(m, dict) and m.get("cliSessionId") == cli_id:
+            records.append(m)
+    return records
+
+
 def own_session_name(cwd=DEFAULT_CWD):
     """The calling agent's own session, by the title you see for it.
 
@@ -2917,12 +2938,8 @@ def own_session_name(cwd=DEFAULT_CWD):
     oid = os.environ.get("OPENCODE_SESSION_ID", "").strip()
     aid = _antigravity_caller_id(cwd)
     if sid and (caller_has_peer_channel() or (not tid and not aid)):
-        for p in glob.glob(f"{META_ROOT}/*/*/local_*.json"):
-            try:
-                m = json.load(open(p))
-            except Exception:
-                continue
-            if m.get("cliSessionId") == sid and m.get("title"):
+        for m in _desktop_records(sid, META_ROOT):
+            if m.get("title"):
                 if m.get("titleSource") == "user":
                     return m["title"]
                 return f'{m["title"]} (auto-generated)'
@@ -3051,14 +3068,8 @@ def own_session_model(cwd=DEFAULT_CWD):
     app = model = effort = None
     if sid and (caller_has_peer_channel() or (not tid and not aid)):
         app = "Claude Code"
-        for p in glob.glob(f"{META_ROOT}/*/*/local_*.json"):
-            try:
-                m = json.load(open(p))
-            except Exception:
-                continue
-            if m.get("cliSessionId") == sid:
-                model, effort = m.get("model"), m.get("effort")
-                break
+        for m in _desktop_records(sid, META_ROOT)[:1]:
+            model, effort = m.get("model"), m.get("effort")
         model = model or _transcript_model(sid)
         effort = os.environ.get("CLAUDE_EFFORT", "").strip() or effort
     elif tid:
