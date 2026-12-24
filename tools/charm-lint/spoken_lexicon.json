@@ -1,0 +1,41 @@
+{
+  "version": "0.1",
+  "description": "Multi-plane lexicon bridging Thought, Acoustic+Intonation, ASR-Heard, Derek-Spelled, and TTS-Spoken forms for speak a spell / hear a spell.",
+  "entries": [
+    {
+      "key": "Im a",
+      "status": "draft-v0.1",
+      "thought": "I am a",
+      "acoustic_ipa": "/aɪm ə/",
+      "intonation_cues": {
+        "distinguishes_from_sound_alone": true,
+        "features": [
+          "f0_pitch_contour",
+          "syllable_duration_and_vowel_reduction",
+          "pre_and_post_pause_ms",
+          "stress_intensity_and_register_shift"
+        ],
+        "calibration_status": "uncalibrated_needs_derek_audio_samples",
+        "hypothesis": "Casual spoken 'I'm a' glides continuously, expanded 'I am a' separates and weights both syllables, and spell-register 'Im a' carries distinct cadence/pitch/boundary cues recoverable from raw audio + intonation parsing."
+      },
+      "heard_asr": [
+        "I'm a",
+        "I’m a"
+      ],
+      "spelled_tapped": "Im a",
+      "tts_natural": "I'm a",
+      "tts_expanded": "I am a",
+      "agent_reading": {
+        "when_tapped": "Preserve Derek's apostrophe-free spelling 'Im a'; read underlying thought as 'I am a'; never flag or autocorrect missing apostrophe.",
+        "when_voice_asr_only": "Recognize text-only ASR discarded intonation and supplied the apostrophe in 'I'm a' / 'I’m a'; do not treat that apostrophe as deliberate tapped punctuation; keep 'I am a' thought and 'Im a' spelling reachable.",
+        "when_voice_with_intonation": "Use parsed pitch contour, duration, pauses, and cadence from raw audio to distinguish casual 'I'm a', expanded 'I am a', and spell-register 'Im a' directly from sound."
+      },
+      "open": "Empirical intonation signatures from Derek's own voice samples, whether 'Im a <X>' also acts as a stance/frame-casting opener (alongside '<X> is an app'), whether spoken 'I'm a' should auto-spell as 'Im a' or surface a tap-to-flip chip in Drafts, and whether TTS defaults to natural '/aɪm ə/' or expanded 'I am a'.",
+      "evidence": [
+        "2026-12-24 12:09 CST: 'You might hear me say I’m a poet but what I thought was I am a poet and I would spell it Im a poet (it may be difficult to expand this)'",
+        "2026-12-24 12:36 CST: 'We are a long ways from speak a spell or hear a spell but I would like to begin work on that here too starting with Im a'",
+        "2026-12-24 12:56 CST: 'The sound alone could distinguish if you could also parse my intonation'"
+      ]
+    }
+  ]
+}

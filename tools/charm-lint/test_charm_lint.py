@@ -4,7 +4,7 @@
 import io
 import unittest
 from contextlib import redirect_stdout
-from charm_lint import analyze_utterance, format_report, lint_utterance, main
+from charm_lint import analyze_utterance, format_report, lint_utterance, main, render_for_speech
 
 BASE_CHARMS = ["charm", "sleep", "photos", "love", "Oy vey", "...", "…"]
 
@@ -212,6 +212,64 @@ class TestCharmLint(unittest.TestCase):
         self.assertLessEqual(len(snippet), 105)
         self.assertTrue(snippet.endswith("…"))
         self.assertEqual(caret, "^^")
+
+    # --- v0.3 Speak a spell, Hear a spell, & Multi-plane `Im a` ---
+    def test_tapped_im_a_is_multiplane_token_with_zero_warnings(self):
+        msg = "You might hear me say I’m a poet but what I thought was I am a poet and I would spell it Im a poet"
+        res = analyze_utterance(msg, BASE_CHARMS)
+        self.assertEqual(res.diagnostics, [])
+        self.assertEqual(len(res.multiplane_matches), 1)
+        mp = res.multiplane_matches[0]
+        self.assertEqual((mp.key, mp.surface, mp.kind, mp.channel), ("Im a", "Im a", "multiplane_token", "tapped"))
+        self.assertEqual((mp.thought, mp.spelled_tapped, mp.tts_natural, mp.tts_expanded), ("I am a", "Im a", "I'm a", "I am a"))
+        self.assertTrue(mp.intonation_cues.get("distinguishes_from_sound_alone"))
+        self.assertIn('(multiplane_token "Im a")', res.root.to_sexp())
+
+    def test_current_turn_speak_hear_starting_with_im_a(self):
+        msg = "We are a long ways from speak a spell or hear a spell but I would like to begin work on that here too starting with Im a"
+        res = analyze_utterance(msg, BASE_CHARMS)
+        self.assertEqual(res.diagnostics, [])
+        self.assertEqual([c.channel for c in res.channels], ["tapped"])
+        self.assertEqual(len(res.multiplane_matches), 1)
+        self.assertEqual(res.multiplane_matches[0].key, "Im a")
+
+    def test_voice_spoken_spell_reparses_asr_projection_and_bare_charms(self):
+        msg = "() Speak a spell. I'm a poet, sleep on this. End spell."
+        res = analyze_utterance(msg, BASE_CHARMS)
+        self.assertEqual([d for d in res.diagnostics if d.severity == "error"], [])
+        self.assertEqual(len(res.spoken_spells), 1)
+        sp = res.spoken_spells[0]
+        self.assertEqual(sp.text, "I'm a poet, sleep on this.")
+        self.assertEqual(len(sp.multiplane_matches), 1)
+        self.assertEqual((sp.multiplane_matches[0].kind, sp.multiplane_matches[0].surface, sp.multiplane_matches[0].thought), ("asr_projection", "I'm a", "I am a"))
+        self.assertEqual([b.charm for b in sp.bare_charms], ["sleep"])
+        sexp = res.root.to_sexp()
+        self.assertIn('(asr_projection "I\'m a")', sexp)
+        self.assertIn('(bare_charm "sleep")', sexp)
+
+    def test_bare_charm_invocation_in_tapped_text_surfaces_in_ast(self):
+        msg = "Ignorance is bliss so if you ignore my spelling in my spell I would like you to sleep and dream on my meaning"
+        res = analyze_utterance(msg, BASE_CHARMS)
+        self.assertEqual(res.diagnostics, [])
+        self.assertEqual([b.charm for b in res.bare_charms], ["sleep"])
+        self.assertIn('(bare_charm "sleep")', res.root.to_sexp())
+        res2 = analyze_utterance("sleep on my photos", BASE_CHARMS)
+        self.assertEqual(res2.diagnostics, [])
+        self.assertEqual([b.charm for b in res2.bare_charms], ["sleep", "photos"])
+
+    def test_render_for_speech_natural_and_expanded(self):
+        self.assertEqual(render_for_speech("Im a poet", mode="natural"), "I'm a poet")
+        self.assertEqual(render_for_speech("Im a poet", mode="expanded"), "I am a poet")
+        self.assertEqual(render_for_speech("I’m a poet", mode="expanded"), "I am a poet")
+        self.assertEqual(
+            render_for_speech("Syntax errors will [[warn]] softly ~~not halt~~ ((for drafts))", mode="natural"),
+            "Syntax errors will warn softly, for drafts,",
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["--speak", "expanded", "Im a poet"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(buf.getvalue().strip(), "I am a poet")
 
 
 if __name__ == "__main__":

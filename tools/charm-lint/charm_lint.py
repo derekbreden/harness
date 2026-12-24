@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""v0.2 deterministic syntax & parse-ambiguity checker (Phases 1 & 2) for Derek's command language.
+"""v0.3 deterministic syntax, multi-plane, & speech-prep checker for Derek's command language.
 
-Reads registered bare charm names from memory/global/charms.md, distinguishes
-static Syntax Errors (E1xx) and Parse/Lexical Warnings (W2xx) from Binding (B3xx)
-and Runtime (R4xx) failures, separates tapped vs. voice-transcribed channels,
-extracts spoken spells ("end spell"), and defaults to soft-warn (non-blocking)
-per Derek's `warn` charm ("Tell the user but do not stop them."). Zero external
-dependencies.
+Reads registered bare charm names from memory/global/charms.md and multi-plane
+spoken/thought/spelled entries from spoken_lexicon.json (seeded with `Im a`),
+distinguishes static Syntax Errors (E1xx) and Parse/Lexical Warnings (W2xx) from
+Binding (B3xx) and Runtime (R4xx) failures, separates tapped vs. voice-transcribed
+channels, parses spoken spells ("speak a spell … end spell"), exposes bare charm
+invocations in the AST, renders speech-safe text (`--speak natural|expanded`),
+and defaults to soft-warn (non-blocking) per Derek's `warn` charm ("Tell the
+user but do not stop them."). Zero external dependencies.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 DEFAULT_CHARMS_PATH = (
     Path(__file__).resolve().parents[2] / "memory" / "global" / "charms.md"
 )
+DEFAULT_LEXICON_PATH = Path(__file__).resolve().parent / "spoken_lexicon.json"
 
 # Paired delimiters checked for strict LIFO nesting.
 # Ordered longest-first so (( matches before (, *** before ** before *, etc.
@@ -109,7 +112,7 @@ SPOKEN_END_SPELL_RE = re.compile(
     re.IGNORECASE,
 )
 SPOKEN_START_SPELL_RE = re.compile(
-    r"(?:\b(?:start|begin)\s+spell\b|\b(?:because\s+)?that\s+is\s+a\s+spell\b)[.:,]?\s*",
+    r"(?:\b(?:speak\s+a|start|begin)\s+spell\b|\b(?:because\s+)?that\s+is\s+a\s+spell\b)[.:,]?\s*",
     re.IGNORECASE,
 )
 
@@ -156,11 +159,53 @@ class ChannelBlock:
 
 
 @dataclass
+class LexiconEntry:
+    key: str
+    thought: str
+    acoustic_ipa: str
+    heard_asr: List[str]
+    spelled_tapped: str
+    tts_natural: str
+    tts_expanded: str
+    intonation_cues: Dict[str, object] = field(default_factory=dict)
+    status: str = "draft-v0.1"
+
+
+@dataclass
+class MultiPlaneMatch:
+    key: str
+    surface: str
+    kind: str  # "multiplane_token" (tapped) | "asr_projection" (voice)
+    channel: str
+    line: int
+    col: int
+    thought: str
+    spelled_tapped: str
+    acoustic_ipa: str
+    tts_natural: str
+    tts_expanded: str
+    intonation_cues: Dict[str, object] = field(default_factory=dict)
+    in_spoken_spell: bool = False
+
+
+@dataclass
+class BareCharmMatch:
+    charm: str
+    surface: str
+    line: int
+    col: int
+    channel: str
+    in_spoken_spell: bool = False
+
+
+@dataclass
 class SpokenSpell:
     line: int
     col: int
     text: str
     marker: str
+    multiplane_matches: List[MultiPlaneMatch] = field(default_factory=list)
+    bare_charms: List[BareCharmMatch] = field(default_factory=list)
 
 
 @dataclass
@@ -169,8 +214,181 @@ class LintResult:
     diagnostics: List[Diagnostic]
     channels: List[ChannelBlock]
     spoken_spells: List[SpokenSpell]
+    multiplane_matches: List[MultiPlaneMatch] = field(default_factory=list)
+    bare_charms: List[BareCharmMatch] = field(default_factory=list)
     policy: str = "soft-warn"
     blocking: bool = False
+
+
+def load_spoken_lexicon(lexicon_path: Path = DEFAULT_LEXICON_PATH) -> List[LexiconEntry]:
+    """Load multi-plane spoken/thought/spelled entries from spoken_lexicon.json."""
+    if not lexicon_path.exists():
+        return [
+            LexiconEntry(
+                key="Im a",
+                thought="I am a",
+                acoustic_ipa="/aɪm ə/",
+                heard_asr=["I'm a", "I’m a"],
+                spelled_tapped="Im a",
+                tts_natural="I'm a",
+                tts_expanded="I am a",
+            )
+        ]
+    data = json.loads(lexicon_path.read_text(encoding="utf-8"))
+    entries: List[LexiconEntry] = []
+    for raw in data.get("entries", []):
+        entries.append(
+            LexiconEntry(
+                key=str(raw["key"]),
+                thought=str(raw["thought"]),
+                acoustic_ipa=str(raw.get("acoustic_ipa", "")),
+                heard_asr=[str(x) for x in raw.get("heard_asr", [])],
+                spelled_tapped=str(raw["spelled_tapped"]),
+                tts_natural=str(raw.get("tts_natural", raw["spelled_tapped"])),
+                tts_expanded=str(raw.get("tts_expanded", raw["thought"])),
+                intonation_cues=dict(raw.get("intonation_cues", {})),
+                status=str(raw.get("status", "draft-v0.1")),
+            )
+        )
+    return entries
+
+
+def _pattern_for_phrase(phrase: str) -> re.Pattern[str]:
+    """Compile a boundary-aware regex for a multi-word token that may include apostrophes."""
+    escaped = r"\s+".join(re.escape(part) for part in phrase.strip().split())
+    return re.compile(rf"(?<!\w){escaped}(?!\w)", re.IGNORECASE)
+
+
+def _scan_multiplane_in_span(
+    span_text: str,
+    base_line: int,
+    base_col: int,
+    channel: str,
+    lexicon: Sequence[LexiconEntry],
+    in_spoken_spell: bool = False,
+) -> List[MultiPlaneMatch]:
+    """Find multi-plane lexicon matches in a text span (tapped spelling or voice ASR projection)."""
+    matches: List[MultiPlaneMatch] = []
+    seen_spans: set[Tuple[int, int]] = set()
+    for entry in lexicon:
+        if channel == "tapped":
+            candidates = [(entry.spelled_tapped, "multiplane_token")]
+        else:
+            candidates = [(entry.spelled_tapped, "multiplane_token")] + [
+                (asr_form, "asr_projection") for asr_form in entry.heard_asr
+            ]
+        for surface_pat, kind in candidates:
+            pat = _pattern_for_phrase(surface_pat)
+            for m in pat.finditer(span_text):
+                key_span = (m.start(), m.end())
+                if key_span in seen_spans:
+                    continue
+                seen_spans.add(key_span)
+                rel_line = span_text.count("\n", 0, m.start())
+                if rel_line == 0:
+                    ln, col = base_line, base_col + m.start()
+                else:
+                    last_nl = span_text.rfind("\n", 0, m.start())
+                    ln = base_line + rel_line
+                    col = m.start() - last_nl
+                matches.append(
+                    MultiPlaneMatch(
+                        key=entry.key,
+                        surface=m.group(0),
+                        kind=kind,
+                        channel=channel,
+                        line=ln,
+                        col=col,
+                        thought=entry.thought,
+                        spelled_tapped=entry.spelled_tapped,
+                        acoustic_ipa=entry.acoustic_ipa,
+                        tts_natural=entry.tts_natural,
+                        tts_expanded=entry.tts_expanded,
+                        intonation_cues=dict(entry.intonation_cues),
+                        in_spoken_spell=in_spoken_spell,
+                    )
+                )
+    matches.sort(key=lambda x: (x.line, x.col))
+    return matches
+
+
+def _scan_bare_charms_in_span(
+    span_text: str,
+    base_line: int,
+    base_col: int,
+    channel: str,
+    charms: Sequence[str],
+    in_spoken_spell: bool = False,
+) -> List[BareCharmMatch]:
+    """Find bare registered charm invocations in a short span (e.g. inside a spoken spell)."""
+    hits: List[BareCharmMatch] = []
+    for cname in charms:
+        if cname in ("...", "…"):
+            continue
+        cpat = re.compile(rf"\b{re.escape(cname)}\b", re.IGNORECASE)
+        for cm in cpat.finditer(span_text):
+            before = span_text[: cm.start()]
+            if META_MENTION_BEFORE_RE.search(before):
+                continue
+            rel_line = span_text.count("\n", 0, cm.start())
+            if rel_line == 0:
+                ln, col = base_line, base_col + cm.start()
+            else:
+                last_nl = span_text.rfind("\n", 0, cm.start())
+                ln = base_line + rel_line
+                col = cm.start() - last_nl
+            hits.append(
+                BareCharmMatch(
+                    charm=cname,
+                    surface=cm.group(0),
+                    line=ln,
+                    col=col,
+                    channel=channel,
+                    in_spoken_spell=in_spoken_spell,
+                )
+            )
+    hits.sort(key=lambda x: (x.line, x.col))
+    return hits
+
+
+def render_for_speech(
+    raw_text: str,
+    mode: str = "natural",
+    lexicon: Optional[Sequence[LexiconEntry]] = None,
+) -> str:
+    """v0.1 hear-a-spell speech preprocessor: render spelled text for natural or expanded TTS."""
+    if mode not in ("natural", "expanded"):
+        raise ValueError(f"Unsupported speech mode: {mode!r} (expected 'natural' or 'expanded')")
+    text = strip_attached_metadata(raw_text)
+    entries = list(lexicon if lexicon is not None else load_spoken_lexicon())
+
+    # 1. Translate structural spell operators into speech-friendly phrasing/pauses
+    out = re.sub(r"~~.*?~~", "", text, flags=re.DOTALL)
+    out = re.sub(r"\[\[(.*?)\]\]", r"\1", out)
+    out = re.sub(r"\(\(\s*(.*?)\s*\)\)", r", \1,", out)
+    out = re.sub(r"!!\s*(.*?)\s*!!", r"\1", out)
+    out = re.sub(r"\*\*\*([^*]+?)\*\*\*", r"\1", out)
+    out = re.sub(r"\*\*([^*]+?)\*\*", r"\1", out)
+    out = re.sub(r"(?<!\w)\*([^*]+?)\*(?!\w)", r"\1", out)
+    out = re.sub(r"\s*<<[^\n]*", "", out)
+
+    # 2. Project multi-plane lexicon entries to requested spoken surface
+    for entry in entries:
+        replacement = entry.tts_natural if mode == "natural" else entry.tts_expanded
+        targets = [entry.spelled_tapped]
+        if mode == "expanded":
+            targets.extend(entry.heard_asr)
+        for target in targets:
+            pat = _pattern_for_phrase(target)
+            out = pat.sub(replacement, out)
+
+    # 3. Clean up whitespace while preserving stanza breaks
+    cleaned_lines = []
+    for ln in out.splitlines():
+        ln = re.sub(r"[ \t]{2,}", " ", ln).strip()
+        ln = re.sub(r"\s+,", ",", ln)
+        cleaned_lines.append(ln)
+    return "\n".join(cleaned_lines).strip()
 
 
 def load_registered_charms(charms_path: Path = DEFAULT_CHARMS_PATH) -> List[str]:
@@ -422,12 +640,14 @@ def analyze_utterance(
     raw_text: str,
     registered_charms: Optional[Sequence[str]] = None,
     channel: str = "auto",
+    lexicon: Optional[Sequence[LexiconEntry]] = None,
 ) -> LintResult:
-    """Parse an utterance into a rough AST with channel segmentation, spoken spells, and E1xx/W2xx diagnostics."""
+    """Parse an utterance into a rough AST with channel segmentation, spoken spells, multi-plane tokens, and E1xx/W2xx diagnostics."""
     text = strip_attached_metadata(raw_text)
     charms = list(
         registered_charms if registered_charms is not None else load_registered_charms()
     )
+    entries = list(lexicon if lexicon is not None else load_spoken_lexicon())
     charms_lower = {c.lower(): c for c in charms}
 
     diags: List[Diagnostic] = []
@@ -824,16 +1044,35 @@ def analyze_utterance(
         )
 
     # Extract spoken spells closed by "end spell" inside voice-channel blocks
+    # and resolve multi-plane tokens + bare charms inside each spoken spell body.
     spoken_spells: List[SpokenSpell] = []
+    multiplane_matches: List[MultiPlaneMatch] = []
+    bare_charms: List[BareCharmMatch] = []
+    spoken_spell_keys: set[Tuple[int, int, str]] = set()
     for blk in blocks:
         if blk.channel == "voice":
             extracted = _extract_spoken_spells(text, blk)
-            spoken_spells.extend(extracted)
             container = voice_containers.get(blk.start_pos, root)
             for sp in extracted:
-                container.children.append(
-                    Node("spoken_spell", sp.text, sp.line, sp.col, channel="voice")
+                sp_mp = _scan_multiplane_in_span(
+                    sp.text, sp.line, sp.col, "voice", entries, in_spoken_spell=True
                 )
+                sp_bc = _scan_bare_charms_in_span(
+                    sp.text, sp.line, sp.col, "voice", charms, in_spoken_spell=True
+                )
+                sp.multiplane_matches = sp_mp
+                sp.bare_charms = sp_bc
+                sp_node = Node("spoken_spell", sp.text, sp.line, sp.col, channel="voice")
+                for mp in sp_mp:
+                    sp_node.children.append(Node(mp.kind, mp.surface, mp.line, mp.col, channel="voice"))
+                    multiplane_matches.append(mp)
+                    spoken_spell_keys.add((mp.line, mp.col, mp.key))
+                for bc in sp_bc:
+                    sp_node.children.append(Node("bare_charm", bc.surface, bc.line, bc.col, channel="voice"))
+                    bare_charms.append(bc)
+                    spoken_spell_keys.add((bc.line, bc.col, bc.charm.lower()))
+                container.children.append(sp_node)
+                spoken_spells.append(sp)
 
     # ---- PASS 2: Line-level & clause-level operators (E105, E107, E108, E109, W201..W209) ----
     # Precompute bracketed/quoted character spans so we don't fire bare-charm warnings inside [[...]] or "..."
@@ -934,6 +1173,17 @@ def analyze_utterance(
                     )
                 )
 
+        # Multi-plane lexicon scan across both tapped (`Im a`) and voice (`I'm a` ASR projection) lines
+        line_mp = _scan_multiplane_in_span(ln, line_no, 1, ch, entries, in_spoken_spell=False)
+        for mp in line_mp:
+            abs_pos = char_offset + (mp.col - 1)
+            if abs_pos < len(in_charm_or_mention) and in_charm_or_mention[abs_pos]:
+                continue
+            if (mp.line, mp.col, mp.key) in spoken_spell_keys:
+                continue
+            multiplane_matches.append(mp)
+            _attach_node(abs_pos, Node(mp.kind, mp.surface, mp.line, mp.col, channel=ch))
+
         # Tapped-only lexical, chain, hole, and bare-charm-in-prose checks (quiet in voice spans)
         if ch == "tapped":
             # Lexical / spelling ambiguities (W206)
@@ -1011,13 +1261,13 @@ def analyze_utterance(
                         continue
                     before = ln[: cm.start()]
                     after = ln[cm.end() :]
-                    # Clear command invocation patterns (`sleep on`, `use charm on`) -> not a collision
-                    if re.match(r"^\s+on\b", after, re.IGNORECASE):
-                        continue
-                    if re.search(r"\buse\s+$", before, re.IGNORECASE):
-                        continue
+                    # Clear command invocation patterns (`sleep on`, `use charm on`) -> bare charm call, never W204
+                    is_explicit_call = bool(
+                        re.match(r"^\s+on\b", after, re.IGNORECASE)
+                        or re.search(r"\buse\s+$", before, re.IGNORECASE)
+                    )
                     # Clear meta-discussion (`more about sleep`, `word love`) -> suggest quotes if strict
-                    if META_MENTION_BEFORE_RE.search(before):
+                    if not is_explicit_call and META_MENTION_BEFORE_RE.search(before):
                         diags.append(
                             Diagnostic(
                                 code="W204",
@@ -1030,6 +1280,17 @@ def analyze_utterance(
                                 suggestion=f'Wrap as `"{cm.group(0)}"` if you want an unambiguous mention instead of a bare charm call',
                             )
                         )
+                    else:
+                        bc = BareCharmMatch(
+                            charm=cname,
+                            surface=cm.group(0),
+                            line=line_no,
+                            col=cm.start() + 1,
+                            channel=ch,
+                            in_spoken_spell=False,
+                        )
+                        bare_charms.append(bc)
+                        _attach_node(abs_pos, Node("bare_charm", bc.surface, bc.line, bc.col, channel=ch))
 
         char_offset += len(ln) + 1
 
@@ -1077,11 +1338,15 @@ def analyze_utterance(
 
     # Sort diagnostics by line, col, severity (errors first)
     diags.sort(key=lambda d: (d.line, d.col, 0 if d.severity == "error" else 1, d.code))
+    multiplane_matches.sort(key=lambda m: (m.line, m.col))
+    bare_charms.sort(key=lambda b: (b.line, b.col))
     return LintResult(
         root=root,
         diagnostics=diags,
         channels=blocks,
         spoken_spells=spoken_spells,
+        multiplane_matches=multiplane_matches,
+        bare_charms=bare_charms,
         policy="soft-warn",
         blocking=False,
     )
@@ -1155,28 +1420,43 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=DEFAULT_CHARMS_PATH,
         help="Path to charms.md symbol table",
     )
+    parser.add_argument(
+        "--lexicon-file",
+        type=Path,
+        default=DEFAULT_LEXICON_PATH,
+        help="Path to spoken_lexicon.json multi-plane lexicon",
+    )
+    parser.add_argument(
+        "--speak",
+        choices=["natural", "expanded"],
+        default=None,
+        help="Render utterance for speech output (hear a spell v0.1: 'natural' or 'expanded')",
+    )
     args = parser.parse_args(argv)
     raw = args.text if args.text is not None else sys.stdin.read()
     charms = load_registered_charms(args.charms_file)
-    res = analyze_utterance(raw, charms, channel=args.channel)
+    entries = load_spoken_lexicon(args.lexicon_file)
+    res = analyze_utterance(raw, charms, channel=args.channel, lexicon=entries)
+    spoken_text = render_for_speech(raw, mode=args.speak, lexicon=entries) if args.speak else None
     errors = [d for d in res.diagnostics if d.severity == "error"]
     blocking = bool(args.strict and errors)
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "policy": "strict" if args.strict else res.policy,
-                    "blocking": blocking,
-                    "ast": res.root.to_sexp(),
-                    "channels": [asdict(c) for c in res.channels],
-                    "spoken_spells": [asdict(s) for s in res.spoken_spells],
-                    "errors": [asdict(d) for d in errors],
-                    "warnings": [asdict(d) for d in res.diagnostics if d.severity == "warning"],
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
+        payload = {
+            "policy": "strict" if args.strict else res.policy,
+            "blocking": blocking,
+            "ast": res.root.to_sexp(),
+            "channels": [asdict(c) for c in res.channels],
+            "spoken_spells": [asdict(s) for s in res.spoken_spells],
+            "multiplane_matches": [asdict(m) for m in res.multiplane_matches],
+            "bare_charms": [asdict(b) for b in res.bare_charms],
+            "errors": [asdict(d) for d in errors],
+            "warnings": [asdict(d) for d in res.diagnostics if d.severity == "warning"],
+        }
+        if spoken_text is not None:
+            payload["spoken_text"] = spoken_text
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    elif spoken_text is not None:
+        print(spoken_text)
     else:
         print(format_report(raw, res.root, res.diagnostics, show_ast=args.ast, strict=args.strict))
     return 1 if blocking else 0

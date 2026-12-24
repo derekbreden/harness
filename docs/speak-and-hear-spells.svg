@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1250" width="720" height="1250" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<title>Speak a Spell and Hear a Spell — Five Planes of Im a and Intonation (v0.1)</title>
+<rect width="720" height="1250" fill="#191919"/>
+
+<text x="36" y="58" font-size="31" font-weight="600" fill="#efefef">Speak a spell · Hear a spell</text>
+<text x="36" y="90" font-size="18.5" fill="#9c9c9c">Five planes of “Im a” — and why intonation is the bridge (v0.1)</text>
+
+<text x="36" y="136" font-size="14" letter-spacing="1.4" font-weight="600" fill="#338ced">THE FIVE PLANES EXPOSED BY “Im a”</text>
+<line x1="36" y1="148" x2="684" y2="148" stroke="#338ced" stroke-width="1" stroke-opacity="0.6"/>
+
+<!-- Plane 1: Thought -->
+<rect x="36" y="164" width="648" height="114" rx="12" fill="#1b2633" stroke="#338ced" stroke-width="1.3"/>
+<rect x="54" y="182" width="128" height="28" rx="7" fill="#1e3a5c" stroke="#338ced" stroke-width="1"/>
+<text x="118" y="201" font-size="13" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">1 · THOUGHT</text>
+<text x="198" y="202" font-size="19.5" font-weight="600" fill="#efefef">What Derek thought</text>
+<text x="666" y="202" font-size="19" font-weight="700" text-anchor="end" font-family="'SF Mono', Menlo, monospace" fill="#7dc4ff">I am a</text>
+<text x="54" y="236" font-size="15.5" fill="#d8e3ee">Full mental claim (“I am” + instance marker “a”).</text>
+<text x="54" y="261" font-size="14" fill="#95aec7">Keep reachable even when spoken contracted or spelled apostrophe-free.</text>
+
+<!-- Plane 2: Acoustic + Intonation -->
+<rect x="36" y="292" width="648" height="118" rx="12" fill="#19282b" stroke="#38a6b8" stroke-width="1.4"/>
+<rect x="54" y="310" width="128" height="28" rx="7" fill="#1b3c42" stroke="#38a6b8" stroke-width="1"/>
+<text x="118" y="329" font-size="13" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#cbf4fa">2 · INTONATION</text>
+<text x="198" y="330" font-size="19.5" font-weight="600" fill="#efefef">Sound + pitch · timing · pause</text>
+<text x="666" y="330" font-size="18.5" font-weight="700" text-anchor="end" font-family="'SF Mono', Menlo, monospace" fill="#6fe0f2">/aɪm ə/ + F0</text>
+<text x="54" y="364" font-size="15.5" fill="#d4edf2">Sound alone CAN distinguish spellings if intonation is parsed.</text>
+<text x="54" y="390" font-size="14" fill="#8ebcc4">Today: raw 24kHz audio is discarded at ASR. Fix: keep audio + parse prosody.</text>
+
+<!-- Plane 3: ASR Heard -->
+<rect x="36" y="424" width="648" height="114" rx="12" fill="#27211a" stroke="#b37834" stroke-width="1.3"/>
+<rect x="54" y="442" width="128" height="28" rx="7" fill="#3b2c1a" stroke="#b37834" stroke-width="1"/>
+<text x="118" y="461" font-size="13" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#f5d4a8">3 · ASR TEXT</text>
+<text x="198" y="462" font-size="19.5" font-weight="600" fill="#efefef">What text-only ASR writes</text>
+<text x="666" y="462" font-size="19" font-weight="700" text-anchor="end" font-family="'SF Mono', Menlo, monospace" fill="#f2b86b">I'm a</text>
+<text x="54" y="496" font-size="15.5" fill="#e8dccb">Strips intonation and invents its own apostrophe, erasing Thought &amp; Spelling.</text>
+<text x="54" y="521" font-size="14" fill="#bda88e">Tag as asr_projection — let intonation-parsed audio disambiguate it.</text>
+
+<!-- Plane 4: Derek Spelled -->
+<rect x="36" y="552" width="648" height="114" rx="12" fill="#1a2921" stroke="#3c9e6b" stroke-width="1.3"/>
+<rect x="54" y="570" width="128" height="28" rx="7" fill="#1f3b2c" stroke="#3c9e6b" stroke-width="1"/>
+<text x="118" y="589" font-size="13" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#c7f2da">4 · SPELLED</text>
+<text x="198" y="590" font-size="19.5" font-weight="600" fill="#efefef">Derek's tapped spelling</text>
+<text x="666" y="590" font-size="19" font-weight="700" text-anchor="end" font-family="'SF Mono', Menlo, monospace" fill="#6ee2a3">Im a</text>
+<text x="54" y="624" font-size="15.5" fill="#d4ebe0">Deliberate apostrophe-free form (0.1% drop in 1.28M prior words).</text>
+<text x="54" y="649" font-size="14" fill="#92bda6">Preserve verbatim (multiplane_token); zero warnings, never autocorrect.</text>
+
+<!-- Plane 5: TTS Back -->
+<rect x="36" y="680" width="648" height="114" rx="12" fill="#231d2b" stroke="#8a65b8" stroke-width="1.3"/>
+<rect x="54" y="698" width="128" height="28" rx="7" fill="#322542" stroke="#8a65b8" stroke-width="1"/>
+<text x="118" y="717" font-size="13" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#e2d1f7">5 · TTS BACK</text>
+<text x="198" y="718" font-size="19.5" font-weight="600" fill="#efefef">Spoken back to Derek</text>
+<text x="666" y="718" font-size="17" font-weight="700" text-anchor="end" font-family="'SF Mono', Menlo, monospace" fill="#c7a4f2">I'm a · I am a</text>
+<text x="54" y="752" font-size="15.5" fill="#e2d8ed">Natural rhythm (/aɪm ə/) or expanded meter — never “I-M a” or /ɪm/.</text>
+<text x="54" y="777" font-size="14" fill="#b4a2c7">charm_lint.py --speak natural | expanded maps brackets into cadence.</text>
+
+<text x="36" y="842" font-size="14" letter-spacing="1.4" font-weight="600" fill="#9c9c9c">THE BIDIRECTIONAL LOOP (SPEAKING AND HEARING ARE ASYMMETRIC)</text>
+<line x1="36" y1="854" x2="684" y2="854" stroke="#474747" stroke-width="1"/>
+
+<!-- Loop 1 -->
+<rect x="36" y="870" width="648" height="158" rx="12" fill="#202020" stroke="#4a4a4a" stroke-width="1.2"/>
+<rect x="54" y="888" width="150" height="28" rx="7" fill="#2d2d2d" stroke="#5a5a5a" stroke-width="1"/>
+<text x="129" y="907" font-size="13.5" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">DEREK → MACHINE</text>
+<text x="220" y="908" font-size="19.5" font-weight="600" fill="#efefef">Speak a spell · Machine hears</text>
+<text x="54" y="942" font-size="15" fill="#d8d8d8">• Keep raw audio + parse intonation (F0 pitch, duration, pauses, cadence)</text>
+<text x="54" y="967" font-size="15" fill="#d8d8d8">• Pair prosody features with direct multimodal audio listening</text>
+<text x="54" y="992" font-size="15" fill="#d8d8d8">• Seed ASR from charms + lexicon; calibrate from edit diffs (I'm a → Im a)</text>
+
+<!-- Loop 2 -->
+<rect x="36" y="1042" width="648" height="142" rx="12" fill="#202020" stroke="#4a4a4a" stroke-width="1.2"/>
+<rect x="54" y="1060" width="150" height="28" rx="7" fill="#2d2d2d" stroke="#5a5a5a" stroke-width="1"/>
+<text x="129" y="1079" font-size="13.5" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">MACHINE → DEREK</text>
+<text x="220" y="1080" font-size="19.5" font-weight="600" fill="#efefef">Machine speaks · Hear a spell</text>
+<text x="54" y="1114" font-size="15" fill="#d8d8d8">• Preprocess spells before TTS (Im a → natural or expanded; cues for [[ ]])</text>
+<text x="54" y="1139" font-size="15" fill="#d8d8d8">• Needs a clean TTS playback lane (zero live audio output wired yet)</text>
+<text x="54" y="1164" font-size="15" fill="#d8d8d8">• Next: spoken return spells &amp; hands-free round trips</text>
+
+<text x="36" y="1220" font-size="14" fill="#888888">Seed #1: tools/charm-lint/spoken_lexicon.json  ·  Checker: charm_lint.py (--speak natural|expanded)</text>
+</svg>

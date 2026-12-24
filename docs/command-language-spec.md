@@ -255,12 +255,16 @@ When pointing out a syntax error to Derek:
 ## 6. Reference Prototype
 
 A deterministic zero-dependency prototype checker implementing Phases 1 & 2
-(`E1xx` and `W2xx`, plus channel segmentation and spoken-spell extraction)
-lives at `tools/charm-lint/charm_lint.py` (with tests in
+(`E1xx` and `W2xx`, channel segmentation, spoken-spell parsing, multi-plane
+lexicon lookup seeded with `Im a`, and v0.1 `--speak natural|expanded`
+speech-prep) lives at `tools/charm-lint/charm_lint.py` (with lexicon
+`tools/charm-lint/spoken_lexicon.json` and tests in
 `tools/charm-lint/test_charm_lint.py`). It loads bare charm names dynamically
 from `memory/global/charms.md` and defaults to soft-warn (`exit 0`; pass
-`--strict` for `exit 1` and `--channel auto|tapped|voice` to force an input
-channel).
+`--strict` for `exit 1`, `--channel auto|tapped|voice` to force an input
+channel, and `--speak natural|expanded` for v0.1 `hear a spell` rendering).
+See `docs/speak-and-hear-spells.md` for the v0.1 spoken/heard spell working
+spec.
 
 ```sh
 python3 ~/Developer/harness/tools/charm-lint/charm_lint.py --ast --json "Be sure to use [[charm]] on **that** message ((and this one))"
@@ -281,6 +285,9 @@ python3 ~/Developer/harness/tools/charm-lint/charm_lint.py --ast --json "Be sure
 5. **Hard halt vs. best-effort on `E109` — Settled (2026-12-24 via `[[warn]]`):**
    Always soft-warn + best-effort recovery (`Tell the user but do not stop
    them.`), downgrading `E109` to `W209` in `voice` spans.
-6. **Channel metadata & spoken vocabulary:** Explicit per-span `tapped` /
-   `voice` metadata handoff from a draft composer, spoken markers beyond
-   `"end spell"`, and the exact visual look of soft warnings in live drafts.
+6. **Channel metadata, `speak a spell` / `hear a spell`, and `Im a`:** Explicit
+   per-span `tapped` / `voice` / `edited_transcript` metadata handoff from a
+   draft composer, spoken markers (`"speak a spell … end spell"`), multi-plane
+   lexicon expansion beyond Entry #1 (`Im a`), raw audio/prosody retention,
+   and `hear a spell` spoken-back delivery (tracked in
+   `docs/speak-and-hear-spells.md`).
