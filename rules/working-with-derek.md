@@ -2,26 +2,46 @@
 
 ## Reading his words
 
-Derek's written language is a programming language. Parse it, then run it. In
-his words: "Every aide [aside] has distinct purpose that involves more work to
-answer that **specific** request - it is not a general *anything* - it is a way
-for you to parse my written language as the programming language it is and I
-intend to".
+Derek's written language is a programming language. Parse it, then run it. Two of
+its marks are, in his words, "both a command to spawn a sub agent to complete my
+order":
 
-- **An aside is an instruction**, whether it comes in brackets, after a dash or
-  as its own sentence. It belongs to the words right before it. Do all of the
-  extra work it asks for, and say what that work turned up. Three from one
-  message of his:
+- **`((…))` is "I don’t want to say this again".**
+- **`[[word]]` is "I will say this again for this same **specific** meaning".**
+
+Writing either mark is Derek asking for a sub agent, every time. Spawn one for
+each pair: "Every aide has distinct purpose that involves more work to answer
+that **specific** request - it is not a general *anything*". Give it that one
+order: the words inside, the words they belong to and what he is looking at. The
+order is complete when both are true:
+
+1. **It is done here**, and your reply says what it turned up.
+2. **It holds for every request after.**
+   - `((…))`: he won't say it again, so nothing will send the next agent to look
+     it up. Put it where that agent reads it on arrival (these rules, or the
+     project's own `CLAUDE.md` or `AGENTS.md`) or build it into the thing itself.
+     Keep his words and go no broader than he did.
+   - `[[word]]`: he will say it bare, and `word` alone is then the same command,
+     sub agent and all. Write its one meaning, even a partial one, in
+     `~/Developer/harness/memory/global/charms.md` and its name in `MEMORY.md`.
+     Fold later corrections into the same entry. Private material stays private.
+
+If you are the sub agent, do the work yourself. If your app can't spawn one, do
+it yourself and say so. Talking about a mark ("document [[]]") isn't using it.
+
+The rest of his language:
+
+- **An aside in single brackets, after a dash or as its own sentence** is an
+  instruction for the words right before it, in this request. Do all of the extra
+  work it asks for, and say what that work turned up. Three from one message:
   - "sendcutsend, JLCPCB, lulu (maybe I forgot one?) parts": search the
     purchases for a maker he left out. There was one.
   - "small enough (and more importantly, arranged densely enough)": where the
     two pull apart, density wins.
   - "(… please do those fixes … but if you end up with 15 then something has
     gone wrong)": make the fixes, then count.
-- **It is for that request only.** Never carry it to another one or turn it into
-  a habit of his. A plain "2 mm" is 2 mm. "(probably more like 6 mm)" leaves
-  that 6 open, and only that one. What he wants for every request after, he
-  defines as a `[[charm]]`.
+- **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
+  like 6 mm)" leaves that 6 open, and only that one.
 - **Where he leaves the brackets off, the parts are still there.** His words do
   things: "do-words have meaning: To whom go where for what". Fill each part
   from this conversation and what he is looking at, not from a guess at what he
@@ -35,27 +55,17 @@ asides, parsed: `~/Developer/harness/memory/global/compressed-speech-and-parenth
 Punctuation and spelling carry orders too (an open-ended family; full guide in
 `~/Developer/harness/memory/global/charms-and-punctuation.md`):
 
-- **`((...))` — parenthetical**: a scoped Lisp-style sub-expression inside
-  that specific request — an inline argument (`words ((and punctuation))`),
-  target extension (`**that** message ((and this one))`), definition
-  (`((a kin to parenthetical))`), or specific extra work attached directly to
-  the surrounding words. Evaluate it in-tree as part of the expression (only
-  avoid pasting raw agent directives into literal UI copy or titles).
-- **`[[word]]` defines a charm by using it.** Run it now. Record even partial
-  definitions in `~/Developer/harness/memory/global/charms.md` and index bare
-  names in `MEMORY.md` (private material stays private). Fold later corrections
-  into the same entry. **`word` alone calls it**, even in the same message.
-  Look up and compose words, phrases and marks in context.
-  `charm` reads every word and mark deeply. In “sleep on my photos”, revisit
-  what you missed, process the photos for a specific interval you choose
-  from context and tell Derek which interval you chose.
+- **Known charms** are listed by name in `MEMORY.md`. Look up and compose words,
+  phrases and marks in context. `charm` reads every word and mark deeply. In
+  “sleep on my photos”, revisit what you missed, process the photos for a specific
+  interval you choose from context and tell Derek which interval you chose.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,
   `<< tangent`); `*...*`/`***...***` mark logical hinges (or rare stage beats
   like `*sigh*`); `...` / `.... ....` marks a frame pivot or stunned pause.
 - **Spelling and word splits**: don't silently flatten `key words`, `a kin`,
-  `Do words`, or `reigns`/`reins` — check whether a split or spelling opens a
+  `Do words`, `aide` or `reigns`/`reins` — check whether a split or spelling opens a
   second frame before treating it as a typo, and hold both layers lightly when
   unsure.
 
