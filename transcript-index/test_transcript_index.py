@@ -165,6 +165,30 @@ class TranscriptIndexTests(unittest.TestCase):
             self.assertIn("busy", err.getvalue())
         self.assertEqual(self.lookup("search", "indigo", "--human-only"), [])
 
+    def test_human_only_keeps_cli_input_from_personal_folders(self):
+        home = self.root / "home" / "Developer"
+        rows = [("a3333333-1111-1111-1111-111111111111", "mine", f"file://{home}", ""),
+                ("b3333333-1111-1111-1111-111111111111", "project", f"file://{home}/widget", ""),
+                ("c3333333-1111-1111-1111-111111111111", "scratch", "file:///private/tmp/reader-folder", ""),
+                ("d3333333-1111-1111-1111-111111111111", "lookalike", f"file://{home}-old/widget", ""),
+                ("e3333333-1111-1111-1111-111111111111", "helper", f"file://{home}/widget", "reader")]
+        for cid, word, _, _ in rows:
+            self.write_records(ti.ANTIGRAVITY_CLI_DIR / "brain" / cid / ".system_generated" / "logs" /
+                               "transcript_full.jsonl", {"type": "USER_INPUT", "content": f"indigo {word}"})
+        with closing(sqlite3.connect(ti.ANTIGRAVITY_CLI_DIR / "conversation_summaries.db")) as db:
+            db.execute("""CREATE TABLE conversation_summaries(conversation_id,title,workspace_uris,
+                          parent_conversation_id,nesting_depth,agent_name)""")
+            db.executemany("INSERT INTO conversation_summaries VALUES(?,'',?,'',0,?)",
+                           [(cid, uri, agent) for cid, _, uri, agent in rows])
+            db.commit()
+        with patch.object(ti, "PERSONAL_CLI_ROOT", home):
+            hits = self.lookup("search", "indigo", "--human-only")
+            self.assertEqual(sorted(r["snip"] for r in hits), ["[indigo] mine", "[indigo] project"])
+            self.assertEqual({r["origin"] for r in hits}, {"cli_input"})
+            self.assertEqual(len(self.lookup("search", "indigo", "--origin", "cli_input")), 4)
+            self.assertEqual(len(self.lookup("show", rows[0][0], "--human-only")["turns"]), 1)
+            self.assertEqual(self.lookup("show", rows[2][0], "--human-only")["turns"], [])
+
     def test_claude_queue_op_wrap_up_subagent_and_tool_ledger(self):
         jsonl = self.root / "11111111-2222-3333-4444-555555555555.jsonl"
         records = [

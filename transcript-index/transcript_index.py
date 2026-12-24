@@ -43,6 +43,10 @@ ANTIGRAVITY_DIR = Path(
     os.environ.get("ANTIGRAVITY_APP_DATA_DIR", os.path.expanduser("~/.gemini/antigravity"))
 )
 ANTIGRAVITY_CLI_DIR = ANTIGRAVITY_DIR.with_name("antigravity-cli")
+# CLI input can come from a person or a script. Derek opens CLI conversations in
+# his own folders. Readers and checks started by scripts run in scratch folders
+# or with no workspace.
+PERSONAL_CLI_ROOT = Path.home() / "Developer"
 OPENCODE_DB = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 SOURCES_CONFIG = Path(
     os.environ.get(
@@ -2665,6 +2669,20 @@ def _escape_fts_query(raw):
     return " ".join(f'"{t}"' for t in tokens)
 
 
+def _in_personal_cli_root(cwd):
+    root = str(PERSONAL_CLI_ROOT).rstrip("/")
+    return bool(cwd) and (cwd == root or cwd.startswith(root + "/"))
+
+
+def _human_only_sql(turn="t", session="s"):
+    """Derek's typed prompts: the human origins, plus CLI input in his own folders."""
+    root = str(PERSONAL_CLI_ROOT).rstrip("/")
+    marks = ",".join("?" * len(HUMAN_ORIGINS))
+    sql = (f"{turn}.role = 'user' AND ({turn}.origin IN ({marks}) OR ({turn}.origin = 'cli_input'"
+           f" AND ({session}.cwd = ? OR substr({session}.cwd, 1, ?) = ?)))")
+    return sql, [*HUMAN_ORIGINS, root, len(root) + 1, root + "/"]
+
+
 def cmd_search(args):
     if not Path(args.db).is_file() and (args.db != str(DEFAULT_DB) or args.indexed_only):
         sys.stderr.write(f"Index not found at {args.db}. Run 'transcript-index update' first.\n")
@@ -2687,7 +2705,9 @@ def cmd_search(args):
             where.append("t.origin = ?")
             params.append(args.origin)
         if args.human_only:
-            where.append("t.role = 'user' AND t.origin IN ('human', 'queue_op', 'attachment') AND s.is_subagent=0")
+            human_sql, human_params = _human_only_sql()
+            where.append(f"{human_sql} AND s.is_subagent=0")
+            params.extend(human_params)
             # Claude forks copy the parent's messages with the same precise timestamps.
             # Keep the history in each session but return each original utterance once.
             where.append("""(s.runtime <> 'claude' OR NOT EXISTS (
@@ -2806,7 +2826,11 @@ def cmd_show(args):
             where.append("seq BETWEEN ? AND ?")
             params.extend([max(1, args.around - args.context), args.around + args.context])
         if args.human_only:
-            where.append("role = 'user' AND origin IN ('human', 'queue_op', 'attachment')")
+            origins = [*HUMAN_ORIGINS]
+            if _in_personal_cli_root(sess["cwd"]):
+                origins.append("cli_input")
+            where.append(f"role = 'user' AND origin IN ({','.join('?' * len(origins))})")
+            params.extend(origins)
         if args.no_tools:
             where.append("role <> 'tool_summary'")
         sql = f"SELECT * FROM turns WHERE {' AND '.join(where)} ORDER BY seq ASC LIMIT ?"
@@ -2960,7 +2984,7 @@ def main(argv=None):
     p_search.add_argument("--role", choices=["user", "assistant", "tool_summary"])
     p_search.add_argument("--origin", choices=[*HUMAN_ORIGINS, "wrap_up_button", "agent_brief",
                                                "relay", "system", "cli_input", "assistant", "tool", "memory"])
-    p_search.add_argument("--human-only", action="store_true", help="only Derek's typed prompts (excludes wrap-up clicks, relays, agent briefs, assistant, tools)")
+    p_search.add_argument("--human-only", action="store_true", help="only Derek's typed prompts, including CLI input in his own folders (excludes wrap-up clicks, relays, agent briefs, scripted CLI runs, assistant, tools)")
     p_search.add_argument("--no-subagents", action="store_true", help="exclude subagent sessions")
     p_search.add_argument("--no-tools", action="store_true", help="exclude tool_summary turns")
     p_search.add_argument("--since", help="YYYY-MM-DD lower bound")

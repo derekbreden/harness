@@ -56,9 +56,12 @@ The `origin` field records how the message entered the conversation.
 - `memory`: synced `claude.ai` memory notes (Melange files, synthesized summary, project instructions)
 
 Pass `--human-only` to search `human`, `queue_op`, and `attachment` in main sessions.
+It also returns `cli_input` from conversations opened in Derek's own folders
+(`~/Developer` and the projects in it), where the words are his. Readers and
+checks started by scripts run in scratch folders or with no workspace, and stay out.
 Search collapses Claude messages inherited by forks when project, timestamp,
-origin and text match. Each session still retains its copy in `show`. For a
-CLI conversation use `--origin cli_input`. The project filter matches the
+origin and text match. Each session still retains its copy in `show`. For every
+CLI conversation, scripted ones included, use `--origin cli_input`. The project filter matches the
 recorded project name. Omit it when looking for a discussion in another workspace.
 
 ## Automatic updates
