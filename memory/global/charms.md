@@ -316,9 +316,9 @@ of them.
   his words and his careful word order**, with equivalent care so he can quote
   it back as an order. A spell **for Derek** spells out for him what was said
   or meant and left implicit — not a task ticket written for an aide. Open the
-  turn with **only the spell at the start**, followed by a new line starting
-  with `(` (unclosed) meaning everything after it is not spelled (at least not
-  as carefully).
+  turn with **only the spell at the start**, ended by a **plain bare `(`** on a
+  new line (unclosed) — the indicator for the end of careful spelling, whether
+  less-carefully-spelled notes follow it or nothing follows it.
 
 **How he writes one** · “feel each reason for each word and utter (only) once
 certain it is necessary for your understanding”. Under it: “(To write a spell
@@ -372,11 +372,12 @@ them”.
 - Notice when an ordinary idiom (such as “spell it all out”) also plays on
   `spell`.
 
-**Open** · Whether a pure-spell turn with no unspelled tail needs a trailing
-bare `(`, and how `spell` connects to `speak a spell` / `hear a spell` (working
+**Open** · How `spell` connects to `speak a spell` / `hear a spell` (working
 spec in `docs/speak-and-hear-spells.md`). Whether `my self` goes with every
 spell: he said it once, of “that spell”, inside `((…))`, and it is written here
-for each spell so that he need not say it again. He can narrow it.
+for each spell so that he need not say it again. He can narrow it. *(Settled
+2026-12-24, 14:32: a plain bare `(` on a new line is the indicator for the end
+of careful spelling, even when nothing follows it.)*
 
 **Evidence** · Derek, 2026-12-24:
 - 11:55 (voice): “spells. We're talking about spelling but also word choice and
@@ -401,6 +402,8 @@ for each spell so that he need not say it again. He can narrow it.
   utter (only) once certain it is necessary for your understanding / (To write
   a spell for you I do that. For you to write a spell to me, you must find a
   way to do the same (or a similar”
+- 14:32 (tapped): “A plain bare `(` is the indicator for the end of careful
+  spelling.”
 - Earlier (2026-12-16): “maximizing the words and thinking I get of you towards
   my own words and manner of speaking on these things”.
 
