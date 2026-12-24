@@ -74,6 +74,12 @@ punctuation choice (an open-ended family; full guide in
   `Do words`, `aide` or `reigns`/`reins` — check whether a split or spelling opens a
   second frame before treating it as a typo, and hold both layers lightly when
   unsure.
+- **Tapped vs. voice-transcribed**: carefully tapped text carries per-character
+  precision (spelling, word splits, capitalization, punctuation are deliberate);
+  voice-transcribed prose carries dictation noise (slipped plurals, ASR
+  punctuation, cursor outside `()`) — read it for intent without over-parsing
+  dictation slips, except spans framed as spoken spells (`"that is a spell … end
+  spell"`).
 
 ## Visual communication
 

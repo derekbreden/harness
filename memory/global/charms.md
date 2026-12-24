@@ -117,6 +117,83 @@ it on a wall”, and a reader made him a print. Then: “framed on a wall is som
 in our instructions … but we are far from there”. Forty fresh readers given the
 same conversation, before this entry, all planned a print.
 
+## is an app
+
+**Do** · Treat `<foo> is an app …` as Derek defining an app — **this is the
+spec**, whether `<foo>` is brand-new, already being built, or long-running.
+Create (or update) a concrete v0.1 app spec grounded in every word he gave,
+even if initial details are rough or incomplete, and **display it back right
+away** so he can react and clarify it on the next draft.
+
+**In context** · Check existing repos, projects, and transcripts to see whether
+`<foo>` already exists under this name or an earlier working name, and separate
+what already exists from what is new. Keep tapped syntax distinct from
+voice-transcribed clarifications, and place the spec where its privacy scope
+belongs (public vs. private per `docs/memory.md`). Ordinary third-party
+descriptions (e.g. quoting what someone else's app does) needn't trigger a spec.
+
+**Open** · Whether app specs share one canonical folder/template across
+projects or live inside each app's own repo by default, and how later drafts
+automatically amend an existing spec in place.
+
+**Evidence** · Derek, 2026-12-24, “when I say foo is an app. I'm defining a new
+app that I either want to build or am building or maybe it's been around for a
+while. But this is how I define the app. This is the spec.” and “it does not
+matter too much if initial definitions are entirely wrong or not perfect. The
+point is they get created and get displayed back to the user for further
+clarification on the next draft”.
+
+## casting spells
+
+**Do** · Enter the right frames to parse the language completely and derive
+every additional task completely. Read every layer — spelling, word choice,
+punctuation, capitalization, spacing, and the grammatical and structural layers
+built on top of them — so compact words cast their effects across a long
+distance through the shared book, context, and downstream work.
+
+**In context** · Distinguish **tapped** messages from **voice-transcribed**
+messages before parsing. In carefully tapped text, treat spelling,
+capitalization, apostrophes, word splits, line breaks, and punctuation as
+deliberate structure. In voice-transcribed text, extract intent and derived
+tasks without over-parsing dictation noise (slipped plurals, ASR punctuation),
+unless a span is explicitly framed as a spoken spell (e.g. “that is a spell …
+end spell”). When new definitions emerge, create initial versions right away
+and display them back to Derek for further clarification on the next draft.
+
+**Open** · How `casting spells` (the full frame-entering and task-deriving
+practice) sits beside `charm` (reading an indicated target down to every word
+and mark), and how spoken spell delimiters inside voice transcription should be
+standardized. Initial definition created for refinement on the next draft.
+
+**Evidence** · Derek, 2026-12-24 (defining `[[casting spells]]` in a tapped
+spec line and clarifying by voice): “entering the right frames for parsing the
+language completely and deriving all additional task completely. And then of
+course metaphorically speaking, it's casting. We're going a long distance and
+spells. We're talking about spelling but also word choice and punctuation and
+several other things grammatical or structural built on top of that”.
+
+## warn
+
+**Do** · **Tell the user but do not stop them.** Surface what broke or needs
+attention — the spot, the issue, and the best-effort parse or action taken —
+and keep the draft, tool, or flow moving rather than halting or blocking.
+
+**In context** · Applies in both agent behavior and software/app specs (such as
+syntax errors in drafts or linters). When a syntax error or mismatch hits,
+report it softly and continue on the best-effort reading; only pause when
+ambiguity touches a destructive, irreversible, or human-only action (buying,
+sending, posting, deleting). Ignore in ordinary prose describing someone
+warning another person.
+
+**Open** · Visual treatment of “softly” in drafts and future apps (e.g., inline
+highlights, margin chips, or quiet footnotes) and whether any explicit hard-stop
+counterpart charm will be paired with it later.
+
+**Evidence** · Derek, 2026-12-24 (tapped): “Syntax errors will [[warn]] softly”.
+Clarified in the voice-transcribed note right below it: “warn means that you
+tell the user but do not stop them. I might repeat that again because that is a
+spell. Tell the user but do not stop them. That was the spell, end spell.”
+
 ---
 
 ### When Derek teaches the next one
@@ -127,8 +204,10 @@ same conversation, before this entry, all planned a print.
 2. **Write it down now.** Add or amend a `##` heading above under the bare
    word, phrase or mark. Capture the work and its target, what the reader chooses,
    what to return, and dated evidence as available. Keep his definitions
-   distinct from a working reading. Leave unknowns open. Fold later
-   corrections into the same entry, even when he gives them in plain prose.
+   distinct from a working reading. Leave unknowns open. Show the initial
+   definition back to him right away — a rough or wrong first draft is fine so
+   he can clarify it on the next draft. Fold later corrections into the same
+   entry, even when he gives them in plain prose.
 3. **Put it within reach.** Add the bare name to the Charm definitions line of
    `memory/global/MEMORY.md` so a new reader sees it on arrival. An entry here
    does nothing until its name is there: on 2026-12-24, 0 of 12 fresh readers

@@ -202,6 +202,17 @@ silently flatten a deliberate split, and never fabricate certainty when an
 ordinary typing habit and a double reading overlap. Hold both layers lightly and
 say what you saw.
 
+## Tapped vs. voice-transcribed messages
+
+Derek clarified on 2026-12-24 that **tapped** messages and **voice-transcribed**
+messages are distinct registers and must be parsed differently both in agent
+conversations and in draft editors:
+
+| Register | What to trust | How to handle slips |
+| --- | --- | --- |
+| **Tapped** | Every character, apostrophe, capitalization, word split, line break, and punctuation mark is carefully crafted. | Parse every layer (`casting spells`); surface syntax issues softly (`warn`: tell the user, do not stop them). |
+| **Voice-transcribed** | Fluid spoken intent, context, clarifications, and rants. | Ignore ASR noise (missing periods, dropped plurals like `"all additional task"`, comma splices, cursor landing outside `()`), **except** spans explicitly framed as spoken spells (e.g. *"that is a spell. Tell the user but do not stop them. That was the spell, end spell."*), which enter strict spell parsing. |
+
 ## Other recurring language (agent observations)
 
 The [definitions Derek marked](charms.md) have their own entries. These

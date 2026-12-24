@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""v0.1 deterministic syntax & parse-ambiguity checker (Phases 1 & 2) for Derek's command language.
+"""v0.2 deterministic syntax & parse-ambiguity checker (Phases 1 & 2) for Derek's command language.
 
-Reads registered bare charm names from memory/global/charms.md and distinguishes
+Reads registered bare charm names from memory/global/charms.md, distinguishes
 static Syntax Errors (E1xx) and Parse/Lexical Warnings (W2xx) from Binding (B3xx)
-and Runtime (R4xx) failures. Zero external dependencies.
+and Runtime (R4xx) failures, separates tapped vs. voice-transcribed channels,
+extracts spoken spells ("end spell"), and defaults to soft-warn (non-blocking)
+per Derek's `warn` charm ("Tell the user but do not stop them."). Zero external
+dependencies.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 DEFAULT_CHARMS_PATH = (
     Path(__file__).resolve().parents[2] / "memory" / "global" / "charms.md"
@@ -89,6 +92,27 @@ HOLE_HANDLER_RE = re.compile(
 # Assignment `LHS = RHS` (outside URLs, code, or >= / <= / == / !=).
 EQUALS_OP_RE = re.compile(r"(?<![=!<>])=(?![=>])")
 
+# Paragraph-leading empty `()` followed by non-assignment prose (dictation landed outside parens).
+PREFIX_EMPTY_PAREN_RE = re.compile(
+    r"^([ \t]*)\(\)(?:[ \t]+(?!=)(\S)|\s*\n[ \t]*(?!=)(\S))"
+)
+
+# Explicit cues marking a block as voice-transcribed dictation.
+VOICE_CUE_RE = re.compile(
+    r"\b(?:voice[- ]transcribed|voice\s+dictat(?:ed|ion)|transcribed\s+(?:rant|message|note|stream)|end\s+spell)\b",
+    re.IGNORECASE,
+)
+
+# Spoken spell markers inside voice-transcribed blocks (e.g. "That was the spell, end spell.").
+SPOKEN_END_SPELL_RE = re.compile(
+    r"(?:\bthat\s+was\s+(?:the\s+)?spell\b[,.:;]?\s*|(?:[,;]\s*)?)\bend\s+spell\b[.,!?]?",
+    re.IGNORECASE,
+)
+SPOKEN_START_SPELL_RE = re.compile(
+    r"(?:\b(?:start|begin)\s+spell\b|\b(?:because\s+)?that\s+is\s+a\s+spell\b)[.:,]?\s*",
+    re.IGNORECASE,
+)
+
 
 @dataclass
 class Diagnostic:
@@ -100,6 +124,8 @@ class Diagnostic:
     span: str
     message: str
     suggestion: Optional[str] = None
+    channel: str = "tapped"
+    blocking: bool = False
 
 
 @dataclass
@@ -109,12 +135,42 @@ class Node:
     line: int
     col: int
     children: List["Node"] = field(default_factory=list)
+    channel: str = "tapped"
 
     def to_sexp(self) -> str:
         if not self.children:
             return f"({self.kind} {json.dumps(self.text, ensure_ascii=False)})"
         inner = " ".join(c.to_sexp() for c in self.children)
         return f"({self.kind} {inner})"
+
+
+@dataclass
+class ChannelBlock:
+    start_line: int
+    end_line: int
+    start_pos: int
+    end_pos: int
+    channel: str  # "tapped" | "voice"
+    reason: str   # "default" | "explicit_tapped" | "explicit_voice" | "prefix_empty_paren" | "voice_cue"
+    prefix_empty_paren_pos: Optional[int] = None
+
+
+@dataclass
+class SpokenSpell:
+    line: int
+    col: int
+    text: str
+    marker: str
+
+
+@dataclass
+class LintResult:
+    root: Node
+    diagnostics: List[Diagnostic]
+    channels: List[ChannelBlock]
+    spoken_spells: List[SpokenSpell]
+    policy: str = "soft-warn"
+    blocking: bool = False
 
 
 def load_registered_charms(charms_path: Path = DEFAULT_CHARMS_PATH) -> List[str]:
@@ -169,6 +225,126 @@ def _in_code_fence_lines(lines: Sequence[str]) -> List[bool]:
         else:
             flags.append(in_fence)
     return flags
+
+
+def _segment_channels(
+    text: str,
+    lines: Sequence[str],
+    fence_flags: Sequence[bool],
+    channel_override: str = "auto",
+) -> Tuple[List[ChannelBlock], List[str]]:
+    """Pass 0: segment paragraph blocks into `tapped` vs `voice` channels."""
+    line_channels = ["tapped"] * len(lines)
+    blocks: List[ChannelBlock] = []
+
+    line_starts: List[int] = []
+    off = 0
+    for ln in lines:
+        line_starts.append(off)
+        off += len(ln) + 1
+
+    raw_spans: List[Tuple[int, int]] = []
+    cur_start: Optional[int] = None
+    for idx, ln in enumerate(lines):
+        is_skip = fence_flags[idx] or not ln.strip() or ln.lstrip().startswith(">")
+        if is_skip:
+            if cur_start is not None:
+                raw_spans.append((cur_start, idx - 1))
+                cur_start = None
+        else:
+            if cur_start is None:
+                cur_start = idx
+    if cur_start is not None:
+        raw_spans.append((cur_start, len(lines) - 1))
+
+    for s_idx, e_idx in raw_spans:
+        s_pos = line_starts[s_idx]
+        e_pos = line_starts[e_idx] + len(lines[e_idx])
+        block_text = text[s_pos:e_pos]
+        pm = PREFIX_EMPTY_PAREN_RE.match(block_text)
+        prefix_pos: Optional[int] = None
+
+        if channel_override == "tapped":
+            ch, reason = "tapped", "explicit_tapped"
+        elif channel_override == "voice":
+            ch, reason = "voice", "explicit_voice"
+            if pm:
+                prefix_pos = s_pos + len(pm.group(1))
+        else:
+            if pm:
+                ch, reason = "voice", "prefix_empty_paren"
+                prefix_pos = s_pos + len(pm.group(1))
+            elif VOICE_CUE_RE.search(block_text):
+                ch, reason = "voice", "voice_cue"
+            else:
+                ch, reason = "tapped", "default"
+
+        blocks.append(
+            ChannelBlock(
+                start_line=s_idx + 1,
+                end_line=e_idx + 1,
+                start_pos=s_pos,
+                end_pos=e_pos,
+                channel=ch,
+                reason=reason,
+                prefix_empty_paren_pos=prefix_pos,
+            )
+        )
+        for li in range(s_idx, e_idx + 1):
+            line_channels[li] = ch
+
+    return blocks, line_channels
+
+
+def _extract_spoken_spells(text: str, block: ChannelBlock) -> List[SpokenSpell]:
+    """Extract spoken spell bodies closed by 'end spell' inside a voice block."""
+    block_text = text[block.start_pos : block.end_pos]
+    spells: List[SpokenSpell] = []
+    search_floor = 0
+    for end_m in SPOKEN_END_SPELL_RE.finditer(block_text):
+        prefix = block_text[search_floor : end_m.start()]
+        starts = list(SPOKEN_START_SPELL_RE.finditer(prefix))
+        if starts:
+            rel_start = search_floor + starts[-1].end()
+            raw_body = prefix[starts[-1].end() :]
+        else:
+            p = prefix.rstrip()
+            lead_m = re.match(r"^\s*(?:\(\)|[(])\s*", p)
+            lead_skip = lead_m.end() if lead_m else 0
+            p_clean = p[lead_skip:]
+            breaks = list(re.finditer(r"[.!?]\s+", p_clean[:-1] if len(p_clean) > 1 else ""))
+            if breaks:
+                rel_start = search_floor + lead_skip + breaks[-1].end()
+                raw_body = p_clean[breaks[-1].end() :]
+            else:
+                rel_start = search_floor + lead_skip
+                raw_body = p_clean
+        body = raw_body.strip()
+        if body:
+            lead_ws = len(raw_body) - len(raw_body.lstrip())
+            ln, col = _line_col(text, block.start_pos + rel_start + lead_ws)
+            spells.append(SpokenSpell(line=ln, col=col, text=body, marker=end_m.group(0).strip()))
+        search_floor = end_m.end()
+    return spells
+
+
+def _clip_source_line(
+    src: str, col: int, span_len: int, max_width: int = 100
+) -> Tuple[str, int, int]:
+    """Return (display_line, caret_col_0based, caret_len) clipped cleanly around col."""
+    idx = max(0, col - 1)
+    if len(src) <= max_width:
+        return src, idx, max(1, min(span_len, max(1, len(src) - idx)))
+    left = max(0, idx - 20)
+    right = min(len(src), left + max_width)
+    if right == len(src):
+        left = max(0, right - max_width)
+    prefix = "…" if left > 0 else ""
+    suffix = "…" if right < len(src) else ""
+    snippet = prefix + src[left:right] + suffix
+    caret_pos = len(prefix) + (idx - left)
+    caret_len = max(1, min(span_len, len(snippet) - caret_pos))
+    return snippet, caret_pos, caret_len
 
 
 def _check_single_star_emphasis(
@@ -242,11 +418,12 @@ def _check_single_star_emphasis(
         )
 
 
-def lint_utterance(
+def analyze_utterance(
     raw_text: str,
     registered_charms: Optional[Sequence[str]] = None,
-) -> Tuple[Node, List[Diagnostic]]:
-    """Parse an utterance into a rough AST and collect static E1xx errors & W2xx warnings."""
+    channel: str = "auto",
+) -> LintResult:
+    """Parse an utterance into a rough AST with channel segmentation, spoken spells, and E1xx/W2xx diagnostics."""
     text = strip_attached_metadata(raw_text)
     charms = list(
         registered_charms if registered_charms is not None else load_registered_charms()
@@ -258,6 +435,31 @@ def lint_utterance(
 
     lines = text.splitlines()
     fence_flags = _in_code_fence_lines(lines)
+
+    # ---- PASS 0: Segment paragraph blocks into tapped vs. voice channels ----
+    blocks, line_channels = _segment_channels(text, lines, fence_flags, channel_override=channel)
+    prefix_paren_blocks: Dict[int, ChannelBlock] = {
+        b.prefix_empty_paren_pos: b
+        for b in blocks
+        if b.prefix_empty_paren_pos is not None
+    }
+    voice_containers: Dict[int, Node] = {}
+    for blk in blocks:
+        if blk.channel == "voice" and blk.prefix_empty_paren_pos is None:
+            vnode = Node(
+                "voice_block",
+                text[blk.start_pos : blk.end_pos].strip(),
+                blk.start_line,
+                1,
+                channel="voice",
+            )
+            root.children.append(vnode)
+            voice_containers[blk.start_pos] = vnode
+
+    def _channel_at(line_no: int) -> str:
+        if 1 <= line_no <= len(line_channels):
+            return line_channels[line_no - 1]
+        return "tapped"
 
     # Build a masked copy for delimiter scanning:
     # - Skip quoted `> ...` lines and fenced code blocks (quoted text belongs to the prior speaker!)
@@ -277,14 +479,49 @@ def lint_utterance(
         pos += ln_len + 1  # +1 for '\n'
     scan = "".join(scan_chars)
 
-    # ---- PASS 1: Strict LIFO paired-delimiter stack parser (E101, E102, E103, E104, E106) ----
+    # ---- PASS 1: Strict LIFO paired-delimiter stack parser (E101, E102, E103, E104, E106, W208) ----
     # Track explicit open frames: (opener, closer, kind, start_pos, node)
     stack: List[Tuple[str, str, str, int, Node]] = []
     closed_nodes: List[Tuple[int, int, Node]] = []
 
+    def _attach_node(node_pos: int, node: Node) -> None:
+        if stack:
+            stack[-1][4].children.append(node)
+            return
+        for blk in blocks:
+            if blk.start_pos <= node_pos <= blk.end_pos and blk.start_pos in voice_containers:
+                voice_containers[blk.start_pos].children.append(node)
+                return
+        root.children.append(node)
+
     i = 0
     n = len(scan)
     while i < n:
+        # Prefix `() <prose>` dictation-outside-parens recovery (W208 instead of E103)
+        if i in prefix_paren_blocks:
+            blk = prefix_paren_blocks[i]
+            ln, col = _line_col(text, i)
+            recovered = text[i + 2 : blk.end_pos].strip()
+            vnode = Node("voice_aside", recovered, ln, col, channel="voice")
+            root.children.append(vnode)
+            voice_containers[blk.start_pos] = vnode
+            diags.append(
+                Diagnostic(
+                    code="W208",
+                    severity="warning",
+                    phase="disambiguate",
+                    line=ln,
+                    col=col,
+                    span="()",
+                    message="Dictated text landed outside prefix `()` — recovered following paragraph as a voice-transcribed aside",
+                    suggestion="Place aside text inside `(...)` if tapping, or keep prefix `()` as a shorthand voice-rant marker",
+                    channel="voice",
+                    blocking=False,
+                )
+            )
+            i += 2
+            continue
+
         # Check triple brackets [[[ -> E106
         if scan.startswith("[[[", i):
             ln, col = _line_col(text, i)
@@ -307,11 +544,8 @@ def lint_utterance(
         if scan.startswith("[[]]", i) or scan.startswith("(())", i):
             lit = scan[i : i + 4]
             ln, col = _line_col(text, i)
-            node = Node("form_literal", lit, ln, col)
-            if stack:
-                stack[-1][4].children.append(node)
-            else:
-                root.children.append(node)
+            node = Node("form_literal", lit, ln, col, channel=_channel_at(ln))
+            _attach_node(i, node)
             closed_nodes.append((i, i + 4, node))
             # Check whether surrounding line is a meta mention or an execution slot
             line_text = lines[ln - 1]
@@ -355,14 +589,12 @@ def lint_utterance(
             opener, closer, kind, start_pos, node = stack.pop()
             inner = text[start_pos + len(opener) : i]
             node.text = inner
+            node.channel = _channel_at(node.line)
             end_pos = i + len(closer)
-            if stack:
-                stack[-1][4].children.append(node)
-            else:
-                root.children.append(node)
+            _attach_node(start_pos, node)
             closed_nodes.append((start_pos, end_pos, node))
 
-            # Empty () check
+            # Empty () check (mid-line or lone empty () remains E103, soft-warn)
             if kind == "paren" and inner.strip() == "":
                 diags.append(
                     Diagnostic(
@@ -439,12 +671,12 @@ def lint_utterance(
                             col=node.col,
                             span=text[start_pos:end_pos],
                             message=f"Charm `[[{inner.strip()}]]` is already defined in charms.md",
-                            suggestion=f"Use bare `{inner.strip()}` to call it, or include an amendment if intentionally updating its definition",
+                            suggestion=f"Use bare `{inner.strip()}` to call it, or keep `[[{inner.strip()}]]` to refine its definition on this draft",
                         )
                     )
 
-            # Double-paren attachment / trailing-space lint (W201)
-            if kind == "double_paren":
+            # Double-paren attachment / trailing-space lint (W201, tapped-only)
+            if kind == "double_paren" and _channel_at(node.line) == "tapped":
                 if inner.endswith(" ") or inner.startswith(" "):
                     diags.append(
                         Diagnostic(
@@ -564,14 +796,12 @@ def lint_utterance(
             if stack and stack[-1][0] == '"':
                 op, cl, kind, start_pos, node = stack.pop()
                 node.text = text[start_pos + 1 : i]
-                if stack:
-                    stack[-1][4].children.append(node)
-                else:
-                    root.children.append(node)
+                node.channel = _channel_at(node.line)
+                _attach_node(start_pos, node)
                 closed_nodes.append((start_pos, i + 1, node))
             else:
                 ln, col = _line_col(text, i)
-                stack.append(('"', '"', "quote", i, Node("mention", "", ln, col)))
+                stack.append(('"', '"', "quote", i, Node("mention", "", ln, col, channel=_channel_at(ln))))
             i += 1
             continue
 
@@ -593,7 +823,19 @@ def lint_utterance(
             )
         )
 
-    # ---- PASS 2: Line-level & clause-level operators (E105, E107, E108, E109, W201..W206) ----
+    # Extract spoken spells closed by "end spell" inside voice-channel blocks
+    spoken_spells: List[SpokenSpell] = []
+    for blk in blocks:
+        if blk.channel == "voice":
+            extracted = _extract_spoken_spells(text, blk)
+            spoken_spells.extend(extracted)
+            container = voice_containers.get(blk.start_pos, root)
+            for sp in extracted:
+                container.children.append(
+                    Node("spoken_spell", sp.text, sp.line, sp.col, channel="voice")
+                )
+
+    # ---- PASS 2: Line-level & clause-level operators (E105, E107, E108, E109, W201..W209) ----
     # Precompute bracketed/quoted character spans so we don't fire bare-charm warnings inside [[...]] or "..."
     in_charm_or_mention = [False] * len(text)
     for sp, ep, nd in closed_nodes:
@@ -604,6 +846,7 @@ def lint_utterance(
     char_offset = 0
     for idx, ln in enumerate(lines):
         line_no = idx + 1
+        ch = line_channels[idx]
         stripped = ln.strip()
         if fence_flags[idx] or stripped.startswith(">") or not stripped:
             char_offset += len(ln) + 1
@@ -662,119 +905,135 @@ def lint_utterance(
                     )
                 )
 
-        # Broken auxiliary collisions (`could to`) -> E109
+        # Broken auxiliary collisions (`could to`): E109 in tapped, W209 in voice
         for bm in BROKEN_AUX_RE.finditer(ln):
-            diags.append(
-                Diagnostic(
-                    code="E109",
-                    severity="error",
-                    phase="syntax",
-                    line=line_no,
-                    col=bm.start() + 1,
-                    span=bm.group(0),
-                    message=f"Missing verb in `{bm.group(0)}` — broken auxiliary-to-infinitive sequence",
-                    suggestion=f"Supply the missing verb (e.g. `{bm.group(0).split()[0]} use to`)",
-                )
-            )
-
-        # Lexical / spelling ambiguities (W206)
-        for pat, desc in LEXICAL_AMBIGUITY_PATTERNS:
-            for lm in pat.finditer(ln):
+            if ch == "tapped":
                 diags.append(
                     Diagnostic(
-                        code="W206",
+                        code="E109",
+                        severity="error",
+                        phase="syntax",
+                        line=line_no,
+                        col=bm.start() + 1,
+                        span=bm.group(0),
+                        message=f"Missing verb in `{bm.group(0)}` — broken auxiliary-to-infinitive sequence",
+                        suggestion=f"Supply the missing verb (e.g. `{bm.group(0).split()[0]} use to`)",
+                    )
+                )
+            else:
+                diags.append(
+                    Diagnostic(
+                        code="W209",
                         severity="warning",
                         phase="disambiguate",
                         line=line_no,
-                        col=lm.start() + 1,
-                        span=lm.group(0),
-                        message=f"Lexical ambiguity on `{lm.group(0)}`: {desc}",
+                        col=bm.start() + 1,
+                        span=bm.group(0),
+                        message=f"Voice-channel dictation slip on `{bm.group(0)}` — tolerated without halting",
+                        suggestion=f"Intended `{bm.group(0).split()[0]} use to` (if tapped)",
                     )
                 )
 
-        # Unparenthesized multi-verb / preposition chain (W202)
-        if not any(tok in ln for tok in ("((", "))", "[[", "]]", "(", ")", ":", ",", " - ", " — ")):
-            chain_hits = CHAIN_LINK_RE.findall(ln)
-            if len(chain_hits) >= 4 and len(ln.split()) >= 14:
-                diags.append(
-                    Diagnostic(
-                        code="W202",
-                        severity="warning",
-                        phase="disambiguate",
-                        line=line_no,
-                        col=1,
-                        span=ln[:72] + ("…" if len(ln) > 72 else ""),
-                        message=f"Unparenthesized chain with {len(chain_hits)} nested verb/preposition links ({', '.join(chain_hits[:4])}) — multiple Lisp groupings compete",
-                        suggestion="Add `((...))` or line breaks if you want one grouping locked",
-                    )
-                )
-
-        # Unhandled completion hole `…` / `...` (W205)
-        # Skip `.... ....` opening double-take and `[[...]]`
-        if re.search(r"(?:…|\.\.\.)\s*$", stripped) and not stripped.startswith("...."):
-            if not stripped.endswith("))") and not stripped.endswith("]]"):
-                diags.append(
-                    Diagnostic(
-                        code="W205",
-                        severity="warning",
-                        phase="disambiguate",
-                        line=line_no,
-                        col=len(ln) - 1,
-                        span=stripped[-24:],
-                        message="Trailing completion hole `…` with no following fill-handler",
-                        suggestion="Add an explicit handler (e.g. `… explain what you see`) or finish the clause",
-                    )
-                )
-        elif re.search(r"(?:…|\.\.\.)\s+[A-Z]", ln) and not HOLE_HANDLER_RE.search(ln):
-            hm = re.search(r"(?:…|\.\.\.)\s+[A-Z]", ln)
-            if hm and not ln.lstrip().startswith("..."):
-                diags.append(
-                    Diagnostic(
-                        code="W205",
-                        severity="warning",
-                        phase="disambiguate",
-                        line=line_no,
-                        col=hm.start() + 1,
-                        span=ln[max(0, hm.start() - 16) : min(len(ln), hm.end() + 16)],
-                        message="Mid-sentence completion hole `…` pivots directly to a new sentence without a handler",
-                        suggestion="Check whether you meant the reader to fill the hole before answering what follows",
-                    )
-                )
-
-        # Bare registered charm collision check (W204)
-        for cname in charms:
-            if cname in ("...", "…"):
-                continue
-            cpat = re.compile(rf"\b{re.escape(cname)}\b", re.IGNORECASE)
-            for cm in cpat.finditer(ln):
-                abs_pos = char_offset + cm.start()
-                if abs_pos < len(in_charm_or_mention) and in_charm_or_mention[abs_pos]:
-                    continue
-                before = ln[: cm.start()]
-                after = ln[cm.end() :]
-                # Clear command invocation patterns (`sleep on`, `use charm on`) -> not a collision
-                if re.match(r"^\s+on\b", after, re.IGNORECASE):
-                    continue
-                if re.search(r"\buse\s+$", before, re.IGNORECASE):
-                    continue
-                # Clear meta-discussion (`more about sleep`, `word love`) -> suggest quotes if strict
-                if META_MENTION_BEFORE_RE.search(before):
+        # Tapped-only lexical, chain, hole, and bare-charm-in-prose checks (quiet in voice spans)
+        if ch == "tapped":
+            # Lexical / spelling ambiguities (W206)
+            for pat, desc in LEXICAL_AMBIGUITY_PATTERNS:
+                for lm in pat.finditer(ln):
                     diags.append(
                         Diagnostic(
-                            code="W204",
+                            code="W206",
                             severity="warning",
                             phase="disambiguate",
                             line=line_no,
-                            col=cm.start() + 1,
-                            span=cm.group(0),
-                            message=f"Bare charm `{cname}` used in prose/mention position (not an invocation)",
-                            suggestion=f'Wrap as `"{cm.group(0)}"` if you want an unambiguous mention instead of a bare charm call',
+                            col=lm.start() + 1,
+                            span=lm.group(0),
+                            message=f"Lexical ambiguity on `{lm.group(0)}`: {desc}",
                         )
                     )
 
+            # Unparenthesized multi-verb / preposition chain (W202)
+            if not any(tok in ln for tok in ("((", "))", "[[", "]]", "(", ")", ":", ",", " - ", " — ")):
+                chain_hits = CHAIN_LINK_RE.findall(ln)
+                if len(chain_hits) >= 4 and len(ln.split()) >= 14:
+                    diags.append(
+                        Diagnostic(
+                            code="W202",
+                            severity="warning",
+                            phase="disambiguate",
+                            line=line_no,
+                            col=1,
+                            span=ln[:72] + ("…" if len(ln) > 72 else ""),
+                            message=f"Unparenthesized chain with {len(chain_hits)} nested verb/preposition links ({', '.join(chain_hits[:4])}) — multiple Lisp groupings compete",
+                            suggestion="Add `((...))` or line breaks if you want one grouping locked",
+                        )
+                    )
+
+            # Unhandled completion hole `…` / `...` (W205)
+            # Skip `.... ....` opening double-take and `[[...]]`
+            if re.search(r"(?:…|\.\.\.)\s*$", stripped) and not stripped.startswith("...."):
+                if not stripped.endswith("))") and not stripped.endswith("]]"):
+                    diags.append(
+                        Diagnostic(
+                            code="W205",
+                            severity="warning",
+                            phase="disambiguate",
+                            line=line_no,
+                            col=len(ln) - 1,
+                            span=stripped[-24:],
+                            message="Trailing completion hole `…` with no following fill-handler",
+                            suggestion="Add an explicit handler (e.g. `… explain what you see`) or finish the clause",
+                        )
+                    )
+            elif re.search(r"(?:…|\.\.\.)\s+[A-Z]", ln) and not HOLE_HANDLER_RE.search(ln):
+                hm = re.search(r"(?:…|\.\.\.)\s+[A-Z]", ln)
+                if hm and not ln.lstrip().startswith("..."):
+                    diags.append(
+                        Diagnostic(
+                            code="W205",
+                            severity="warning",
+                            phase="disambiguate",
+                            line=line_no,
+                            col=hm.start() + 1,
+                            span=ln[max(0, hm.start() - 16) : min(len(ln), hm.end() + 16)],
+                            message="Mid-sentence completion hole `…` pivots directly to a new sentence without a handler",
+                            suggestion="Check whether you meant the reader to fill the hole before answering what follows",
+                        )
+                    )
+
+            # Bare registered charm collision check (W204)
+            for cname in charms:
+                if cname in ("...", "…"):
+                    continue
+                cpat = re.compile(rf"\b{re.escape(cname)}\b", re.IGNORECASE)
+                for cm in cpat.finditer(ln):
+                    abs_pos = char_offset + cm.start()
+                    if abs_pos < len(in_charm_or_mention) and in_charm_or_mention[abs_pos]:
+                        continue
+                    before = ln[: cm.start()]
+                    after = ln[cm.end() :]
+                    # Clear command invocation patterns (`sleep on`, `use charm on`) -> not a collision
+                    if re.match(r"^\s+on\b", after, re.IGNORECASE):
+                        continue
+                    if re.search(r"\buse\s+$", before, re.IGNORECASE):
+                        continue
+                    # Clear meta-discussion (`more about sleep`, `word love`) -> suggest quotes if strict
+                    if META_MENTION_BEFORE_RE.search(before):
+                        diags.append(
+                            Diagnostic(
+                                code="W204",
+                                severity="warning",
+                                phase="disambiguate",
+                                line=line_no,
+                                col=cm.start() + 1,
+                                span=cm.group(0),
+                                message=f"Bare charm `{cname}` used in prose/mention position (not an invocation)",
+                                suggestion=f'Wrap as `"{cm.group(0)}"` if you want an unambiguous mention instead of a bare charm call',
+                            )
+                        )
+
         char_offset += len(ln) + 1
 
-    # Check truncated final sentence (E109)
+    # Check truncated final sentence (E109 in tapped, W209 in voice)
     non_empty_lines = [
         (idx + 1, ln)
         for idx, ln in enumerate(lines)
@@ -784,25 +1043,67 @@ def lint_utterance(
         last_no, last_ln = non_empty_lines[-1]
         tm = TRUNCATED_TAIL_RE.search(last_ln.rstrip())
         if tm:
-            diags.append(
-                Diagnostic(
-                    code="E109",
-                    severity="error",
-                    phase="syntax",
-                    line=last_no,
-                    col=tm.start() + 1,
-                    span=tm.group(0),
-                    message=f"Truncated clause ending on `{tm.group(0).strip()}` with no completing verb/object",
-                    suggestion="Complete the trailing clause (or terminate with `…` if deliberately open)",
+            last_ch = _channel_at(last_no)
+            if last_ch == "tapped":
+                diags.append(
+                    Diagnostic(
+                        code="E109",
+                        severity="error",
+                        phase="syntax",
+                        line=last_no,
+                        col=tm.start() + 1,
+                        span=tm.group(0),
+                        message=f"Truncated clause ending on `{tm.group(0).strip()}` with no completing verb/object",
+                        suggestion="Complete the trailing clause (or terminate with `…` if deliberately open)",
+                    )
                 )
-            )
+            else:
+                diags.append(
+                    Diagnostic(
+                        code="W209",
+                        severity="warning",
+                        phase="disambiguate",
+                        line=last_no,
+                        col=tm.start() + 1,
+                        span=tm.group(0),
+                        message=f"Voice-channel trail-off on `{tm.group(0).strip()}` — tolerated as dictation",
+                        suggestion="Finish the trailing phrase if something was cut off",
+                    )
+                )
+
+    for d in diags:
+        d.channel = _channel_at(d.line)
+        d.blocking = False
 
     # Sort diagnostics by line, col, severity (errors first)
     diags.sort(key=lambda d: (d.line, d.col, 0 if d.severity == "error" else 1, d.code))
-    return root, diags
+    return LintResult(
+        root=root,
+        diagnostics=diags,
+        channels=blocks,
+        spoken_spells=spoken_spells,
+        policy="soft-warn",
+        blocking=False,
+    )
 
 
-def format_report(text: str, root: Node, diags: Sequence[Diagnostic], show_ast: bool = False) -> str:
+def lint_utterance(
+    raw_text: str,
+    registered_charms: Optional[Sequence[str]] = None,
+    channel: str = "auto",
+) -> Tuple[Node, List[Diagnostic]]:
+    """Backwards-compatible wrapper returning (AST root, diagnostics)."""
+    res = analyze_utterance(raw_text, registered_charms=registered_charms, channel=channel)
+    return res.root, res.diagnostics
+
+
+def format_report(
+    text: str,
+    root: Node,
+    diags: Sequence[Diagnostic],
+    show_ast: bool = False,
+    strict: bool = False,
+) -> str:
     lines = strip_attached_metadata(text).splitlines()
     out: List[str] = []
     if show_ast:
@@ -812,14 +1113,18 @@ def format_report(text: str, root: Node, diags: Sequence[Diagnostic], show_ast: 
     if not diags:
         out.append("OK: 0 syntax errors, 0 parse warnings (ready for Phase 3 Bind & Phase 4 Eval)")
         return "\n".join(out)
-    out.append(f"RESULT: {len(errors)} syntax error(s), {len(warns)} parse warning(s)")
+    mode = "STRICT" if strict else "SOFT-WARN (non-blocking)"
+    suffix = "" if (strict and errors) else " — proceeding with best-effort parse"
+    out.append(f"{mode}: {len(errors)} syntax error(s), {len(warns)} warning(s){suffix}")
     for d in diags:
-        tag = "ERROR" if d.severity == "error" else "WARN "
-        out.append(f"  [{tag} {d.code}] L{d.line}:{d.col} — {d.message}")
+        tag = "SYNTAX" if d.severity == "error" else "WARN  "
+        ch_suffix = f" ({d.channel})" if d.channel == "voice" else ""
+        out.append(f"  [{tag} {d.code}] L{d.line}:{d.col}{ch_suffix} — {d.message}")
         if 1 <= d.line <= len(lines):
             src = lines[d.line - 1]
-            out.append(f"    | {src}")
-            caret = " " * max(0, d.col - 1) + "^" * max(1, min(len(d.span), len(src) - d.col + 1))
+            snippet, caret_col, caret_len = _clip_source_line(src, d.col, len(d.span))
+            out.append(f"    | {snippet}")
+            caret = " " * caret_col + "^" * caret_len
             out.append(f"    | {caret}")
         if d.suggestion:
             out.append(f"    = fix: {d.suggestion}")
@@ -834,6 +1139,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ast", action="store_true", help="Print S-expression AST")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     parser.add_argument(
+        "--channel",
+        choices=["auto", "tapped", "voice"],
+        default="auto",
+        help="Input channel mode (default: auto-detect tapped vs voice blocks)",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit 1 on E1xx syntax errors (default: exit 0 soft-warn per [[warn]])",
+    )
+    parser.add_argument(
         "--charms-file",
         type=Path,
         default=DEFAULT_CHARMS_PATH,
@@ -842,22 +1158,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     raw = args.text if args.text is not None else sys.stdin.read()
     charms = load_registered_charms(args.charms_file)
-    root, diags = lint_utterance(raw, charms)
+    res = analyze_utterance(raw, charms, channel=args.channel)
+    errors = [d for d in res.diagnostics if d.severity == "error"]
+    blocking = bool(args.strict and errors)
     if args.json:
         print(
             json.dumps(
                 {
-                    "ast": root.to_sexp(),
-                    "errors": [asdict(d) for d in diags if d.severity == "error"],
-                    "warnings": [asdict(d) for d in diags if d.severity == "warning"],
+                    "policy": "strict" if args.strict else res.policy,
+                    "blocking": blocking,
+                    "ast": res.root.to_sexp(),
+                    "channels": [asdict(c) for c in res.channels],
+                    "spoken_spells": [asdict(s) for s in res.spoken_spells],
+                    "errors": [asdict(d) for d in errors],
+                    "warnings": [asdict(d) for d in res.diagnostics if d.severity == "warning"],
                 },
                 indent=2,
                 ensure_ascii=False,
             )
         )
     else:
-        print(format_report(raw, root, diags, show_ast=args.ast))
-    return 1 if any(d.severity == "error" for d in diags) else 0
+        print(format_report(raw, res.root, res.diagnostics, show_ast=args.ast, strict=args.strict))
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":

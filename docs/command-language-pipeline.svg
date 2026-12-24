@@ -1,28 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1120" width="720" height="1120" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif">
-<title>Command Language: Syntax Errors vs Runtime Errors</title>
+<title>Command Language: Syntax Errors vs Runtime Errors (v0.2)</title>
 <rect width="720" height="1120" fill="#191919"/>
 <text x="36" y="60" font-size="32" font-weight="600" fill="#efefef">Syntax errors vs. runtime errors</text>
-<text x="36" y="94" font-size="19.5" fill="#9c9c9c">Four phases from raw utterance to execution (v0.1 draft spec)</text>
-<text x="36" y="142" font-size="14.5" letter-spacing="1.4" font-weight="600" fill="#338ced">STATIC · CHECKABLE FROM TEXT + CHARM NAMES ALONE</text>
+<text x="36" y="94" font-size="19.5" fill="#9c9c9c">Four phases from utterance to execution (v0.2 · soft-warn &amp; channels)</text>
+<text x="36" y="142" font-size="14.5" letter-spacing="1.4" font-weight="600" fill="#338ced">STATIC · CHECKABLE FROM TEXT + CHANNEL TAGS + CHARM NAMES</text>
 <line x1="36" y1="154" x2="684" y2="154" stroke="#338ced" stroke-width="1" stroke-opacity="0.6"/>
 <rect x="36" y="172" width="648" height="186" rx="12" fill="#1b2633" stroke="#338ced" stroke-width="1.4"/>
 <rect x="54" y="190" width="84" height="30" rx="7" fill="#1e3a5c" stroke="#338ced" stroke-width="1"/>
 <text x="96" y="211" font-size="16" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">E1xx</text>
-<text x="154" y="211" font-size="21" font-weight="600" fill="#efefef">Syntax Errors</text>
+<text x="154" y="211" font-size="21" font-weight="600" fill="#efefef">Syntax Errors (Soft-Warn)</text>
 <text x="666" y="210" font-size="13.5" font-weight="600" letter-spacing="1" text-anchor="end" fill="#9c9c9c">PHASE 1</text>
-<text x="54" y="246" font-size="17" fill="#e5e5e5">Ill-formed tree — flag BEFORE running any tool.</text>
-<text x="54" y="277" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E101 unclosed (( / [[ / !!   ·   E102 crossing (( [[ )) ]]</text>
-<text x="54" y="300" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E103 empty [[]] call   ·   E104 !!~~contradict~~!!   ·   E109 truncated tail</text>
-<text x="54" y="334" font-size="15.5" fill="#9c9c9c">Last night:  “...I could to very specifically”  ·  “...and I intend to”</text>
+<text x="54" y="246" font-size="17" fill="#e5e5e5">Ill-formed tree — warn softly + recover parse (do not stop).</text>
+<text x="54" y="277" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E101 unclosed (( / [[ / !!   ·   E102 crossing (( [[ )) ]]</text>
+<text x="54" y="300" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">E103 inline empty () / [[]]  ·   E104 !!~~contradict~~!!  ·  E109 tapped tail</text>
+<text x="54" y="334" font-size="15.5" fill="#9c9c9c">warn spell:  “Tell the user but do not stop them.”  (pause only on R404)</text>
 <rect x="36" y="378" width="648" height="186" rx="12" fill="#222222" stroke="#525252" stroke-width="1.4"/>
 <rect x="54" y="396" width="84" height="30" rx="7" fill="#2e2e2e" stroke="#525252" stroke-width="1"/>
 <text x="96" y="417" font-size="16" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">W2xx</text>
-<text x="154" y="417" font-size="21" font-weight="600" fill="#efefef">Parse Ambiguities &amp; Lexical Warnings</text>
+<text x="154" y="417" font-size="21" font-weight="600" fill="#efefef">Parse &amp; Channel Warnings</text>
 <text x="666" y="416" font-size="13.5" font-weight="600" letter-spacing="1" text-anchor="end" fill="#9c9c9c">PHASE 2</text>
-<text x="54" y="452" font-size="17" fill="#e5e5e5">Valid tree, but two parses compete or a token looks like a slip.</text>
-<text x="54" y="483" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">W201 attachment  ·  W202 long bare chain  ·  W203 long [[...]]</text>
-<text x="54" y="506" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">W204 bare charm in prose   ·   W205 unhandled …   ·   W206 spelling slip</text>
-<text x="54" y="540" font-size="15.5" fill="#9c9c9c">Last night:  “more about sleep”  ·  5:41 AM 7-link chain</text>
+<text x="54" y="452" font-size="17" fill="#e5e5e5">Valid tree — competing parses, tapped slips, or voice recovery.</text>
+<text x="54" y="483" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">W201–W206 tapped-only (attach, chain, prose charm, spelling)</text>
+<text x="54" y="506" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#b8c4d0">W207 redeclare  ·  W208 prefix () voice aside  ·  W209 voice slip</text>
+<text x="54" y="540" font-size="15.5" fill="#9c9c9c">2026-12-24:  “() What follows… voice rant”  →  W208 + “end spell”</text>
 <text x="36" y="618" font-size="14.5" letter-spacing="1.4" font-weight="600" fill="#9c9c9c">DYNAMIC · VALID SYNTAX, RESOLVED &amp; RUN AGAINST THE WORLD</text>
 <line x1="36" y1="630" x2="684" y2="630" stroke="#474747" stroke-width="1"/>
 <rect x="36" y="648" width="648" height="186" rx="12" fill="#202020" stroke="#424242" stroke-width="1.2"/>
@@ -30,18 +30,18 @@
 <text x="96" y="687" font-size="16" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">B3xx</text>
 <text x="154" y="687" font-size="21" font-weight="600" fill="#efefef">Binding &amp; Context Errors</text>
 <text x="666" y="686" font-size="13.5" font-weight="600" letter-spacing="1" text-anchor="end" fill="#9c9c9c">PHASE 3</text>
-<text x="54" y="722" font-size="17" fill="#d8d8d8">Syntax is valid; context cannot bind a target, interval, or charm body.</text>
-<text x="54" y="753" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">B301 unbound This / **that**  ·  B302 missing interval / target</text>
-<text x="54" y="776" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">B303 Open charm in charms.md   ·   B304 unreachable off-Mac thread</text>
-<text x="54" y="810" font-size="15.5" fill="#9c9c9c">Last night:  “love” marked Open  ·  “sleep” undefined at 4:53 AM</text>
+<text x="54" y="722" font-size="17" fill="#d8d8d8">Syntax is valid; context cannot bind target, interval, or charm body.</text>
+<text x="54" y="753" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">B301 unbound This / **that**  ·  B302 missing interval / target</text>
+<text x="54" y="776" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">B303 Open charm  ·  B304 unreachable thread  (new [[...]] draft-created)</text>
+<text x="54" y="810" font-size="15.5" fill="#9c9c9c">Draft-and-clarify:  create initial def now &amp; display back on next draft</text>
 <rect x="36" y="854" width="648" height="186" rx="12" fill="#202020" stroke="#424242" stroke-width="1.2"/>
 <rect x="54" y="872" width="84" height="30" rx="7" fill="#2b2b2b" stroke="#424242" stroke-width="1"/>
 <text x="96" y="893" font-size="16" font-weight="700" text-anchor="middle" font-family="'SF Mono', Menlo, monospace" fill="#efefef">R4xx</text>
 <text x="154" y="893" font-size="21" font-weight="600" fill="#efefef">Runtime Errors</text>
 <text x="666" y="892" font-size="13.5" font-weight="600" letter-spacing="1" text-anchor="end" fill="#9c9c9c">PHASE 4</text>
-<text x="54" y="928" font-size="17" fill="#d8d8d8">Bound plan failed during execution, I/O, or postcondition check.</text>
-<text x="54" y="959" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">R401 hidden prompt / mode hijack   ·   R402 blocked DB / offline / restart</text>
-<text x="54" y="982" font-size="14.5" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">R403 failed postcondition (“15”)   ·   R404 human-only gate (buy / delete)</text>
-<text x="54" y="1016" font-size="15.5" fill="#9c9c9c">Last night:  Apple Photos blocked  ·  iPad cloud offline  ·  Chat Mode hijack</text>
-<text x="36" y="1090" font-size="15.5" fill="#888888">Prototype checker: ~/Developer/harness/tools/charm-lint/charm_lint.py (58 real turns checked).</text>
+<text x="54" y="928" font-size="17" fill="#d8d8d8">Bound plan failed during execution, I/O, or order completion.</text>
+<text x="54" y="959" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">R401 mode hijack  ·  R402 I/O blocked  ·  R403 assert  ·  R404 human gate</text>
+<text x="54" y="982" font-size="14" font-family="'SF Mono', Menlo, monospace" fill="#a8a8a8">R405 tool/build fail  ·  R406 incomplete order  ·  R407 said again</text>
+<text x="54" y="1016" font-size="15.5" fill="#9c9c9c">Only R404 / destructive ambiguity pauses; never mislabel as syntax</text>
+<text x="36" y="1090" font-size="15" fill="#888888">Checker: ~/Developer/harness/tools/charm-lint/charm_lint.py (--channel, soft-warn default).</text>
 </svg>

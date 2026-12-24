@@ -1,9 +1,11 @@
-# Command Language Specification (v0.1 Draft)
+# Command Language Specification (v0.2 Draft)
 
-> **Status:** Working v0.1 skeleton — built so Derek can test real syntax
-> diagnostics and mold remaining definitions (including `sleep`) onto a
-> concrete structure. This document is **not** loaded on Turn 1; Turn-1 rules
-> stay in `rules/working-with-derek.md` and live charm definitions stay in
+> **Status:** Working v0.2 specification — incorporates Derek's 2026-12-24
+> `[[warn]]` soft-warning policy (*"Tell the user but do not stop them."*),
+> tapped vs. voice-transcribed input channels, prefix `()` voice-rant recovery,
+> spoken-spell extraction (`"end spell"`), and the draft-and-clarify definition
+> loop. This document is **not** loaded on Turn 1; Turn-1 rules stay in
+> `rules/working-with-derek.md` and live charm definitions stay in
 > `memory/global/charms.md`.
 
 ## 1. Core Model
@@ -23,6 +25,22 @@ in English:
   (`memory/global/charms-and-punctuation.md`).
 - **The Book (`memory/global/charms.md`) is the symbol table** — `[[word]]`
   defines a charm by using it so bare `word` invokes it afterward.
+- **Soft-warn default (`warn`):** Derek, 2026-12-24: *"Syntax errors will
+  `[[warn]]` softly."* / *"Tell the user but do not stop them."* Diagnostics
+  surface clearly (what broke + best-effort parse taken) and keep the draft and
+  work moving; only ambiguity on a destructive, irreversible, or human-only
+  action (`R404`) pauses.
+- **Two input channels (Tapped vs. Voice-Transcribed):** Carefully **tapped**
+  spans carry high per-character signal (delimiters, word splits, spelling,
+  punctuation, and emphasis are deliberate operators). **Voice-transcribed**
+  spans are a spoken dictation stream (rants, clarifications, spoken markers
+  like `"end spell"`) where transcription slips (missing periods, dropped
+  plurals/articles, homophones, cursor landing outside `()`) are expected and
+  tolerated without tapped-text nitpicks.
+- **Draft-and-clarify definition loop:** Initial definitions of new charms
+  (`[[word]]`) or app specs (`[[is an app]]`) do not need to be perfect —
+  create them immediately and display them back to Derek for clarification on
+  the next draft.
 
 ## 2. The Four-Phase Boundary: Syntax Errors vs. Runtime Errors
 
@@ -32,17 +50,18 @@ errors**, every utterance moves through four distinct phases:
 ```text
 Raw utterance
   │
-  ▼  1. LEX & PARSE (static: text + charm symbol table only)
-  │     ──▶ E1xx  Syntax Error          (ill-formed tree; halt or flag before tools)
+  ▼  1. CHANNEL-TAG, LEX & PARSE (static: text + channel tags + charm symbol table)
+  │     ──▶ tags each block `tapped` (strict) or `voice` (dictation-tolerant)
+  │     ──▶ E1xx  Syntax Error          (ill-formed tree; warn softly + recover, do NOT stop)
   │
-  ▼  2. DISAMBIGUATE (static: tree shape & lexical tokens)
-  │     ──▶ W2xx  Parse / Lexical Warn  (valid tree, competing parses or likely slip)
+  ▼  2. DISAMBIGUATE (static: tree shape & lexical tokens; channel-aware)
+  │     ──▶ W2xx  Parse / Lexical Warn  (competing parses, prefix `()` voice slip, or tapped slips)
   │
   ▼  3. BIND & RESOLVE (context: history, open files, photos, charms.md bodies)
-  │     ──▶ B3xx  Binding Error         (valid syntax, target/param/definition unbound)
+  │     ──▶ B3xx  Binding Error         (valid syntax, target/param unbound; draft-create new defs)
   │
   ▼  4. EVAL & VERIFY (runtime: tools, FS, git, network, authority gates)
-        ──▶ R4xx  Runtime Error         (I/O blocked, disconnect, hijack, failed assert)
+        ──▶ R4xx  Runtime Error         (I/O blocked, disconnect, hijack, failed assert; only R404/destructive ambiguity stops)
 ```
 
 ![Syntax errors vs runtime errors across four phases](command-language-pipeline.png)
@@ -51,7 +70,9 @@ Raw utterance
 
 - **`E1xx` Syntax Errors** are provable **solely from the utterance text and
   the charm name registry**, before opening any file, searching any transcript,
-  or invoking any tool.
+  or invoking any tool. Classifying an issue as `E1xx` is strictly static,
+  while the action policy is soft-warn (`warn`) — report it and recover rather
+  than aborting.
 - **`W2xx` Warnings** are also static, surfacing competing parse trees or
   probable typos without pretending certainty.
 - **`B3xx` Binding Errors** and **`R4xx` Runtime Errors** happen **only after**
@@ -62,8 +83,11 @@ Raw utterance
 ## 3. Concrete Grammar Skeleton (EBNF)
 
 ```ebnf
-utterance      := block ( BLANK_LINE block )* ;
-block          := quote_turn | list_block | line ( NEWLINE line )* ;
+utterance        := block ( BLANK_LINE block )* ;
+block            := quote_turn | list_block | voice_block | line ( NEWLINE line )* ;
+voice_block      := "()" SPACE+ voice_text ;   (* prefix () slip: dictation landed outside parens *)
+spoken_spell     := spell_intro? spell_body spoken_end_spell ;
+spoken_end_spell := ( "," | "." )? SPACE+ "end spell" "."? ;
 
 quote_turn     := QUOTE_LINE+ ( BLANK_LINE? line+ )? ;
 QUOTE_LINE     := ">" REST_OF_LINE ;
@@ -115,10 +139,15 @@ mention        := '"' text '"' | '“' text '”' ;
      line).
    - `word*` is strictly **postfix** (errata patch targeting a mis-typed word
      immediately before it).
-3. **Empty form literals vs. invocations:** `[[]]` and `(())` are valid **type
-   literals** when referring to the syntax itself (*"document `[[]]`"*, *"the
-   `(())` pattern"*). Using them in an execution slot (e.g., `use [[]] on that`)
-   or leaving `!!!!` / `~~~~` / `()` empty is a syntax error (`E103`).
+3. **Empty form literals vs. invocations vs. prefix `()` voice rant:** `[[]]`
+   and `(())` are valid **type literals** when referring to the syntax itself
+   (*"document `[[]]`"*, *"the `(())` pattern"*). Using them in an execution
+   slot (`use [[]] on that`) or leaving `!!!!`, `~~~~`, or an inline/mid-line
+   `()` empty is `E103` (soft-warn). **Exception — prefix `()` at paragraph
+   start followed by prose** (`() What follows inside of these parentheses is a
+   voice transcribed rant...`): treat as a dictation cursor-outside-parens
+   slip, recover the following paragraph as a `voice_aside` (voice-transcribed
+   channel), and emit `W208` instead of `E103`.
 4. **Mutual exclusion:** A single node cannot be directly wrapped in both
    `!!...!!` (must execute) and `~~...~~` (withdrawn) (`E104`), nor carry two
    conflicting `<<` stream tags on the same line (`E107`).
@@ -127,22 +156,39 @@ mention        := '"' text '"' | '“' text '”' ;
 6. **Inverse word-boundary operators:** Unspaced hyphens fuse a phrase into one
    atomic identifier (`do-words`, `hypotheses-we-treat-as-axiomatic`); deliberate
    space-splits crack a frozen compound back into functions (`key words`, `a kin`).
+7. **Input channels (Tapped vs. Voice-Transcribed):**
+   - **Tapped** (default for unmarked/structured blocks, or explicit `tapped`
+     metadata from a draft editor): full static resolution — every delimiter,
+     space-split (`key words`, `a kin`, `aide`), spelling choice, and emphasis
+     tier is checked (`E1xx` + all `W2xx`).
+   - **Voice-transcribed** (explicit `voice` metadata, prefix `() <prose>`,
+     explicit voice cues like *"voice transcribed rant"* / *"transcribed
+     message"*, or spoken markers like `"end spell"`): tolerates dictation
+     slips (missing periods, dropped articles/plurals, homophones, run-on
+     chains); suppresses tapped-only nitpicks (`W201`, `W202`, `W204`, `W205`,
+     `W206`); downgrades broken-clause slips (`E109`) to `W209`; extracts
+     spoken spell spans closed by `"end spell"`; still flags real structural
+     delimiter errors (`E101`, `E102`, `E104`, `E106`) softly.
+8. **Draft-and-clarify definition loop:** When a turn introduces a new
+   `[[charm]]` or `[[is an app]]` spec, create the working definition
+   immediately (even if rough or incomplete) and display it back to Derek so he
+   can refine it on the next draft. Never stall waiting for a complete spec.
 
 ## 4. Diagnostic Code Specification
 
-### `E1xx` — Syntax Errors (Static · Ill-formed expression)
+### `E1xx` — Syntax Errors (Static · Ill-formed expression · Soft-Warn + Recovery)
 
 | Code | Name | Condition | Example |
 | --- | --- | --- | --- |
 | `E101` | Unclosed delimiter | Any paired delimiter (`((`, `[[`, `!!`, `~~`, `(`, `*`, `**`, `***`, `"`) left open at block/message end | `((read deeply into this` |
 | `E102` | Crossing or mismatched nesting | Closing delimiter does not match innermost open delimiter | `((check [[photos))]]` or `((missing one)` |
-| `E103` | Empty or misplaced form literal | Empty `!!!!`, `~~~~`, `()`; or `[[]]` / `(())` used as an executable call instead of a syntax mention | `use [[]] on **that**` or `!!!!` |
+| `E103` | Empty or misplaced form literal | Empty `!!!!`, `~~~~`, or mid-line / lone `()`; or `[[]]` / `(())` used as an executable call instead of a syntax mention (paragraph-leading `() <prose>` is `W208`, not `E103`) | `use [[]] on **that**` or `Check () now` |
 | `E104` | Contradictory force wrappers | Same span directly wrapped in both `!!...!!` and `~~...~~` | `!!~~fix everything~~!!` |
 | `E105` | Orphan postfix operator | `<<` at line start with no left-hand clause; bare `*` with no word | `<< tangent` (alone on line) |
 | `E106` | Invalid charm nesting | `[[...]]` nested directly inside `[[...]]`, or ambiguous triple brackets `[[[...]]]` | `[[sleep [[photos]]]]` |
 | `E107` | Conflicting margin tags | Two or more `<<` stream tags on one line | `Fix X << main thread << tangent` |
 | `E108` | Incomplete binding (`=`) | Explicit `LHS = RHS` assignment missing left or right operand | `In there =` |
-| `E109` | Truncated / broken clause | Utterance cuts off mid-auxiliary/preposition (`and I intend to`) or collides adjacent auxiliaries (`could to`) | `...the programming language it is and I intend to` |
+| `E109` | Truncated / broken clause | Utterance cuts off mid-auxiliary/preposition (`and I intend to`) or collides adjacent auxiliaries (`could to`) in the `tapped` channel (downgraded to `W209` in the `voice` channel) | `...the programming language it is and I intend to` |
 
 ### `W2xx` — Parse Ambiguities & Lexical Warnings (Static · Valid, needs clarity)
 
@@ -155,6 +201,11 @@ mention        := '"' text '"' | '“' text '”' ;
 | `W205` | Unhandled completion hole (`…`) | Trailing `…` / `...` with no following handler clause in an imperative turn | `I might wake up to …` |
 | `W206` | Lexical / spelling ambiguity | Probable typo vs. deliberate wordplay (`agent’s have`, `get`/`git`), or `[[...]]` placeholder vs. ellipsis charm | `other agent’s have so far` |
 | `W207` | Charm redeclaration | `[[word]]` wraps a charm already defined in `charms.md` (confirm refine vs. bare call) | `[[sleep]]` after `sleep` is already defined |
+| `W208` | Prefix `()` dictation-outside-parens | Paragraph opens with empty `()` immediately followed by prose (dictation landed after `)`) | `() What follows inside of these parentheses is a voice transcribed rant.` |
+| `W209` | Voice-channel dictation slip | Truncated tail or broken auxiliary (`could to`) inside a `voice`-channel span (softened from `E109`) | `(voice) ...and I intend to` |
+
+> **Channel note:** `W201`, `W202`, `W204`, `W205`, and lexical `W206` are
+> **tapped-only** and stay quiet inside `voice`-transcribed spans.
 
 ### `B3xx` — Binding & Context Errors (Pre-Execution · Not Syntax Errors)
 
@@ -162,7 +213,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | --- | --- | --- | --- |
 | `B301` | Unresolved deictic | `This`, `**that**`, `other large running task`, or `word*` patch target cannot be bound uniquely | `"This"` sent with no screenshot/file open |
 | `B302` | Missing charm parameter | Context supplies no valid bound parameter (e.g., `photos` time frame, `sleep` target miss) | `photos` with zero contextual clues for interval |
-| `B303` | Open charm definition | Charm is registered in `charms.md` as `Open` for the requested action | `love` (open beyond working reading) |
+| `B303` | Open charm definition | Existing charm is marked `Open` in `charms.md` for a requested bare call (newly declared `[[...]]` charms follow the draft-and-clarify loop — create and display immediately rather than blocking) | `love` (open beyond working reading) |
 | `B304` | Unreachable antecedent | Referenced thread/screenshot lives outside local workspace/index | Off-Mac or unindexed chat |
 
 ### `R4xx` — Runtime Errors (Execution · Not Syntax Errors)
@@ -182,26 +233,37 @@ mention        := '"' text '"' | '“' text '”' ;
 When pointing out a syntax error to Derek:
 
 1. **Name the phase and code** (`Syntax error E101`, not vague *"I'm confused"*).
-2. **Pin the exact span** with the offending token(s) quoted verbatim.
-3. **State what parse failed** (and, for `W2xx`, the 2 competing Lisp groupings).
+2. **Pin the exact span** with the offending token(s) quoted verbatim (clip
+   long voice-dictated lines to ~100 chars around the column so warnings stay
+   scannable).
+3. **State what parse failed** (and, for `W2xx`, the 2 competing Lisp groupings
+   or recovery taken).
 4. **Offer the tightest 1-line fix** in his own syntax.
-5. **Policy:**
-   - On **`E1xx`**: flag immediately before running tools (or halt the broken
-     clause while running any cleanly separated, unambiguous clauses if safe).
-   - On **`W2xx`**: state the parse taken in one line and proceed (never stall
-     a whole turn on a minor warning unless ambiguity changes destructive work).
-   - On **`B3xx` / `R4xx`**: never mislabel it as a syntax error — report the
+5. **Policy (`warn` = *"Tell the user but do not stop them."*):**
+   - On **`E1xx` (Syntax Errors)**: **warn softly, do NOT stop.** Surface the
+     code, clipped span, what broke, and the best-effort recovery parse taken,
+     then keep the draft and all safe work moving. **Only pause for
+     confirmation if the syntax break makes a destructive, irreversible, or
+     human-only action (`R404`) ambiguous** (deleting, sending, posting, buying).
+   - On **`W2xx` (Parse / Channel Warnings)**: state the parse taken in one
+     line and proceed; stay quiet on tapped-only nitpicks inside `voice` spans.
+   - On **new/rough `[[...]]` definitions**: create the initial definition now
+     and display it back for clarification on the next draft.
+   - On **`B3xx` / `R4xx`**: never mislabel as a syntax error — report the
      exact unbound parameter or runtime block.
 
 ## 6. Reference Prototype
 
 A deterministic zero-dependency prototype checker implementing Phases 1 & 2
-(`E1xx` and `W2xx`) lives at `tools/charm-lint/charm_lint.py` (with tests in
+(`E1xx` and `W2xx`, plus channel segmentation and spoken-spell extraction)
+lives at `tools/charm-lint/charm_lint.py` (with tests in
 `tools/charm-lint/test_charm_lint.py`). It loads bare charm names dynamically
-from `memory/global/charms.md`.
+from `memory/global/charms.md` and defaults to soft-warn (`exit 0`; pass
+`--strict` for `exit 1` and `--channel auto|tapped|voice` to force an input
+channel).
 
 ```sh
-python3 ~/Developer/harness/tools/charm-lint/charm_lint.py --ast "Be sure to use [[charm]] on **that** message ((and this one))"
+python3 ~/Developer/harness/tools/charm-lint/charm_lint.py --ast --json "Be sure to use [[charm]] on **that** message ((and this one))"
 ```
 
 ## 7. Open Seams to Mold Next
@@ -216,6 +278,9 @@ python3 ~/Developer/harness/tools/charm-lint/charm_lint.py --ast "Be sure to use
 4. **Redeclaration (`W207`):** Should `[[word]]` on an already-defined charm
    silently mean *"refine/update definition"* or emit a notice unless paired
    with a parenthetical/amendment?
-5. **Hard halt vs. best-effort on `E109` (truncated clause):** Halt and ask to
-   finish (`and I intend to`), or execute preceding complete clauses and flag
-   the trailing fragment?
+5. **Hard halt vs. best-effort on `E109` — Settled (2026-12-24 via `[[warn]]`):**
+   Always soft-warn + best-effort recovery (`Tell the user but do not stop
+   them.`), downgrading `E109` to `W209` in `voice` spans.
+6. **Channel metadata & spoken vocabulary:** Explicit per-span `tapped` /
+   `voice` metadata handoff from a draft composer, spoken markers beyond
+   `"end spell"`, and the exact visual look of soft warnings in live drafts.

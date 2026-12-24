@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Unit tests for charm_lint.py covering E1xx syntax errors, W2xx warnings, and clean passes."""
 
+import io
 import unittest
-from charm_lint import lint_utterance
+from contextlib import redirect_stdout
+from charm_lint import analyze_utterance, format_report, lint_utterance, main
 
 BASE_CHARMS = ["charm", "sleep", "photos", "love", "Oy vey", "...", "…"]
 
@@ -124,6 +126,92 @@ class TestCharmLint(unittest.TestCase):
         self.assertIn("W206", self.codes("A lot of words I use are key words [[...]] windmills."))
         # W207 charm redeclaration
         self.assertIn("W207", self.codes("Use [[sleep]] again on my photos"))
+
+    # --- v0.2 Soft-warn, Tapped vs. Voice-Transcribed Channels, & Spoken Spells ---
+    def test_prefix_empty_paren_mixed_tapped_and_voice_message(self):
+        msg = (
+            "Foo [[is an app]] for [[casting spells]]\n\n"
+            "Drafts will highlight magic words and taps will define them\n\n"
+            "Syntax errors will [[warn]] softly\n\n"
+            "() What follows inside of these parentheses is a voice transcribed rant. "
+            "And that's that warn means that you tell the user but do not stop them. "
+            "I might repeat that again because that is a spell. Tell the user but do not stop them. "
+            "That was the spell, end spell. And then display initial definitions back on the next draft"
+        )
+        res = analyze_utterance(msg, BASE_CHARMS)
+        codes = [d.code for d in res.diagnostics]
+        error_codes = [d.code for d in res.diagnostics if d.severity == "error"]
+        self.assertEqual(error_codes, [])
+        self.assertNotIn("E103", codes)
+        self.assertIn("W208", codes)
+        w208 = [d for d in res.diagnostics if d.code == "W208"][0]
+        self.assertEqual((w208.line, w208.col, w208.channel, w208.blocking), (7, 1, "voice", False))
+        self.assertEqual([c.channel for c in res.channels], ["tapped", "tapped", "tapped", "voice"])
+        self.assertEqual(len(res.spoken_spells), 1)
+        self.assertEqual(res.spoken_spells[0].text, "Tell the user but do not stop them.")
+        self.assertIn('(spoken_spell "Tell the user but do not stop them.")', res.root.to_sexp())
+
+    def test_midline_and_lone_empty_paren_still_e103_soft(self):
+        for sample in ("Check () now", "()"):
+            res = analyze_utterance(sample, BASE_CHARMS)
+            e103 = [d for d in res.diagnostics if d.code == "E103"]
+            self.assertEqual(len(e103), 1)
+            self.assertFalse(e103[0].blocking)
+
+    def test_voice_channel_tolerates_dictation_slips(self):
+        msg = (
+            "() This is a voice transcribed rant where other agent’s have missed more about sleep "
+            "and I could to drive an agent to submit to order for the tool to publish for all to love "
+            "and I intend to"
+        )
+        res = analyze_utterance(msg, BASE_CHARMS)
+        codes = [d.code for d in res.diagnostics]
+        error_codes = [d.code for d in res.diagnostics if d.severity == "error"]
+        self.assertEqual(error_codes, [])
+        self.assertIn("W208", codes)
+        self.assertIn("W209", codes)
+        for tapped_only in ("W202", "W204", "W206"):
+            self.assertNotIn(tapped_only, codes)
+
+    def test_voice_channel_still_catches_delimiter_errors_softly(self):
+        res = analyze_utterance("() Voice rant with ((unclosed paren", BASE_CHARMS)
+        e101 = [d for d in res.diagnostics if d.code == "E101"]
+        self.assertEqual(len(e101), 1)
+        self.assertEqual(e101[0].channel, "voice")
+        self.assertFalse(e101[0].blocking)
+
+    def test_properly_wrapped_voice_parens_no_w208(self):
+        msg = "(This is a voice transcribed rant. Always check diffs. End spell.)"
+        res = analyze_utterance(msg, BASE_CHARMS)
+        codes = [d.code for d in res.diagnostics]
+        self.assertEqual([d for d in res.diagnostics if d.severity == "error"], [])
+        self.assertNotIn("W208", codes)
+        self.assertEqual(len(res.spoken_spells), 1)
+        self.assertEqual(res.spoken_spells[0].text, "Always check diffs.")
+
+    def test_soft_warn_cli_exit_default_zero_vs_strict_one(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc_soft = main(["Check this ((unclosed"])
+        self.assertEqual(rc_soft, 0)
+        self.assertIn("SOFT-WARN (non-blocking)", buf.getvalue())
+        buf2 = io.StringIO()
+        with redirect_stdout(buf2):
+            rc_strict = main(["--strict", "Check this ((unclosed"])
+        self.assertEqual(rc_strict, 1)
+        self.assertIn("STRICT:", buf2.getvalue())
+
+    def test_format_report_clips_long_voice_line(self):
+        long_msg = "() " + ("voice transcribed rant " * 25)
+        res = analyze_utterance(long_msg, BASE_CHARMS)
+        report = format_report(long_msg, res.root, res.diagnostics)
+        src_lines = [ln for ln in report.splitlines() if ln.startswith("    | ")]
+        self.assertGreaterEqual(len(src_lines), 2)
+        snippet = src_lines[0][len("    | ") :]
+        caret = src_lines[1][len("    | ") :]
+        self.assertLessEqual(len(snippet), 105)
+        self.assertTrue(snippet.endswith("…"))
+        self.assertEqual(caret, "^^")
 
 
 if __name__ == "__main__":
