@@ -247,6 +247,10 @@ When pointing out a syntax error to Derek:
      human-only action (`R404`) ambiguous** (deleting, sending, posting, buying).
    - On **`W2xx` (Parse / Channel Warnings)**: state the parse taken in one
      line and proceed; stay quiet on tapped-only nitpicks inside `voice` spans.
+     A span Derek calls `rich` is the exception: it has “((multiple))
+     meanings” and “requires multiple frames applied”, so keep every parse
+     that fits, carry each one out, and bring them back in one view (`rich`
+     in `memory/global/charms.md`).
    - On **new/rough `[[...]]` definitions**: create the initial definition now
      and display it back for clarification on the next draft.
    - On **`B3xx` / `R4xx`**: never mislabel as a syntax error — report the
