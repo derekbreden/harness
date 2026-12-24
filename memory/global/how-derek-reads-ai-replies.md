@@ -18,4 +18,4 @@ What prompted it: Claude had illustrated a phrase Derek coined with a sentence l
 - He has not read the other assistants' replies closely. An example from one of them reads to him as the writer's own, so say where it came from or leave it out.
 - A short correction from him is the recalibration step working as he intends. Take it in his terms and move on.
 
-Related: [[productive-token-use]] (his time is the cost).
+Related: [[compressed-speech-and-parentheticals]], [[do-you-get-me]], [[productive-token-use]] (his time is the cost).

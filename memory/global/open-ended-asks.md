@@ -30,4 +30,4 @@ Derek's words:
 - When his aim is still forming he asks agents what it is (2026-12-15: "Please tell me what you think I am aiming for here."). Don't offer to pin it down in a summary. Where he wants words in a repo, he has had his own opening words recorded verbatim.
 - Ask for the idea he is holding back, and keep it as one rough option among the others.
 
-Related: [[base-expectations]], [[bars-for-agent-swarms]], [[productive-token-use]].
+Related: [[compressed-speech-and-parentheticals]], [[do-you-get-me]], [[base-expectations]], [[bars-for-agent-swarms]], [[productive-token-use]].

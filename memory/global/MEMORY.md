@@ -1,17 +1,26 @@
 # Global Memory
 
-Public, cross-project facts about Derek's Mac, tools, and agent harnesses.
+Public, cross-project facts about how Derek communicates and builds, plus his Mac and tools.
 Notes live in `~/Developer/harness/memory/global/`.
 
-- [Archived transcripts in iCloud](archived-transcripts-in-icloud.md) — search offloaded Claude, Codex, Antigravity, and OpenCode history locally via `transcript-index` (`jsonl2md search`) and local DBs (`conversations_fts`, `thread_history_1.sqlite`) without triggering iCloud downloads
-- [Base expectations](base-expectations.md) — work with platforms (drop "normal developer hangups"), straight flat transactions that value time and polish, frustrated-consumer builder, long-horizon technological optimism, and appreciative reductionism (*"not simplified enough!"*)
+## How Derek communicates & steers
+
+- [Compressed speech, quotes & parentheticals](compressed-speech-and-parentheticals.md) — he writes in dense, multi-layered chords (*"allows me to write poetry"*), often skips straight to the end, and treats all words as implicit offers (*quotes*) that may be submitted back as orders; parentheticals — punctuated `( )`, `"scare-quotes"`, `—`, fences, or explanatory tails — are scaffolding he adds when he expects an agent to flatten compression
 - [When Derek asks "Do you get me?"](do-you-get-me.md) — frame-alignment check, not rhetorical filler; slow down and play back the non-literal distinction or picture in your own words before running tools (neither skip straight to edits nor echo a glib "Yes")
 - [How Derek reads AI replies](how-derek-reads-ai-replies.md) — he skims, guesses, and recalibrates on the next reply; lead with the point in his own words, and say where a borrowed example came from or leave it out
-- [Local web previews (`local-url`)](local-url.md) — always-on loopback LaunchAgent on `http://localhost:4777` (`/dev/`, `/brain/`, `/codex/`); run `local-url <path>` for local HTML/SVG views instead of `file://` so links open rendered in a browser (`--open` for Chrome)
-- [Lockbox secret store](lockbox-secrets.md) — API keys live in the login keychain via `lockbox` (`lockbox list`); use `lockbox run -e <name> -- cmd`, never print a value, export one from `.zshrc`, or run `security dump-keychain -d`; give Derek `lockbox set <name>` for new keys
 - [Open-ended asks](open-ended-asks.md) — answer the whole opening; his examples are samples of taste, not the job; options that differ in kind as pictures, name your frame, he picks; never pin down an aim he is still forming
-- [Productive token use](productive-token-use.md) — an unused weekly allowance is the waste; report heavy use as utilization and idle time, never as a risk; his time is the cost; judge "productive" by what he is really after
+
+## Worldview, product & craft
+
+- [Base expectations](base-expectations.md) — work with platforms (drop "normal developer hangups"), straight flat transactions that value time and polish, frustrated-consumer builder, long-horizon technological optimism, and appreciative reductionism (*"not simplified enough!"*)
 - [Software philosophy](software-philosophy.md) — start with a user's needs, grow via an ever more sophisticated art of compromise, draw deliberate lines around platform shape (leaving narrower/taller or broader/shallower needs to other shapes), and occasionally build a new tower on a broad base or a catwalk between two towers for an interesting user (*"It is all about user needs."*; drawn at [derekbreden.com/grail/#102](https://derekbreden.com/grail/#102))
 - [Zero translation & medium translation](zero-translation-and-medium-translation.md) — never make a fluent user pause to translate between real-world intuition and the glass; translate physical activities faithfully without smuggling in software clichés (Pole A) or decorative skeuomorphic costumes (Pole B)
+- [Productive token use](productive-token-use.md) — an unused weekly allowance is the waste; report heavy use as utilization and idle time, never as a risk; his time is the cost; judge "productive" by what he is really after
+
+## This Mac & tools
+
+- [Archived transcripts in iCloud](archived-transcripts-in-icloud.md) — search offloaded Claude, Codex, Antigravity, and OpenCode history locally via `transcript-index` (`jsonl2md search`) and local DBs (`conversations_fts`, `thread_history_1.sqlite`) without triggering iCloud downloads
+- [Local web previews (`local-url`)](local-url.md) — always-on loopback LaunchAgent on `http://localhost:4777` (`/dev/`, `/brain/`, `/codex/`); run `local-url <path>` for local HTML/SVG views instead of `file://` so links open rendered in a browser (`--open` for Chrome)
+- [Lockbox secret store](lockbox-secrets.md) — API keys live in the login keychain via `lockbox` (`lockbox list`); use `lockbox run -e <name> -- cmd`, never print a value, export one from `.zshrc`, or run `security dump-keychain -d`; give Derek `lockbox set <name>` for new keys
 
 Mac, toolchain, media, print, and craft quirks live in [`memory/global/TOOLING.md`](TOOLING.md) — check it before debugging or using those tools.

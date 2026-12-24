@@ -23,4 +23,4 @@ Derek's words (representative examples):
 - Before launching edits or long tool runs, play back the non-literal distinction, priority, or mental picture in your own words — including the default habit or literal reading you are *not* taking.
 - Never echo a glib `"Yes, I get you"` without checking whether your plan actually changed.
 
-Related: [[open-ended-asks]], [[how-derek-reads-ai-replies]].
+Related: [[compressed-speech-and-parentheticals]], [[open-ended-asks]], [[how-derek-reads-ai-replies]].
