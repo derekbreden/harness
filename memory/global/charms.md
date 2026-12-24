@@ -92,6 +92,24 @@ they mark a jump, a trailing thought or a pause, depends on this use.
 
 **Evidence** · Derek, 2026-12-24, “A lot of words ((and punctuation)) I use are key words for different frames [[...]] windmills.”
 
+## framed on a wall
+
+**Do** · Put it in our instructions.
+
+**Working reading** · The wall is what an agent meets on arrival: `rules/` and
+this folder's `MEMORY.md`. Framed is set apart there, in Derek's own words.
+Show him how it reads in place.
+
+**In context** · A photo or print he wants up at home is an ordinary frame.
+
+**Open** · What it looks like once it hangs there. He says we are far from it.
+He gave this one in plain prose, without brackets.
+
+**Evidence** · Derek, 2026-12-24. Of the word *charm* he wrote “I want to frame
+it on a wall”, and a reader made him a print. Then: “framed on a wall is something
+in our instructions … but we are far from there”. Forty fresh readers given the
+same conversation, before this entry, all planned a print.
+
 ---
 
 ### When Derek teaches the next one
@@ -105,7 +123,10 @@ they mark a jump, a trailing thought or a pause, depends on this use.
    distinct from a working reading. Leave unknowns open. Fold later
    corrections into the same entry, even when he gives them in plain prose.
 3. **Put it within reach.** Add the bare name to the Charm definitions line of
-   `memory/global/MEMORY.md` so a new reader sees it on arrival. Follow
+   `memory/global/MEMORY.md` so a new reader sees it on arrival. An entry here
+   does nothing until its name is there: on 2026-12-24, 0 of 12 fresh readers
+   took “framed on a wall” Derek's way while the name was missing from that
+   line, and 12 of 12 did once it was added. Follow
    `docs/memory.md` for scope and privacy. Keep private meanings and
    evidence in the appropriate private memory. On the Mac run
    `~/Developer/harness/install.sh` after an index change. Record the shared
