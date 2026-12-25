@@ -204,7 +204,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | `W202` | Unparenthesized multi-verb chain | Long zero-punctuation chain of 3+ verb/preposition links with competing Lisp groupings | `drive an agent to submit to order for ... to publish ...` |
 | `W203` | Charm vs. parenthetical shape | `[[...]]` wraps a long clause (>4 words — looks like `((...))`) | `[[please read the last three commits first]]` |
 | `W204` | Bare charm / prose collision | Registered bare charm (`sleep`, `love`, `photos`, `charm`) appears in prose where literal vs. command reading could collide | `I need to say more about sleep` (mention vs. call) |
-| `W205` | Unhandled completion hole (`…`) | Trailing `…` / `...` with no following handler clause in an imperative turn | `I might wake up to …` |
+| `W205` | Pause to read in context | Trailing `…` / `...` or a possible jump to a new sentence. If the next nonblank line begins a bare `(` with his own words after it, read across the pause without warning. | `I might wake up to …` |
 | `W206` | Lexical / spelling homework | Unusual spelling or wordplay in a tapped spell (`agent’s have`, `get remember why`), or `[[...]]` placeholder vs. ellipsis charm — keep intact and complete the homework before treating as unintentional | `other agent’s have so far` |
 | `W207` | Charm redeclaration | `[[word]]` wraps a charm already defined in `charms.md` (confirm refine vs. bare call) | `[[sleep]]` after `sleep` is already defined |
 | `W208` | Prefix `()` dictation-outside-parens | Paragraph opens with empty `()` immediately followed by prose (dictation landed after `)`) | `() What follows inside of these parentheses is a voice transcribed rant.` |

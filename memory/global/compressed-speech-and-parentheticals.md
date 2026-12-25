@@ -3,7 +3,7 @@ name: compressed-speech-and-parentheticals
 description: "How to parse one of Derek's asides: it is an instruction tied to the words beside it, with its own extra work, for that request only. One message parsed end to end, twelve more with the job each gave and what came of it, and how often agents carried out 81 real ones"
 metadata:
   type: user
-  model: Claude Code, claude-opus-5-6, max effort
+  model: Codex, gpt-6.3-astra, max effort
 ---
 
 An aside is an instruction in Derek's written language. It is tied to the words
@@ -140,16 +140,61 @@ one.
 
 ## Without the brackets
 
-He asked for an agent that follows him without the parentheticals. No text has
-done that yet. Fresh readers were given twelve real messages with the aside cut
+He asked for an agent that follows him without the parentheticals. In the
+first test, fresh readers were given twelve real messages with the aside cut
 out and the conversation before each one. They clearly supplied the missing part
 in 5 of 84 answers with this note as it first stood (`504c136`), in 10 with the
-standing readings and in 7 with the present text. An aside he leaves out is
+standing readings and in 7 with the text that replaced them. An aside he leaves out is
 mostly gone, so the ones he does write have to be done in full.
 
 What can be found is in the conversation and in what he is looking at. Read
 those, and ask of each thing he says to do: to whom, go where, for what. When a
 part is still empty, take the plainest reading and say which in a line.
+
+### What he had to say the second time
+
+On 2026-12-24 Derek wrote “We tend to ramble when our spelling is ignored.”
+Later that day he gave the rambling a purpose.
+
+> I punctuate gibberish that I ramble after you misunderstood me to ...
+>
+> ( Attempt to build (instruction) bridges so I can (speak|write|tap..etc) to you more tersely and be well understood.
+
+The second attempt can explain a word **still there** in the first one.
+In two requests 139 seconds apart he put a whole explanation between
+“both” and “on the Desktop here”. Both readers of the first request opened
+the same four Desktop pictures before that chat was interrupted. The
+second request supplied the other place. The two things were places.
+
+Read forward for his correction, then back for the word it explains.
+The Desktop belongs to that request. Where to look for his own recent
+pictures belongs under `photos` in [[charms]].
+
+**Tried on fresh readers** · 2026-12-24. Claude readers with the book,
+the first request and the fact that there were four recent screenshots
+on the Desktop were asked which pictures they would open. They had no
+access to the second request. One of six named both places. Naming Photos
+as the usual place alone got zero of three. With the distinction between
+*both photos* and *both on*, six of six named both places. An early draft
+also sent a reader to two places for “both recent photos on my Desktop”.
+After the distinction, three of three kept that one to a pair on the
+Desktop. These were plans. Nobody opened his pictures for the test.
+
+**Why the example is on arrival** · Without the count of four, a Codex
+reader skipped the note and chose two pictures. With a general rule for
+“both” before a place, one of two did. With the two word orders side by
+side, three of three chose both places. Other fresh Codex readers chose
+both for “Recent photos. Desktop too. Thoughts?” and for a voice transcript.
+One given Downloads instead of the Desktop chose Photos and Downloads.
+A pair he pointed to, “both recent photos on my Desktop” and “Desktop only” each
+stayed on the Desktop.
+
+In two invented exchanges Derek's correction also asked for one new
+thing. Readers already planned both jobs. Asked to distinguish what he
+added only now, four of six explicitly identified the new job. With
+“If he adds a new request, name it as new and do it too”, six of six did.
+Three readers left a ramble on a different topic alone. Three followed
+a change of mind. See [how to test the shorter request](../../docs/instruction-bridges.md).
 
 ## Still forming: quotes and orders
 

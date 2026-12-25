@@ -1049,12 +1049,24 @@ def analyze_utterance(
     # opens without closes"). One left open holds the rest of his message and is never an
     # error. Any other mark left open is an E101. Innermost first, so each open lands
     # inside the open it was written in.
+    continued_lines: set[int] = set()
     while stack:
         op, cl, kind, start_pos, node = stack.pop()
         if kind in ("paren", "double_paren"):
             node.kind = f"open_{kind}"
             node.text = text[start_pos + len(op) :].strip()
             node.channel = _channel_at(node.line)
+            # A bare ( can carry the rest of a thought across a blank line.
+            # Count only a leading, unclosed ( with words of his own after it.
+            if (
+                kind == "paren"
+                and not lines[node.line - 1][: node.col - 1].strip()
+                and scan[start_pos + 1 :].strip()
+            ):
+                previous = node.line - 1
+                while previous and not lines[previous - 1].strip():
+                    previous -= 1
+                continued_lines.add(previous)
             _attach_node(start_pos, node)
             continue
         for child in node.children:  # keep what he wrote after the mark that is an error
@@ -1250,18 +1262,19 @@ def analyze_utterance(
 
             # Unhandled completion hole `…` / `...` (W205)
             # Skip `.... ....` opening double-take and `[[...]]`
-            if re.search(r"(?:…|\.\.\.)\s*$", stripped) and not stripped.startswith("...."):
-                if not stripped.endswith("))") and not stripped.endswith("]]"):
+            pause = re.search(r"(?:…|\.\.\.)\s*$", ln)
+            if pause and not stripped.startswith("...."):
+                if line_no not in continued_lines:
                     diags.append(
                         Diagnostic(
                             code="W205",
                             severity="warning",
                             phase="disambiguate",
                             line=line_no,
-                            col=len(ln) - 1,
-                            span=stripped[-24:],
-                            message="Trailing completion hole `…` with no following fill-handler",
-                            suggestion="Add an explicit handler (e.g. `… explain what you see`) or finish the clause",
+                            col=pause.start() + 1,
+                            span=pause.group().rstrip(),
+                            message="The line ends in a pause",
+                            suggestion="Read both sides of the pause for what the writer left to the reader",
                         )
                     )
             elif re.search(r"(?:…|\.\.\.)\s+[A-Z]", ln) and not HOLE_HANDLER_RE.search(ln):

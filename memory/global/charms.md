@@ -62,6 +62,12 @@ or conversation, with concrete dates and times where useful. Look at the
 pictures themselves, including relevant screenshots. If access is partial,
 distinguish the intended interval from the material you could actually see.
 
+**Where** · For his own recent photos, start with Photos on this Mac unless
+he points to a particular set or place. “Both photos” picks a pair.
+When “both” introduces one more place, include that place alongside
+Photos unless he's already identified a pair. Check how recent the
+pictures you can see actually are.
+
 **Evidence** · Derek, 2026-12-24, “One thing I didn’t say, that I will now, is that for photos specifically I expect part of the charm instruction to include that I expect a specific time frame of photos to be processed and what time frame is an exercise for the reader in that context and I expect them to report back the time frame they chose”
 
 ## love
@@ -92,6 +98,11 @@ action is evidence of the tension he saw.
 **Working reading** · Look on both sides of the pause. Recover the step
 left for the reader or the change of frame. Check the book, earlier
 conversations and relevant pictures before importing an outside association.
+
+**One use** · On 2026-12-24, “I punctuate gibberish that I ramble after you
+misunderstood me to ...” continued past a blank line and a bare `(` with
+“Attempt to build (instruction) bridges”. I hear *Attempt* twice here.
+It gives **his** reason for punctuating and asks **us** to try too.
 
 **Open** · The dots themselves can be the key. By Derek's definition a charm has
 “this same **specific** meaning” each time. He hasn't said this one. Until he
@@ -518,8 +529,9 @@ walked on 2026-12-24:
   it, 104 messages since 2026-12-23, many of his spells among them.
 - **The biography's files and pictures:** read by path. The search does not
   cover them.
-- **Not carried:** his Photos library (macOS refused the read from Claude Code),
-  and a cloud session unless `biography` is attached.
+- **Access varies.** macOS refused the read of his Photos library from
+  Claude Code. Later that day Codex could read through Photos on the Mac.
+  Check from the app at hand. A cloud session needs `biography` attached.
 - **Validated and refined:** fresh readers before and after, under `my self`,
   Tried bare. The first wording said to add it “before you read the spell”; a
   reader has to read the spell to know what of him it stands on, so it now says

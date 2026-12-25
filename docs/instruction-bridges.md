@@ -36,6 +36,26 @@ agent's, not his.)
    refine the model first and the words after.
 8. Correct everything that already teaches the miss. Then make it live.
 
+**When he had to say more**
+
+Start with the short request. Read past the match to his next words. A
+search for the phrase can miss the correction precisely because he said
+it differently. `transcript-index show <session> --human-only` skips the
+work between his turns. Replace `--human-only` with `--no-tools` to see
+the reply too. If the chat ended there, look for the next attempt in
+other chats around that time.
+
+Lay the two requests side by side. Take out just what he added. Which
+word or mark was supposed to carry it? What really was new? Preserve the
+difference. An ordinary aside can explain an old word without becoming
+a standing order.
+
+Give the next reader the short request with the context available the
+first time. Withhold the second attempt. Check the work that would change,
+such as which places the reader opens. Try a new request, then move the
+same word to where it ought to do something else. A typed transcript
+tests the words that reached us. It cannot test what his voice carried.
+
 **A fresh reader can reach the book and nothing else.** One that can open his
 transcripts may find the answer there. In a new folder put a copy of this repository
 as `harness/`, point the paths inside it at the copy, and add a `CLAUDE.md` with the

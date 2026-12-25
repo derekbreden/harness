@@ -80,6 +80,32 @@ class TestCharmLint(unittest.TestCase):
         self.assertEqual([d.span[:7] for d in res.diagnostics if d.code == "E101"], ["[[sleep"])
         self.assertIn('(open_paren "or a similar")', res.root.to_sexp())
 
+    def test_pause_can_continue_across_end_of_careful_spelling(self):
+        text = (
+            "I punctuate gibberish that I ramble after you misunderstood me to ...\n\n"
+            "( Attempt to build (instruction) bridges so I can (speak|write|tap..etc) "
+            "to you more tersely and be well understood."
+        )
+        result = analyze_utterance(text, BASE_CHARMS)
+        self.assertEqual(result.diagnostics, [])
+        self.assertEqual(
+            result.root.to_sexp(),
+            '(utterance (open_paren (paren "instruction") (paren "speak|write|tap..etc")))',
+        )
+        for more in ("\n(Show me which one", "\n  \n  (\nShow me which one"):
+            self.assertNotIn("W205", self.codes("I marked this to …" + more))
+
+    def test_only_the_pause_before_his_open_is_accounted_for(self):
+        for more in (
+            "", "\n(", "\n(a closed aside)", "\n> (quoted", "\n```\n(code\n```",
+            "\n(\n> only a quote", "\nAnother thought.\n( And ...",
+        ):
+            result = analyze_utterance("I marked this to ..." + more, BASE_CHARMS)
+            self.assertIn(1, [d.line for d in result.diagnostics if d.code == "W205"], more)
+        result = analyze_utterance("Wait ...  \n( I meant …", BASE_CHARMS)
+        self.assertEqual([(d.code, d.line, d.col, d.span) for d in result.diagnostics], [("W205", 2, 11, "…")])
+        self.assertIn("E101", self.codes("I marked this to ...\n\n( Show [[this"))
+
     def test_e102_crossing_and_mismatched_nesting(self):
         self.assertIn("E102", self.error_codes("((check [[photos))]]"))
         self.assertIn("E102", self.error_codes("Unexpected closer ]] here"))

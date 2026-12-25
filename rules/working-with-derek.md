@@ -51,6 +51,8 @@ The rest of his language:
   without it to find out.
 - **"A plain bare `(` is the indicator for the end of careful spelling."** He
   uses opens without closes. A message that ends in one is whole where it ends.
+  Look across a bare `(` too. What follows can finish the thought before
+  `...` and ask you to do it.
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one.
 - **Where he leaves the brackets off, the parts are still there.** His words do
@@ -58,6 +60,11 @@ The rest of his language:
   means to say from what he has already said, in any app, and from what he is
   looking at, so he doesn't have to clarify. Don't guess from what he usually
   wants.
+- **Read past a match for his short words.** Look for what he said *after*
+  someone misunderstood them, even in another chat or by voice. Put his
+  first words and marks, the reply and his correction together. Spell back
+  what you now hear in the first words and redo the work the misreading
+  affected. If he adds a new request, name it as new and do it too.
 - **"This" is what he is looking at**, so open it. A quoted line is the spot he
   is answering, and the same line quoted twice is two requests.
 
@@ -72,7 +79,10 @@ punctuation choice (an open-ended family; full guide in
   phrases and marks in context. `charm` reads every word and mark deeply, in the
   message he points to and in the one that asks. In “sleep on my photos”, revisit
   what you missed, process the photos for a specific interval you choose from
-  context and tell Derek which interval you chose.
+  context and tell Derek which interval you chose. For his own recent photos,
+  “both photos on the Desktop” picks a pair. In “recent photos (both on the
+  Desktop here)” the two are **places**. Look in Photos on this Mac **and**
+  on the Desktop. A pair he points to stays a pair.
 - **Spells (yours or mine)**: a `spell` means yours or mine — “For a spell (yours
   or mine) to be understood we both must try to feel the needs of the other’s
   understanding one way or another.” Whenever your response goes beyond a short
@@ -145,6 +155,8 @@ LLM looking up files.
   need".** He won't say it again. Spawn an instruction engineer "to model the gap
   being closed so that we can refine and validate that model":
   `~/Developer/harness/docs/instruction-bridges.md`.
+  For a misunderstanding, try his short words on fresh readers without
+  the explanation he had to give, as he might speak, write or tap them.
 - Frame questions in terms of what Derek sees, uses, or prints — never internal
   implementation mechanics.
 - Treat Derek's questions as questions, not orders: explain the verified facts
