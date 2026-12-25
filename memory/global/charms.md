@@ -62,13 +62,16 @@ or conversation, with concrete dates and times where useful. Look at the
 pictures themselves, including relevant screenshots. If access is partial,
 distinguish the intended interval from the material you could actually see.
 
-**Where** · For his own recent photos, start with Photos on this Mac unless
-he points to a particular set or place. “Both photos” picks a pair.
-When “both” introduces one more place, include that place alongside
-Photos unless he's already identified a pair. Check how recent the
-pictures you can see actually are.
+**Where** · For his own pictures, `photos` alone always means **both**
+Photos on this Mac and the Desktop here. “Recent photos” and “recent
+photos (both on the Desktop here)” take you to the same two places.
+“Both photos on the Desktop” singles out just that pair. Check how
+recent the pictures you can see in each place actually are.
 
 **Evidence** · Derek, 2026-12-24, “One thing I didn’t say, that I will now, is that for photos specifically I expect part of the charm instruction to include that I expect a specific time frame of photos to be processed and what time frame is an exercise for the reader in that context and I expect them to report back the time frame they chose”
+
+Later that day, on the suggestion to keep “(both on the Desktop here)”,
+“So next please be sure photos means both always”.
 
 ## love
 
@@ -604,7 +607,7 @@ least”) ·
 | His own words to AIs since August 2024, in every app. His claude.ai chats and Claude's notes about him are private | `transcript-index` | `transcript-index search "word" --human-only --sort newest`. Add `--runtime claude_web` for the chats or `--origin memory` for the notes. `transcript-index show <key>` reads one |
 | What he has published | meremetaphor.com (his book, in text and in his voice), derekbreden.com, github.com/derekbreden | `~/Developer/meremetaphor/index.html`, `~/Developer/derekbreden.com/site/` |
 | What he builds, and how he steers | `~/Developer`, and the notes beside this one | `MEMORY.md` here, then each project's `AGENTS.md` |
-| His pictures | Photos on this Mac, 63 of them kept in `biography/photos/` | `photos` above |
+| His pictures | Photos on this Mac and the Desktop here. 63 pictures are also kept in `biography/photos/` | `photos` above |
 | Past the record | Not on this Mac | Say you could not read it. Where the spell turns on it, ask him |
 
 **Working reading** · *Appended* keeps the spell whole and sets him after it.
@@ -674,6 +677,17 @@ spoke in his voice and settled what he had left open. One took a phrase that
 turned up twice as proof of what it meant. One chose between two meanings his
 book gives one word. What was left set both meanings side by side and said “I
 do not know”.
+
+## Beautiful
+
+**Derek, 2026-12-24** · “[[Beautiful]] (Charmingly well said)” on this line
+
+> So I'd keep your original “recent photos (both on the Desktop here)”.
+
+**Working reading** · Said of someone's words, `Beautiful` carries “Charmingly
+well said” by itself. Go back to the words he picked. Say what they did.
+Here “your original” gave him his own words back. What he asked to change
+on that same line was a second order.
 
 ---
 

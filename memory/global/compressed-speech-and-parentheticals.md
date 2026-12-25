@@ -167,8 +167,9 @@ the same four Desktop pictures before that chat was interrupted. The
 second request supplied the other place. The two things were places.
 
 Read forward for his correction, then back for the word it explains.
-The Desktop belongs to that request. Where to look for his own recent
-pictures belongs under `photos` in [[charms]].
+That explained what “both” meant the first time. Later, on the very
+line that said to keep the aside, he gave a new order. Both places now
+belong to `photos` itself. See [[charms]].
 
 **Tried on fresh readers** · 2026-12-24. Claude readers with the book,
 the first request and the fact that there were four recent screenshots
@@ -188,6 +189,15 @@ both for “Recent photos. Desktop too. Thoughts?” and for a voice transcript.
 One given Downloads instead of the Desktop chose Photos and Downloads.
 A pair he pointed to, “both recent photos on my Desktop” and “Desktop only” each
 stayed on the Desktop.
+
+**After the new order** · The same day, we took the whole aside out of
+his first request. With the earlier arrival rules one of three fresh
+Claude readers still named both places. With the new rules three of
+three did. We put the aside back in his request and took its example
+out of the rules. All three readers chose two Desktop pictures. With
+both examples in the rules, three of three chose both places and three
+others kept a pair to a pair. A fresh Codex reader given his original
+request volunteered that he could drop the aside. These were plans too.
 
 In two invented exchanges Derek's correction also asked for one new
 thing. Readers already planned both jobs. Asked to distinguish what he

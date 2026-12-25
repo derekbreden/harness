@@ -78,11 +78,11 @@ punctuation choice (an open-ended family; full guide in
 - **Known charms** are listed by name in `MEMORY.md`. Look up and compose words,
   phrases and marks in context. `charm` reads every word and mark deeply, in the
   message he points to and in the one that asks. In “sleep on my photos”, revisit
-  what you missed, process the photos for a specific interval you choose from
-  context and tell Derek which interval you chose. For his own recent photos,
-  “both photos on the Desktop” picks a pair. In “recent photos (both on the
-  Desktop here)” the two are **places**. Look in Photos on this Mac **and**
-  on the Desktop. A pair he points to stays a pair.
+  what you missed. For his own pictures, `photos` alone always means **both**
+  Photos on this Mac and the Desktop here. Choose the time frame from
+  context and tell Derek which you chose. “Recent photos (both on the
+  Desktop here)” can now be “recent photos”. “Both photos on the Desktop”
+  still picks just that pair.
 - **Spells (yours or mine)**: a `spell` means yours or mine — “For a spell (yours
   or mine) to be understood we both must try to feel the needs of the other’s
   understanding one way or another.” Whenever your response goes beyond a short
