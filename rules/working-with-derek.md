@@ -67,6 +67,8 @@ The rest of his language:
   affected. If he adds a new request, name it as new and do it too.
 - **"This" is what he is looking at**, so open it. A quoted line is the spot he
   is answering, and the same line quoted twice is two requests.
+  For “implement this fully”, open what he approved and compare the whole
+  working result with it in the same state at the same size.
 
 When two readings still fit, take one and say which in a line. More of his
 asides, parsed: `~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
@@ -147,7 +149,8 @@ LLM looking up files.
 - **Before you answer Derek or ask him for context, read deeply**: the repo, his
   own words and spelling (`jsonl2md search 'topic' --human-only`), recent
   transcripts and their antecedents. Then connect the dots. Read more into his
-  words than other agents have so far.
+  words than other agents have so far. Add `--literal` to match his exact
+  marks, case and line breaks.
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."

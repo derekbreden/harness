@@ -45,6 +45,17 @@ work between his turns. Replace `--human-only` with `--no-tools` to see
 the reply too. If the chat ended there, look for the next attempt in
 other chats around that time.
 
+If a mark carries the order, search for the mark too. A word search loses
+the brackets in `(two)`. `jsonl2md search '(two)' --literal --human-only`
+keeps them. In zsh, `jsonl2md search $'...\n\n(' --literal --human-only`
+finds three dots, a blank line and an open. Try the single character
+`…` separately.
+
+Read a selection with the words beside it. For a short answer like
+“Just this thanks”, what did he point to? In `transcript-index show` a
+line starting with `>` can be the other speaker's words. Keep it with
+his answer when testing the next reader. Withhold the later explanation.
+
 Lay the two requests side by side. Take out just what he added. Which
 word or mark was supposed to carry it? What really was new? Preserve the
 difference. An ordinary aside can explain an old word without becoming
@@ -82,3 +93,22 @@ writes to us. Seven chats had seen a checker call his open bracket an error, and
 fixed it. The agent that missed it had never run the checker, so mending the checker
 alone would not have helped him. What closed it, with the numbers, is under "A bare
 `(`" in `memory/global/charms-and-punctuation.md`.
+
+**What the next reader gets** · 2026-12-24. Antigravity saved selected
+words separately from the reply. The index showed only `@[Quote]`.
+Codex kept the selection inside client instructions, or lost it when
+there was an attachment. Both readers now keep selections in order
+beside the answers. On a new choice of notebook, wall calendar or
+separate cards, zero of three fresh readers could identify the choice
+from the placeholder and “Just this thanks”. All three given the restored
+selection chose the wall calendar alone. A repeated selection carried
+both edits. A question about a selection stayed a question.
+
+**What to compare** · The last change to a working example was one
+detail. “Great. Please implement this fully.” got him just that detail.
+Telling readers what else the example contained gave away the scope.
+With only the preceding exchange and a link label, six fresh readers
+across two examples gave no plan to compare the working result at the
+same size in the same state. With the sentence under “This”, six of six
+did. One example was new. “Just this score row” stayed one row.
+These were plans, so check the actual work against the example too.

@@ -32,6 +32,7 @@ You will *not* get value from this if:
 - You need a **UI or fuzzy title matching**. Titles match verbatim (raw ids and unique id
   prefixes also work, including archived ids); use `jsonl2md search "<query>"` (which delegates
   to `transcript-index search`) for full-text search across historical sessions.
+  For exact punctuation and spacing use `jsonl2md search '(two)' --literal --human-only`.
 
 ## What it does
 
@@ -408,7 +409,9 @@ The `---` lines render as horizontal rules in standard Markdown viewers; `# User
 - **Dataless iCloud files are never hydrated silently.** Reading an offloaded transcript by raw
   id refuses unless `--allow-icloud` is passed (which hydrates that single file and immediately
   re-evicts it). Archived Codex threads fall back automatically to local `thread_history_1.sqlite`;
-  archived Antigravity conversations fall back automatically to local `conversations_fts`.
+  archived Antigravity conversations use locally indexed dialogue when it includes quotes,
+  then fall back to `conversations_fts`. Codex and Antigravity exports keep each available
+  selection beside its reply.
 - **Output filenames are the session/chat title verbatim**, with `/`, `\`, and `:` replaced by
   `_`. Filename collisions overwrite.
 - **macOS only.** Cookie decryption, Keychain names, and desktop app paths are macOS-specific.

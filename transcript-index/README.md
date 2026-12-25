@@ -16,6 +16,7 @@ Search and session lookup leave offloaded files in iCloud.
 # Search across all runtimes (also available as `jsonl2md search ...`)
 transcript-index search "calibration curve"
 transcript-index search "Popper" --human-only --sort newest
+jsonl2md search '(two)' --human-only --literal
 transcript-index search "bezel" --runtime codex --project homesodamachine --no-tools
 jsonl2md search '"plugin working"' --project bomcad --human-only
 
@@ -69,6 +70,21 @@ another case than the query's, the results open with a `case:` line that counts 
 turns for each. Add `--case` to keep only turns in the query's case, before the limit
 is applied (with `OR`, one such word is enough). `--json` lists each row's `matched`
 words as typed.
+
+`--literal` finds the exact substring, including case, spaces, punctuation
+and line breaks. It scans the filtered turns, newest first by default.
+In zsh, `jsonl2md search $'...\n\n(' --literal --human-only` looks for
+three dots, a blank line and an opening parenthesis. This differs from
+the single character `…`. Use ordinary word search for related forms.
+
+Codex selections and Antigravity quote blocks appear beside the reply
+in `show`, including repeated selections and comments with no further
+request. A search matches the reply's own words. Short replies show
+their selections in the result. For longer ones use `show` or `--json`.
+In JSON, `reply` includes the selected lines prefixed with `>` when
+available. The indexed `text` excludes the selected words. A handoff
+from Antigravity Desktop points back to the earlier conversation.
+Unmatched quote markers stay unresolved if the source lacks the selections.
 
 ## Automatic updates
 

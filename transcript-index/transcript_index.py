@@ -26,6 +26,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "jsonl2md"))
+from quoted_replies import antigravity_request, codex_request
+
 SF_DATALESS = 0x40000000
 DEFAULT_DB = Path(
     os.environ.get(
@@ -73,9 +76,6 @@ AGY_WRAPPER_RE = re.compile(
     r"<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|EPHEMERAL_MESSAGE)>.*?</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|EPHEMERAL_MESSAGE)>",
     re.S,
 )
-CODEX_MY_REQUEST_RE = re.compile(r"\n+##\s+My request(?:\s+for\s+Codex)?:[ \t]*(?:\n|$)")
-CODEX_ATTACHED_NAME_RE = re.compile(r"^##\s+(.+?):\s+(?:/|~)", re.M)
-CODEX_FILE_MANIFEST_RE = re.compile(r"\n?#+ Files mentioned by the user:\n.*\Z", re.S)
 BASE64_DATA_URI_RE = re.compile(r"data:[^;\s\"']+;base64,[A-Za-z0-9+/=]{128,}")
 
 RELAY_PREFIXES = (
@@ -326,6 +326,8 @@ def open_db(db_path=DEFAULT_DB):
     con.executescript(SCHEMA_SQL)
     if con.execute("PRAGMA user_version").fetchone()[0] < 1:
         _upgrade_user_turns(con)
+    if con.execute("PRAGMA user_version").fetchone()[0] < 2:
+        _upgrade_replies(con)
     return con
 
 
@@ -379,6 +381,37 @@ def _upgrade_user_turns(con):
         con.execute("PRAGMA user_version = 1")
 
 
+def _upgrade_replies(con):
+    """Separate old Codex selections in place, even with the source offloaded."""
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("PRAGMA user_version").fetchone()[0] >= 2:
+            return
+        con.execute("ALTER TABLE turns ADD COLUMN reply TEXT")
+        rows = con.execute("""
+            SELECT id, session_key, text FROM turns WHERE role='user'
+              AND session_key LIKE 'codex:%' AND text LIKE '# Response annotations:%'
+        """).fetchall()
+        for tid, key, text in rows:
+            words, reply, _ = codex_request(text)
+            if reply:
+                con.execute("UPDATE turns SET text=?, reply=? WHERE id=?", (words, reply, tid))
+                con.execute("UPDATE sessions SET user_chars=user_chars+? WHERE session_key=?",
+                            (len(words) - len(text), key))
+        # Older parsers discarded selections with files and Antigravity metadata.
+        # Let the next local sync re-read these sources. Never hydrate here.
+        con.execute("""
+            UPDATE sources SET raw_mtime=-1 WHERE source_key IN (
+                SELECT session_key FROM turns WHERE role='user' AND (
+                    (session_key LIKE 'codex:%' AND origin='attachment' AND text LIKE '[Attached: %')
+                    OR (session_key LIKE 'antigravity:%' AND (instr(text, '@[Quote]')
+                        OR text LIKE '[Continuing Antigravity Desktop conversation %'))
+                )
+            )
+        """)
+        con.execute("PRAGMA user_version = 2")
+
+
 def _source_current(con, source_key, raw_mtime, raw_size):
     row = con.execute(
         "SELECT raw_mtime, raw_size FROM sources WHERE source_key = ?",
@@ -399,9 +432,12 @@ def upsert_session(con, source_key, session, turns):
     skey = session["session_key"]
     for turn in turns:
         if turn["role"] == "user":
-            turn["text"], turn["origin"] = _user_turn(
-                turn["text"], turn["origin"], is_subagent=session.get("is_subagent")
-            )
+            if not turn.get("reply"):
+                turn["text"], turn["origin"] = _user_turn(
+                    turn["text"], turn["origin"], is_subagent=session.get("is_subagent")
+                )
+            elif session.get("is_subagent") and turn["origin"] in HUMAN_ORIGINS:
+                turn["origin"] = "agent_brief"
             if session.get("cli_input") and turn["origin"] in HUMAN_ORIGINS:
                 turn["origin"] = "cli_input"
     user_chars = sum(len(t["text"]) for t in turns if t["role"] == "user")
@@ -464,8 +500,8 @@ def upsert_session(con, source_key, session, turns):
         con.executemany(
             """
             INSERT INTO turns (
-                session_key, seq, role, origin, timestamp, text, raw_path, byte_offset, byte_length
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                session_key, seq, role, origin, timestamp, text, raw_path, byte_offset, byte_length, reply
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -478,6 +514,7 @@ def upsert_session(con, source_key, session, turns):
                     t.get("raw_path") or session.get("raw_path") or "",
                     t.get("byte_offset"),
                     t.get("byte_length"),
+                    _strip_b64(t.get("reply")),
                 )
                 for idx, t in enumerate(turns, 1)
             ],
@@ -905,26 +942,12 @@ def ingest_claude(con, *, force=False, recent=False):
 def _clean_codex_user(text, *, is_subagent=False):
     text = (text or "").strip()
     if not text or text.startswith(CODEX_DROP_PREFIXES):
-        return "", ""
+        return "", "", None
     if text.startswith(RELAY_PREFIXES):
-        return _strip_b64(text), "relay"
-    origin = "agent_brief" if is_subagent else "human"
-    if "Files mentioned by the user:" in text:
-        req = CODEX_MY_REQUEST_RE.search(text)
-        if req:
-            header = text[: req.start()]
-            body = text[req.end() :].strip()
-            names = [m.group(1).strip() for m in CODEX_ATTACHED_NAME_RE.finditer(header)]
-            origin = "attachment"
-            if names and body:
-                return f"[Attached: {', '.join(names)}]\n\n{_strip_b64(body)}", origin
-            if body:
-                return _strip_b64(body), origin
-            if names:
-                return f"[Attached: {', '.join(names)}]", origin
-            return "", ""
-        text = CODEX_FILE_MANIFEST_RE.sub("", text).strip()
-    return _strip_b64(text), origin
+        return _strip_b64(text), "relay", None
+    words, reply, files = codex_request(text)
+    origin = "agent_brief" if is_subagent else "attachment" if files else "human"
+    return _strip_b64(words), origin, reply
 
 
 def _summarize_codex_item(itype, item):
@@ -1143,20 +1166,21 @@ def ingest_codex_sqlite(con, *, force=False, recent=False):
                         for p in parts
                     )
                     raw_text = "\n\n".join(text_chunks).strip()
-                    cleaned, origin = _clean_codex_user(
+                    cleaned, origin, reply = _clean_codex_user(
                         raw_text, is_subagent=(is_sub and not first_user_seen)
                     )
-                    if has_img and not cleaned:
+                    if has_img and not (cleaned or reply):
                         cleaned, origin = "[Attached image]", "attachment"
                     if has_img and origin == "human":
                         origin = "attachment"
-                    if not cleaned:
+                    if not (cleaned or reply):
                         continue
                     first_user_seen = True
                     turns.append({
                         "role": "user",
                         "origin": origin,
                         "timestamp": ts,
+                        "reply": reply,
                         "text": cleaned,
                         "raw_path": rollout_path or str(hist_db),
                         "byte_offset": off,
@@ -1311,14 +1335,15 @@ def parse_codex_rollout(path):
             ).strip()
             if role == "user":
                 flush_tools()
-                cleaned, origin = _clean_codex_user(raw_text, is_subagent=bool(parent_id))
-                if not cleaned and any(isinstance(p, dict) and p.get("type") == "input_image" for p in parts):
+                cleaned, origin, reply = _clean_codex_user(raw_text, is_subagent=bool(parent_id))
+                if not (cleaned or reply) and any(isinstance(p, dict) and p.get("type") == "input_image" for p in parts):
                     cleaned, origin = "[Attached image]", "attachment"
-                if cleaned:
+                if cleaned or reply:
                     turns.append({
                         "role": "user",
                         "origin": origin,
                         "timestamp": ts,
+                        "reply": reply,
                         "text": cleaned,
                         "raw_path": real,
                         "byte_offset": offset,
@@ -1445,7 +1470,9 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
                     ended_at = ts
             kind = rec.get("type")
             if kind == "USER_INPUT":
-                cleaned, origin = _clean_agy_user(rec.get("content") or "")
+                content = rec.get("content") or ""
+                cleaned, origin = _clean_agy_user(content)
+                cleaned, reply = antigravity_request(content, cleaned)
                 media = rec.get("media") or []
                 media_names = [
                     os.path.basename(m.get("uri") or "")
@@ -1455,6 +1482,8 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
                 if media_names:
                     prefix = f"[Attached: {', '.join(media_names)}]"
                     cleaned = f"{prefix}\n\n{cleaned}" if cleaned else prefix
+                    if reply:
+                        reply = f"{prefix}\n\n{reply}"
                     if origin == "human":
                         origin = "attachment"
                 if not cleaned:
@@ -1465,6 +1494,7 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
                     "role": "user",
                     "origin": origin or "human",
                     "timestamp": ts,
+                    "reply": reply,
                     "text": cleaned,
                     "raw_path": real,
                     "byte_offset": offset,
@@ -2755,7 +2785,17 @@ def _case_counts(terms, typed, other):
     return "; ".join(lines[:3] + [f"{len(lines) - 3} more words"] * (len(lines) > 3))
 
 
+def _literal_snippet(text, query):
+    """Leave the spelling, spacing and line breaks inside the match alone."""
+    before, _, after = text.partition(query)
+    return ("… " * (len(before) > 65) + before[-65:] + "⟦" + query + "⟧"
+            + after[:120] + " …" * (len(after) > 120))
+
+
 def cmd_search(args):
+    if args.literal and not args.query:
+        sys.stderr.write("--literal needs at least one character.\n")
+        return 2
     if not Path(args.db).is_file() and (args.db != str(DEFAULT_DB) or args.indexed_only):
         sys.stderr.write(f"Index not found at {args.db}. Run 'transcript-index update' first.\n")
         return 1
@@ -2801,6 +2841,20 @@ def cmd_search(args):
             where.append("COALESCE(t.timestamp, s.ended_at) <= ?")
             params.append(args.until + "T99")
 
+        # FTS discards punctuation before matching. Even a candidate set from FTS
+        # would miss punctuation-only queries and fragments inside a word.
+        if args.literal:
+            source = "turns t"
+            match = "instr(t.text, ?) > 0"
+            score = "0.0"
+            order = "ts DESC, t.id DESC"
+        else:
+            source = "turns_fts JOIN turns t ON t.id = turns_fts.rowid"
+            match = "turns_fts MATCH ?"
+            score = "bm25(turns_fts) * CASE WHEN t.role = 'tool_summary' THEN 0.45 ELSE 1.0 END"
+            order = "rank ASC"
+        if args.sort in ("newest", "oldest"):
+            order = "ts DESC, t.id DESC" if args.sort == "newest" else "ts ASC, t.id ASC"
         extra_where = (" AND " + " AND ".join(where)) if where else ""
         sql = f"""
             SELECT
@@ -2815,29 +2869,33 @@ def cmd_search(args):
                 COALESCE(t.timestamp, s.started_at, '') AS ts,
                 t.byte_offset,
                 t.raw_path,
-                (bm25(turns_fts) * CASE WHEN t.role = 'tool_summary' THEN 0.45 ELSE 1.0 END) AS rank,
+                {score} AS rank,
+                t.reply,
                 t.id AS turn_id
-              FROM turns_fts
-              JOIN turns t ON t.id = turns_fts.rowid
+              FROM {source}
               JOIN sessions s ON s.session_key = t.session_key
-             WHERE turns_fts MATCH ?
+             WHERE {match}
                {extra_where}
-             ORDER BY {('ts DESC' if args.sort == 'newest' else 'ts ASC' if args.sort == 'oldest' else 'rank ASC')}
+             ORDER BY {order}
              LIMIT ?
         """
-        q = _prepare_fts_query(args.query)
+        q = args.query if args.literal else _prepare_fts_query(args.query)
         limit = args.limit if args.limit >= 0 else sys.maxsize
-        reach = sys.maxsize if args.case else limit if args.json else max(limit, CASE_ROWS)
+        reach = limit
+        if not args.literal:
+            reach = sys.maxsize if args.case else limit if args.json else max(limit, CASE_ROWS)
         t0 = time.time()
         try:
             found = con.execute(sql, [q] + params + [reach])
         except sqlite3.OperationalError:
+            if args.literal:
+                raise
             q = _escape_fts_query(args.query)
             if not q:
                 return 0
             found = con.execute(sql, [q] + params + [reach])
 
-        terms = _query_terms(q)
+        terms = [] if args.literal else _query_terms(q)
         either = re.search(r"\bOR\b", re.sub(r'"[^"]*"', "", q))
         rows, typed, other, read, passed = [], Counter(), Counter(), 0, 0
         for r in found:
@@ -2846,6 +2904,13 @@ def cmd_search(args):
             read += 1
             row = dict(r)
             turn_id = row.pop("turn_id")
+            if row["reply"] is None:
+                del row["reply"]
+            if args.literal:
+                text = con.execute("SELECT text FROM turns WHERE id=?", (turn_id,)).fetchone()[0]
+                row.update(snip=_literal_snippet(text, q), matched=[q])
+                rows.append(row)
+                continue
             text, matches = _turn_matches(con, q, terms, turn_id)
             here = {i for i, same in matches.values() if same}
             elsewhere = {(i, m) for m, (i, same) in matches.items() if i is not None and not same}
@@ -2892,7 +2957,11 @@ def cmd_search(args):
             print(
                 f"  [{r['role']}/{r['origin']}]  {r['session_key']}  #{r['seq']}{off}"
             )
-            print(f"  {r['snip'].replace(chr(10), ' ')}\n")
+            snippet = r["snip"] if args.literal else r["snip"].replace("\n", " ")
+            if r.get("reply") and len(r["reply"]) <= 1200:
+                print(r["reply"] + "\n")
+            else:
+                print(f"  {snippet}\n")
         return 0
     finally:
         con.close()
@@ -2957,7 +3026,7 @@ def cmd_show(args):
             ts = (r["ts"] if "ts" in r.keys() else r["timestamp"]) or ""
             off = f" @{r['byte_offset']}" if r["byte_offset"] is not None else ""
             print(f"--- #{r['seq']} [{r['role']}/{r['origin']}] {ts[:19]}{off} ---")
-            print(r["text"])
+            print(r["reply"] or r["text"])
             print()
         return 0
     finally:
@@ -3097,6 +3166,7 @@ def main(argv=None):
     p_search.add_argument("--since", help="YYYY-MM-DD lower bound")
     p_search.add_argument("--until", help="YYYY-MM-DD upper bound")
     p_search.add_argument("--case", action="store_true", help="only turns with the words in the query's case: `self` without `Self` (any one of them with OR)")
+    p_search.add_argument("--literal", action="store_true", help="exact substring, including punctuation, case and line breaks (newest first)")
     p_search.add_argument("--sort", choices=["rank", "newest", "oldest"], default="rank")
     p_search.add_argument("-n", "--limit", type=int, default=20)
     p_search.add_argument("--json", action="store_true")

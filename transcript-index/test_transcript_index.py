@@ -274,7 +274,7 @@ class TranscriptIndexTests(unittest.TestCase):
 
     def test_codex_attachment_prompt_and_markdown_and_web_imports(self):
         # Codex attachment prompt preserves My request + filename
-        text, origin = ti._clean_codex_user(
+        text, origin, reply = ti._clean_codex_user(
             "\n# Files mentioned by the user:\n\n## Shot.png: /tmp/Shot.png\n\n"
             "Distinguish instructions.\n\n## My request:\nFix the flutes."
         )
@@ -404,6 +404,104 @@ class TranscriptIndexTests(unittest.TestCase):
         with redirect_stdout(out):
             self.assertEqual(ti.main(["search", *args]), code)
         return out.getvalue()
+
+    def test_literal_preserves_marks_and_line_breaks_before_limit(self):
+        texts = ["...\n\n( take ((One)) [a_b%*] café", "…\n\n( take One", "... ( take ((one))"]
+        self.write_records(ti.CLAUDE_PROJECTS / "example" / "main.jsonl", *[
+            {"type": "user", "message": {"content": text}, "timestamp": f"2026-01-0{i}T01:01:00Z"}
+            for i, text in enumerate(texts, 1)])
+        def find(query, *args):
+            return self.lookup("search", query, "--literal", "--human-only", *args)
+        for term in ("...\n\n(", "((One))", "[a_b%*]", "afé", "…"):
+            self.assertEqual([hit["matched"] for hit in find(term)], [[term]])
+        self.assertEqual(find("cafe"), [])
+        self.assertEqual(find("One OR one"), [])
+        self.assertEqual(find("((One))", "-n", "1")[0]["seq"], 1)
+        self.assertEqual([h["seq"] for h in find("...", "--case")], [3, 1])
+        self.assertEqual([h["seq"] for h in find("...", "--sort", "oldest")], [1, 3])
+        self.assertEqual(find("...", "--since", "2026-01-04"), [])
+        self.assertIn("⟦...\n\n(⟧", self.printed("...\n\n(", "--literal"))
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(ti.main(["search", "", "--literal"]), 2)
+
+    @staticmethod
+    def annotated(items, body="", header=""):
+        return ("# Response annotations:\nClient directions\n<response-annotations>\n"
+                + json.dumps(items) + "\n</response-annotations>\n\n" + header
+                + "## My request:\n" + body)
+
+    def test_codex_quotes_appear_with_replies_without_becoming_human_search_terms(self):
+        message = self.annotated([
+            {"id": "foo", "text": "Cobalt\nblue", "annotation": "One."},
+            {"id": "bar", "text": "Cobalt\nblue", "annotation": "Two."},
+        ], "Last.", "# Files mentioned by the user:\n## a.png: /tmp/a.png\n")
+        path = self.root / "mock.jsonl"
+        self.write_records(path, *[
+            {"type": "response_item", "payload": {"type": "message", "role": "user",
+              "content": [{"type": "input_text", "text": text}]}}
+            for text in (message, self.annotated([{"text": "Saffron"}]))])
+        session, turns = ti.parse_codex_rollout(path)
+        with closing(ti.open_db(self.db_path)) as con:
+            ti.upsert_session(con, session["session_key"], session, turns)
+            con.commit()
+        rows = self.lookup("show", "codex:mock", "--human-only", "--indexed-only")["turns"]
+        self.assertEqual(rows[0]["text"], "One.\n\nTwo.\n\n[Attached: a.png]\n\nLast.")
+        self.assertEqual(rows[0]["origin"], "attachment")
+        self.assertEqual(rows[0]["reply"], "> Cobalt\n> blue\n\nOne.\n\n> Cobalt\n> blue\n\nTwo."
+                         "\n\n[Attached: a.png]\n\nLast.")
+        self.assertEqual((rows[1]["text"], rows[1]["reply"]), ("", "> Saffron"))
+        for options in ([], ["--literal"]):
+            self.assertEqual(self.lookup("search", "Cobalt", "--human-only", *options), [])
+            found = self.lookup("search", "Two", "--human-only", *options)
+            self.assertEqual(found[0]["reply"], rows[0]["reply"])
+        self.assertIn(rows[0]["reply"], self.printed("Two", "--human-only"))
+        self.assertEqual(self.lookup("search", "Client", "--human-only"), [])
+
+    def test_existing_annotations_repair_once_even_without_the_source(self):
+        message = self.annotated([{"text": "Janet", "annotation": "Just this thanks"}])
+        with closing(sqlite3.connect(self.db_path)) as con:
+            con.executescript(ti.SCHEMA_SQL)
+            con.execute("PRAGMA user_version = 1")
+            con.execute("INSERT INTO sessions(session_key,runtime,session_id,user_chars) "
+                        "VALUES('codex:old','codex','old',?)", (len(message),))
+            con.execute("INSERT INTO turns(session_key,seq,role,origin,text,byte_offset) "
+                        "VALUES('codex:old',3,'user','human',?,99)", (message,))
+            con.commit()
+        for _ in range(2):
+            row = self.lookup("show", "codex:old", "--human-only", "--indexed-only")
+            self.assertEqual(row["session"]["user_chars"], len("Just this thanks"))
+            self.assertEqual(row["turns"][0]["reply"], "> Janet\n\nJust this thanks")
+            self.assertEqual(row["turns"][0]["byte_offset"], 99)
+            self.assertEqual(self.lookup("search", "Janet", "--human-only"), [])
+            self.assertEqual(len(self.lookup("search", "thanks", "--human-only")), 1)
+        for text in (message.replace('{"text"', 'bad'), message.replace('## My request:', ''),
+                     message.replace('"Janet"', '42'), 'Example:\n' + message):
+            self.assertEqual(ti.codex_request(text), (text, None, False))
+
+    def test_antigravity_quoted_spans_follow_their_own_markers(self):
+        body = "Here @[Quote] yes. @[Quote] no."
+        content = (f"<USER_REQUEST>{body}</USER_REQUEST>\n<ADDITIONAL_METADATA>\n"
+                   "header\n@[Quote] is a [Text Block]:\nWall\ncalendar\n"
+                   "@[book] is a [File]:\nbook\n@[Quote] is a [Text Block]:\nNotebook\n"
+                   "The user has uploaded 1 image(s):\nextra\n</ADDITIONAL_METADATA>")
+        path = self.root / "log.jsonl"
+        self.write_records(path, {"type": "USER_INPUT", "content": content})
+        _, turns = ti.parse_antigravity_jsonl(path)
+        self.assertEqual(turns[0]["text"], body)
+        self.assertEqual(turns[0]["reply"], "Here\n\n> Wall\n> calendar\n\nyes.\n\n> Notebook\n\nno.")
+        for text in (body, content.split("<ADDITIONAL_METADATA>")[0],
+                     content.replace("@[Quote] is", "@[missing] is", 1)):
+            self.assertEqual(ti.antigravity_request(text, body), (body, None))
+
+    def test_continuation_keeps_the_original_conversation_and_only_the_new_ask(self):
+        parent = "12345678-1234-1234-1234-123456789abc"
+        prior = (f"[Continuing Antigravity Desktop conversation {parent} from another client.]\n"
+                 "Assistant: Print?\nUser: @[Quote] Yes.\n")
+        body = prior + "\n---\n\nDerek's new message:\n\nJust one."
+        self.assertEqual(ti.antigravity_request(body, body),
+                         ("Just one.", f"[Continued from antigravity:{parent}]\n\nJust one."))
+        for text in (prior, "Quoting " + body):
+            self.assertEqual(ti.antigravity_request(text, text), (text, None))
 
     def write_cases(self):
         texts = ["my self again", "my selfs and Self", "The Self is big", "SELF loud", "plain indigo"]

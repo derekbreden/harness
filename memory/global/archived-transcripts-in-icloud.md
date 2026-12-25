@@ -26,6 +26,7 @@ Use **`transcript-index`** or `jsonl2md search` against the local SQLite FTS5 in
 
 ```sh
 transcript-index search "query" --human-only --sort newest   # personal messages across projects
+jsonl2md search '(two)' --human-only --literal               # exact punctuation, case and spacing
 transcript-index search "query" --project myproject          # filter by recorded workspace
 transcript-index show claude:<uuid> --around 14 --context 5  # read indexed turns locally
 transcript-index drilldown claude:<uuid> --seq 14 --allow-icloud  # hydrate 1 file, read raw JSONL, re-evict
@@ -34,7 +35,8 @@ transcript-index backfill-icloud                             # safe batched brct
 ```
 
 - **Authorship.** `--human-only` includes `human`, `queue_op` and `attachment` in main sessions. It excludes agent-authored wrap-up buttons, agent briefs, handoffs and automated messages. Antigravity CLI input can be scripted or interactive and is searchable separately with `--origin cli_input`. A conversation started in a parent workspace keeps that project name.
-- **Single-session exports:** `jsonl2md` refuses dataless iCloud files by default; pass `--allow-icloud` to hydrate one file and immediately re-evict it. Archived Codex threads fall back automatically to local SQLite; archived Antigravity conversations fall back automatically to local `conversations_fts`.
+- **Quoted replies.** Search for his comment, then read the selection beside it in `transcript-index show`. Codex and Antigravity selections stay with the reply without counting as his own words. Follow a continuation back to the conversation named in it.
+- **Single-session exports.** `jsonl2md` refuses dataless iCloud files by default. Pass `--allow-icloud` to hydrate one file and immediately re-evict it. Archived Codex threads fall back automatically to local SQLite. For Antigravity, the local index preserves quoted replies that the app's `conversations_fts` fallback omits.
 - **Surviving pre-July 2026 sources:** `~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json` holds session titles/dates back to 2026-02-27; early `.md` exports live in `~/jsonl2md/samples/` and iCloud `Archive/Developer/may20chats` & `may24chats` (ingested by `transcript-index`). `~/.claude/stats-cache.json` stopped updating on 2026-04-27.
 
 ### Local databases per harness (when querying natively)

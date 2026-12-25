@@ -87,6 +87,7 @@ from chrome_chats import (ChromeError, SITES as CHROME_SITES, detect_site,
                           fetch_chrome_chat, list_chrome_chats,
                           normalize_extracted_turns, parse_execute_output,
                           resolve_chrome_target, slice_from_turn)
+from quoted_replies import antigravity_request, codex_request
 from live_relay import (DeliveryError, opencode_service_url, send_claude, send_codex,
                         send_opencode)
 
@@ -517,9 +518,6 @@ CODEX_NOISE_PREFIXES = (
     "<skill>",
     "<user_instructions>",
 ) + RELAY_PREFIXES
-CODEX_FILE_MANIFEST = re.compile(r"\n?#+ Files mentioned by the user:\n.*\Z", re.S)
-CODEX_MY_REQUEST_RE = re.compile(r"\n+##\s+My request(?:\s+for\s+Codex)?:\s*\n", re.S)
-CODEX_ATTACHED_NAME_RE = re.compile(r"^##\s+(.+?):\s+(?:/|~)", re.M)
 
 
 def _clean_codex_user_text(text):
@@ -527,21 +525,8 @@ def _clean_codex_user_text(text):
     text = (text or "").strip()
     if not text or text.startswith(CODEX_NOISE_PREFIXES):
         return ""
-    if "Files mentioned by the user:" in text:
-        req = CODEX_MY_REQUEST_RE.search(text)
-        if req:
-            header = text[:req.start()]
-            body = text[req.end():].strip()
-            names = [m.group(1).strip() for m in CODEX_ATTACHED_NAME_RE.finditer(header)]
-            if names and body:
-                return f"[Attached: {', '.join(names)}]\n\n{body}"
-            if body:
-                return body
-            if names:
-                return f"[Attached: {', '.join(names)}]"
-            return ""
-        text = CODEX_FILE_MANIFEST.sub("", text).strip()
-    return text
+    words, reply, _ = codex_request(text)
+    return reply or words
 
 
 def _codex_text(payload, keys=("text",)):
@@ -923,18 +908,38 @@ def antigravity_user_speech(content):
     text = SYSTEM_REMINDER_RE.sub("", text).strip()
     if not text or text.startswith(INJECTED) or AGY_SYNTHETIC_APPROVAL_RE.match(text):
         return ""
-    return text
+    words, reply = antigravity_request(content, text)
+    return reply or words
+
+
+def _indexed_antigravity_reply(conv_id):
+    """The app's local FTS fallback lacks selections. Prefer intact indexed dialogue."""
+    index = os.environ.get("TRANSCRIPT_INDEX_DB", os.path.expanduser("~/.local/share/transcript-index/index.db"))
+    try:
+        with _sqlite_readonly(index) as db:
+            key = "antigravity:" + conv_id
+            if db.execute("SELECT 1 FROM turns WHERE session_key=? AND reply IS NOT NULL LIMIT 1",
+                          (key,)).fetchone():
+                return [(role, body) for role, body in db.execute(
+                    "SELECT role, COALESCE(reply, text) FROM turns WHERE session_key=? "
+                    "AND role IN ('user','assistant') ORDER BY seq", (key,))]
+    except (OSError, sqlite3.Error):
+        pass
+    return []
 
 
 def antigravity_dialogue(conv_id, path=None, *, allow_icloud=False):
     """Every visible human/agent turn from an Antigravity transcript, in order.
 
     When the raw JSONL is offloaded (dataless) or absent and allow_icloud is False,
-    falls back automatically to local conversations_fts in conversation_summaries.db
-    with zero iCloud downloads.
+    use locally indexed dialogue with quotes, then conversations_fts. Neither
+    fallback downloads anything from iCloud.
     """
     path = path or _antigravity_transcript_path(conv_id)
     if not path or not os.path.exists(path) or (is_dataless(path) and not allow_icloud):
+        indexed = _indexed_antigravity_reply(conv_id)
+        if indexed:
+            return indexed
         fts_turns = antigravity_fts_dialogue(conv_id)
         if fts_turns:
             if path and is_dataless(path):
@@ -3646,6 +3651,17 @@ def cmd_selftest(args):
           _clean_codex_user_text("Keep this\n# Files mentioned by the user:\n## a.txt: /tmp/a.txt"),
           "Keep this")
 
+    check("Codex reply with empty request",
+          _clean_codex_user_text(
+              '# Response annotations:\n<response-annotations>\n[{"text":"A","annotation":"Yes."}]'
+              '\n</response-annotations>\n\n## My request:'),
+          "> A\n\nYes.")
+    check("Antigravity dialogue keeps a quote beside the reply",
+          antigravity_user_speech(
+              "<USER_REQUEST>@[Quote] Yes.</USER_REQUEST>\n<ADDITIONAL_METADATA>\n"
+              "@[Quote] is a [Text Block]:\nA\n</ADDITIONAL_METADATA>"),
+          "> A\n\nYes.")
+
     # Antigravity conversations_fts fallback when transcript JSONL is absent or dataless.
     with tempfile.TemporaryDirectory(prefix="jsonl2md-fts-") as tmpdir:
         agy_db = os.path.join(tmpdir, "conversation_summaries.db")
@@ -3657,7 +3673,17 @@ def cmd_selftest(args):
             db.execute("INSERT INTO conversations_fts VALUES ('c-fts-1', -1, 1, '', '')")
             db.execute("INSERT INTO conversations_fts VALUES ('c-fts-1', 0, 0, 'FTS user ask', 'FTS agent reply')")
             db.commit()
-        with patch.dict(os.environ, {"ANTIGRAVITY_APP_DATA_DIR": tmpdir}):
+        index = os.path.join(tmpdir, "index.db")
+        with contextlib.closing(sqlite3.connect(index)) as db:
+            db.execute("CREATE TABLE turns(session_key,seq,role,text,reply)")
+            db.executemany("INSERT INTO turns VALUES ('antigravity:quoted',?,?,?,?)", [
+                (1, "user", "@[Quote] Yes.", "> A\n\nYes."),
+                (2, "tool_summary", "tool", None),
+                (3, "assistant", "Done.", None)])
+            db.commit()
+        with patch.dict(os.environ, {"ANTIGRAVITY_APP_DATA_DIR": tmpdir, "TRANSCRIPT_INDEX_DB": index}):
+            check("Antigravity can export quotes from a cold archive",
+                  antigravity_dialogue("quoted"), [("user", "> A\n\nYes."), ("assistant", "Done.")])
             check("Antigravity falls back to local conversations_fts",
                   antigravity_dialogue("c-fts-1"),
                   [("user", "FTS user ask"), ("assistant", "FTS agent reply")])
@@ -3712,7 +3738,7 @@ def cmd_selftest(args):
     return 1 if failed else 0
 
 
-def cmd_search(args):
+def cmd_search(search_args):
     """Delegate cross-runtime historical search to transcript-index search."""
     candidates = [
         os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
@@ -3723,11 +3749,14 @@ def cmd_search(args):
     if not script:
         sys.stderr.write("transcript-index not found; run ~/Developer/harness/install.sh\n")
         return 1
-    cmd = [sys.executable, script, "search"] + list(args.search_args)
+    cmd = [sys.executable, script, "search"] + list(search_args)
     return subprocess.run(cmd).returncode
 
 
 def main():
+    # Let transcript-index parse flags on either side of the search text.
+    if sys.argv[1:2] == ["search"]:
+        return cmd_search(sys.argv[2:])
     ap = argparse.ArgumentParser(
         description=__doc__,
         epilog=EPILOG,
@@ -3738,13 +3767,10 @@ def main():
         metavar="{search,list-codex-sessions,export-codex-session,list-opencode-sessions,export-opencode-session,list-antigravity-sessions,export-antigravity-session,list-sessions,situation,board,recent-prompts,export-session,list-chats,export-chat,list-chrome-chats,export-chrome-chat,render,delta,watch,send,whoami,selftest}",
     )
 
-    p_search = sub.add_parser(
+    sub.add_parser(
         "search",
         help="search indexed historical transcripts across all runtimes (delegates to transcript-index search)",
     )
-    p_search.add_argument("search_args", nargs=argparse.REMAINDER,
-                          help="arguments forwarded to 'transcript-index search'")
-    p_search.set_defaults(func=cmd_search)
 
     p_cls = sub.add_parser(
         "list-codex-sessions",
