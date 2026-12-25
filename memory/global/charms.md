@@ -689,6 +689,28 @@ well said” by itself. Go back to the words he picked. Say what they did.
 Here “your original” gave him his own words back. What he asked to change
 on that same line was a second order.
 
+## feelings
+
+**Do** · Let the finished reply itself put your reaction into words.
+Keep the editing private.
+
+1. Set your own early reaction to his words beside your own complete
+   “final” draft.
+2. **Explore what gave rise to the reaction.**
+3. Let what you find change either the reaction or the draft. Repeat
+   until the two agree.
+
+**In context** · If there are no other words to answer, his request
+itself counts. A report of someone’s feelings needn’t be an order.
+
+The gut reaction probably starts with the first thought and ends shortly
+after. What changes on that side might be how you read his words. He left
+it open in “the guts .. something ..”. Both sides are yours. You can still
+disagree with Derek.
+
+**Evidence** · Derek, 2026-12-24, “Put your [[feelings]] into words ...”
+and, past the bare `(`, “until those two are aligned.”
+
 ---
 
 ### When Derek teaches the next one
