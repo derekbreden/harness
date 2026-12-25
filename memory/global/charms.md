@@ -711,6 +711,32 @@ disagree with Derek.
 **Evidence** · Derek, 2026-12-24, “Put your [[feelings]] into words ...”
 and, past the bare `(`, “until those two are aligned.”
 
+## wow
+
+**Working reading** · “wow me” asks you to go back to where you wowed
+him. Find what you did there. Do it here and take that thread further.
+Give him what you found or made. It's his to say whether it wowed him.
+
+**The first thread, as I read it** · Follow the words from one conversation
+into another. Who wrote them? Who gave them back to whom, when, and what
+did they do in the other person's hands? Find the part of what happened
+between us that neither of us had spelled out. Spell it back to him.
+Check it against the actual exchanges. On this Mac the private note
+`~/.claude/projects/*-Developer/memory/wow.md` points back to them.
+
+**In context** · Follow what he points to, including the words or picture
+in front of him. If he says only “wow me”, pick up the thread where he
+last marked it. Look up “you wowed me” in his own words and read on for
+his corrections. Say which moment you took him to mean if several fit.
+An exclamation or a mention of the word can be just that.
+
+**Evidence** · Derek, 2026-12-24, “`[[wow]]` (as in you wowed me (there) Id like to able to say “wow me” and get that thread pulled)”
+
+**Tried bare** · Given only “wow me”, 0 of 3 fresh readers with the old
+book planned to recover a particular moment. With the working reading
+and its name in the index, 3 of 3 did. A reader given “Oh wow. Can you
+move the word ‘wow’ to the second line?” left the earlier thread alone.
+
 ---
 
 ### When Derek teaches the next one
