@@ -23,7 +23,7 @@ Derek's words, 2026-12-24, in three messages of one Antigravity conversation. Th
 **How to apply** (the agent's reading, not Derek's words):
 
 - Put the claim first, in his vocabulary. He may take in only the opening lines and the picture, then guess the rest.
-- A line he quotes back is the spot he is answering, and often where he stopped reading. Answer that spot, then bring forward anything below it that still matters.
+- A line he quotes back is the spot he is answering, and often where he stopped reading. Answer that spot. Check both above and below it for anything that still matters. He can answer two later questions and still be looking for the paragraph just above them. Check his later words and actions before bringing it forward. A quote alone tells you about the words he chose.
 - He has not read the other assistants' replies closely. An example from one of them reads to him as the writer's own, so say where it came from or leave it out.
 - A short correction from him is the recalibration step working as he intends. Take it in his terms and move on.
 
