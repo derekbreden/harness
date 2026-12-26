@@ -53,6 +53,23 @@ EMPTY_PAREN_NAMED_RE = re.compile(r"\(\)\s+(?:as|is|are|means?|marks?|for)\b", r
 # Prepositions / meta frames where a bare charm is clearly mentioned, not invoked.
 # A reference dates an earlier use. Even "on Tuesday" after it cannot call it.
 PRIOR_USE_RE = re.compile(r"\b(?:last\s+true|(?:was|is)\s+the\s+first)\s+$", re.IGNORECASE)
+# Paired quotes, without treating the apostrophes in I'm, I'd or a possessive as openers.
+SINGLE_QUOTES_RE = re.compile(
+    r"(?<!\w)'(?!\s)(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)|‘(?:[^‘’\n]|(?<=\w)’(?=\w))*’(?!\w)"
+)
+
+
+def _names_command(before: str, after: str) -> bool:
+    """Test this occurrence only. The same line may also use the command."""
+    return bool(
+        re.search(r"\b(?:the|a|this|that|my|your|our)\s+command\s+$", before, re.I)
+        or (re.search(r"\b(?:the|a|this|that|my|your|our)\s+$", before, re.I)
+            and re.match(r"\s+(?:command|charm)\b", after, re.I))
+        or (re.search(r"\bwhat\s+does\s+$", before, re.I) and re.match(r"\s+(?:mean|do)\b", after, re.I))
+        or (re.search(r"\bwhat\s+is\s+$", before, re.I) and re.match(r"\s*\?", after))
+    )
+
+
 META_MENTION_BEFORE_RE = re.compile(
     r"\b(?:about|word|called|term|charm|keyword|key\s+word|means?|meaning\s+of|"
     r"define|defining|defined|like|thought|use\s+of|format\s+for|new|bare)\s+$",
@@ -339,13 +356,16 @@ def _scan_bare_charms_in_span(
 ) -> List[BareCharmMatch]:
     """Find bare registered charm invocations in a short span (e.g. inside a spoken spell)."""
     hits: List[BareCharmMatch] = []
+    # Spoken spans do not go through the delimiter stack. Keep the original offsets.
+    span_text = SINGLE_QUOTES_RE.sub(lambda m: "\ufffc" * len(m[0]), span_text)
+    span_text = re.sub(r'"[^"\n]*"|“[^”\n]*”|\x60[^\x60\n]*\x60', lambda m: "\ufffc" * len(m[0]), span_text)
     for cname in charms:
         if cname in ("...", "…"):
             continue
         cpat = _bare_charm_pattern(cname)
         for cm in cpat.finditer(span_text):
             before = span_text[: cm.start()]
-            if PRIOR_USE_RE.search(before) or META_MENTION_BEFORE_RE.search(before):
+            if PRIOR_USE_RE.search(before) or _names_command(before, span_text[cm.end():]) or META_MENTION_BEFORE_RE.search(before):
                 continue
             rel_line = span_text.count("\n", 0, cm.start())
             if rel_line == 0:
@@ -714,7 +734,7 @@ def analyze_utterance(
                 for k in range(pos + m.start(), pos + m.end()):
                     scan_chars[k] = " "
         pos += ln_len + 1  # +1 for '\n'
-    scan = "".join(scan_chars)
+    scan = SINGLE_QUOTES_RE.sub(lambda m: "\ufffc" * len(m[0]), "".join(scan_chars))
 
     # ---- PASS 1: Strict LIFO paired-delimiter stack parser (E101, E102, E103, E104, E106, W208) ----
     # Track explicit open frames: (opener, closer, kind, start_pos, node)
@@ -1300,13 +1320,13 @@ def analyze_utterance(
                 if cname in ("...", "…"):
                     continue
                 cpat = _bare_charm_pattern(cname)
-                for cm in cpat.finditer(ln):
+                for cm in cpat.finditer(scan[char_offset:char_offset + len(ln)]):
                     abs_pos = char_offset + cm.start()
                     if abs_pos < len(in_charm_or_mention) and in_charm_or_mention[abs_pos]:
                         continue
                     before = ln[: cm.start()]
                     after = ln[cm.end() :]
-                    if PRIOR_USE_RE.search(before):
+                    if PRIOR_USE_RE.search(before) or _names_command(before, after):
                         continue
                     # Clear command invocation patterns (`sleep on`, `use charm on`) -> bare charm call, never W204
                     is_explicit_call = bool(

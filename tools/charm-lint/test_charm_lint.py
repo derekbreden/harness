@@ -320,6 +320,22 @@ class TestCharmLint(unittest.TestCase):
             self.assertEqual([b.charm for b in analyze_utterance(prose, charms).bare_charms], [], prose)
         self.assertEqual([b.charm for b in analyze_utterance("Its rich", charms).bare_charms], ["rich"])
 
+    def test_the_name_and_the_call_can_share_a_line(self):
+        def calls(line):
+            return [m for m in analyze_utterance(line, ["lantern"]).bare_charms]
+        line = "The lantern command means light. Lantern more"
+        self.assertEqual([m.col for m in calls(line)], [line.index("Lantern") + 1])
+        for phrase in ["The command lantern", "What does lantern mean?", "What is lantern?",
+                       "The lantern charm on Tuesday", "What does lantern do?",
+                       "Please set ‘lantern’ in italics", "The word 'lantern' is here",
+                       "‘I’m saying lantern’", "'I don't mean lantern'", '"lantern"', "`lantern`"]:
+            for fmt in ["{}", "Speak a spell. {}. End spell."]:
+                self.assertEqual(calls(fmt.format(phrase)), [], phrase)
+        for phrase in ["I’d like you to lantern", "Lantern more\n\n(", "Don't forget 'lantern'. Lantern",
+                       "Lantern on the proof", "‘lantern’ isn't an order. Lantern", "‘lantern’\nlantern"]:
+            self.assertEqual(len(calls(phrase)), 1, phrase)
+        self.assertNotIn('(charm "teach")', analyze_utterance("'[[teach]]'", []).root.to_sexp())
+
     def test_last_true_refers_to_an_earlier_invocation(self):
         charms = ["lantern", "read"]
         ref = "Last true lantern in this case was the first lantern"
