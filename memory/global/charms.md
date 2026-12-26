@@ -76,10 +76,18 @@ photos (both on the Desktop here)” take you to the same two places.
 “Both photos on the Desktop” singles out just that pair. Check how
 recent the pictures you can see in each place actually are.
 
+**On the Desktop** · A folder there can be named as an order. “did you process
+them? then trash them” asks it of the pictures inside. Follow each one through
+first. Then move those pictures to the Trash, never empty it, and leave the
+folder for the next ones. Tell Derek which you moved.
+
 **Evidence** · Derek, 2026-12-24, “One thing I didn’t say, that I will now, is that for photos specifically I expect part of the charm instruction to include that I expect a specific time frame of photos to be processed and what time frame is an exercise for the reader in that context and I expect them to report back the time frame they chose”
 
 Later that day, on the suggestion to keep “(both on the Desktop here)”,
 “So next please be sure photos means both always”.
+
+2026-12-26, a folder of nine screenshots he made on the Desktop, “did you
+process them? then trash them”.
 
 ## pft
 
