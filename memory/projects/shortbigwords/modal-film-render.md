@@ -6,7 +6,7 @@ metadata:
   model: Antigravity, gemini-4-neon, xhigh effort
 ---
 
-`film/render.mjs` (`--stills`, `--render`) and `film/modal_render.py` dispatch living-stills Chromium + `bt709` FFmpeg rendering to Modal cloud containers by default, keeping heavy Chrome/x264 RAM and CPU load off this Mac.
+`film/render.mjs` (`--stills`, `--render`) and `film/modal_render.py` dispatch living-stills Chromium + `bt709` FFmpeg rendering to Modal cloud containers by default, where it finishes sooner than on this Mac.
 
 - **Deployed app:** `sbw-render` (`SceneRenderer`) in Modal workspace `derekbreden` (Debian slim Python 3.13 + Playwright Chromium + FFmpeg, 4 vCPU / 4 GB RAM per container, up to 20 parallel containers, `scaledown_window=180s`).
 - **Asset transport:** ~16 MB stage + artwork bundle uploaded once per content SHA-256 to Modal Volume `sbw-render-assets`; each container encodes its scene directly into `bt709` H.264 High@L4.1 `CRF 16` (`timescale=30000`) so local final mux is a ~7s `-c:v copy` stream copy.

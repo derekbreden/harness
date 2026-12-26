@@ -6,7 +6,7 @@ metadata:
   model: Antigravity, gemini-4-neon, xhigh effort
 ---
 
-Modal (`derekbreden` workspace) is configured via `~/Developer/harness/tools/modal/` (`install.sh`) for offloading heavy GPU and parallel CPU rendering off the 8 GB M3 laptop.
+Modal (`derekbreden` workspace) is configured via `~/Developer/harness/tools/modal/` (`install.sh`) for GPU and parallel CPU work that finishes sooner there than on this M3. Derek, 2026-12-06: "tell me what it is going to cost me in time to results for me - because that's the whole point", then "please move anything and everything that is faster on Modal."
 
 - **CLIs on `PATH`:** `~/.local/bin/modal`, `~/.local/bin/modal-python`, and `~/.local/bin/modal-whisper` wrap `~/.local/share/harness/modal-venv` (Python 3.13, `modal==1.7.0`, override with `HARNESS_MODAL_VENV`) and inject credentials via [[lockbox-secrets]] (`lockbox run -e MODAL_TOKEN_ID=modal-token-id -e MODAL_TOKEN_SECRET=modal -- ...`) whenever those env vars are unset. A compatibility symlink remains at `~/.local/share/hsm/modal-venv`.
 - **Lockbox quirk:** `modal`'s default lockbox env var is `MODAL_API_KEY`, whereas the Modal SDK requires `MODAL_TOKEN_SECRET` alongside `MODAL_TOKEN_ID`. Always use `modal` / `modal-python` / `modal-whisper` or explicit `-e MODAL_TOKEN_ID=modal-token-id -e MODAL_TOKEN_SECRET=modal` (never print values).

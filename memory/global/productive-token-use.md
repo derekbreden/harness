@@ -13,6 +13,8 @@ Derek's words:
 - On or before 2026-05-24, an imported chat: "Tokens are very cheap. My time is limited. I’m not nearly using my quota at this point."
 - 2026-05-04, homesodamachine: "this makes me happy even if nobody ever buys one".
 - 2026-08-31, homesodamachine: "The bottleneck is the CPU and human time, as far as what truly limits the number of agents we can have working simultaneously right now".
+- 2026-11-01, homesodamachine, to a session that took swap size for the laptop's limit: "I just hope you're not optimizing for the wrong thing here and you're not really taking advantage of the laptop."
+- 2026-12-26: "The only laptop resource I meant and mean to conserve is disk space which is all I see crashing the latop in my recent memory."
 - 2026-11-15, homesodamachine, on a swarm that used a full weekly allowance on one document: "I couldn't actually find anything wrong in anything it was doing. It was just far more expensive than I anticipated when I first asked." His own lesson was that he had overstated the request.
 - 2026-10-24, homesodamachine: "we have an excess of tokens, and I simply want the job done right."
 - 2026-12-11, bomcad, Antigravity: "I have tried. TRIED. To make tasks large enough to keep multiple neon agents busy doing something useful for more than a few hours and I have failed. We've got 16 hours until weekly reset and I've only managed to use a measly 44% of the weekly limit."
