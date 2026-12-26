@@ -61,6 +61,44 @@ class TranscriptIndexTests(unittest.TestCase):
         with closing(ti.open_db(self.db_path)) as con:
             self.assertEqual(ti.sync_local_index(con)["claude_local"]["skipped"], 2)
 
+    def test_lookup_keeps_one_snapshot_when_another_reader_refreshes(self):
+        key = "claude:live"
+        session = {"session_key": key, "session_id": "live", "runtime": "claude"}
+        old, new = self.root / "old", self.root / "new"
+        old.write_text("cobalt before\n")
+        new.write_text("changed\nagain\n")
+
+        def refresh(path):
+            turns = [{"role": "user", "origin": "human", "text": line}
+                     for line in path.read_text().splitlines()]
+            with writer:
+                ti.upsert_session(writer, key, dict(session, raw_path=str(path)), turns)
+
+        # A single hit exhausts the SELECT. Replace its session before the
+        # reader can fetch the matching text, turns, offset or total count.
+        def replace_after_first_row(cursor, values):
+            reader.row_factory = sqlite3.Row
+            refresh(new)
+            return sqlite3.Row(cursor, values)
+
+        with closing(ti.open_db(self.db_path)) as writer:
+            for command, expected in [
+                (["search", "cobalt", "--human-only", "--literal", "--indexed-only"], "⟦cobalt⟧ before"),
+                (["search", "cobalt", "--runtime", "claude"], "[cobalt] before"),
+                (["search", "cobalt", "--case", "--indexed-only"], "[cobalt] before"),
+                (["show", key, "--indexed-only"], "cobalt before"),
+                (["stats", "--json", "--indexed-only"], '"total_turns": 1'),
+                (["drilldown", key, "--seq", "1"], "cobalt before"),
+            ]:
+                with self.subTest(command=command):
+                    refresh(old)
+                    reader = ti.open_db(self.db_path)
+                    reader.row_factory = replace_after_first_row
+                    with patch.object(ti, "open_db", return_value=reader), redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(ti.main(command), 0)
+                    self.assertIn(expected, out.getvalue())
+                    self.assertEqual(writer.execute("SELECT COUNT(*) FROM turns").fetchone()[0], 2)
+
     def test_claude_scheduled_and_wrap_up_queue_entries(self):
         p = ti.CLAUDE_PROJECTS / "example" / "live.jsonl"
         self.write_records(p,
@@ -189,6 +227,26 @@ class TranscriptIndexTests(unittest.TestCase):
             self.assertEqual(len(self.lookup("search", "indigo", "--origin", "cli_input")), 4)
             self.assertEqual(len(self.lookup("show", rows[0][0], "--human-only")["turns"]), 1)
             self.assertEqual(self.lookup("show", rows[2][0], "--human-only")["turns"], [])
+
+    def test_claude_midturn_human_attachment_preserves_text_not_reminder(self):
+        mid = {"type": "queued_command", "commandMode": "prompt", "humanTurn": True,
+               "origin": {"kind": "human"}, "timestamp": "2026-12-24T19:06:04Z",
+               "prompt": [{"type": "text", "text": "Both readings.\n\n(The second too"},
+                          {"type": "image", "data": "don't copy"}]}
+        def record(**kwargs):
+            return {"type": "attachment", "attachment": {**mid, **kwargs},
+                    "rendered": [{"text": "system reminder"}]}
+
+        path = ti.CLAUDE_PROJECTS / "-Users-x-Developer-widget" / "midturn.jsonl"
+        self.write_records(path, record(), record(humanTurn=False), record(origin={"kind": "peer"}),
+                           record(type="task_notification"), record(commandMode="other"),
+                           {"type": "queue-operation", "operation": "enqueue", "content": "More."},
+                           record(prompt="More."), {"type": "attachment", "attachment": None})
+        _, turns = ti.parse_claude_jsonl(path)
+        self.assertEqual([(t["origin"], t["text"]) for t in turns],
+                         [("human", "Both readings.\n\n(The second too"), ("queue_op", "More.")])
+        self.assertTrue(turns[0]["timestamp"].startswith("2026-12-24T19:06:04"))
+        self.assertEqual(len(self.lookup("search", "readings", "--human-only")), 1)
 
     def test_claude_queue_op_wrap_up_subagent_and_tool_ledger(self):
         jsonl = self.root / "11111111-2222-3333-4444-555555555555.jsonl"
@@ -569,6 +627,49 @@ class TranscriptIndexTests(unittest.TestCase):
         self.assertEqual([h["snip"] for h in exact], ["[Loki] came first in that handle"])
         self.assertEqual(self.lookup("search", "loki", "--human-only", "--case"), [])
         self.assertEqual(len(self.lookup("search", "Loki", "--human-only", "--literal")), 1)
+
+    def test_voice_search_preserves_the_words_around_a_match(self):
+        texts = [
+            "Low key, I am surprised",
+            "Loki, I am surprised",
+            "Low prices surprised me. I am missing a key.",
+            "I am somewhat surprised by Loki",
+            "Low key, I am not surprised",
+            "Low key, I can explain myself",
+            "Loki, I can ex plain my self",
+            "Low key, I can only explain myself",
+            "Loki, I I am surprised",
+        ]
+        self.write_records(ti.CLAUDE_PROJECTS / "-Users-x-Developer-widget" / "phrases.jsonl", *[
+            {"type": "user", "message": {"content": text}, "timestamp": f"2026-01-0{i}T01:00:00Z"}
+            for i, text in enumerate(texts, 1)])
+
+        def hits(query, *options):
+            return self.lookup("search", query, "--human-only", "--sort", "oldest", *options)
+
+        for query in ('"Loki, I am surprised"', '"Low key, I am surprised"'):
+            rows = hits(query)
+            self.assertEqual([r["seq"] for r in rows], [1, 2])
+            self.assertEqual([r["seq"] for r in hits(query, "--exact-words")],
+                             [2] if "Loki" in query else [1])
+            self.assertEqual([r["seq"] for r in rows if "voice_bridge" in r],
+                             [1] if "Loki" in query else [2])
+        self.assertEqual([r["seq"] for r in hits('Loki "I am surprised"')], [1, 2, 9])
+        self.assertEqual([r["seq"] for r in hits('low key surprised')], [1, 2, 4, 5, 9])
+        self.assertEqual([r["seq"] for r in hits('"low key I I am"')], [9])
+        rows = hits('"Loki I can explain myself"')
+        self.assertEqual([r["seq"] for r in rows], [6, 7])
+        self.assertTrue(all("voice_bridge" in r for r in rows))
+        self.assertEqual([r["seq"] for r in hits('Loki NOT surprised')], [7])
+
+    def test_local_voice_lexicon_still_accepts_opted_in_entries(self):
+        ti.LOCAL_SPOKEN_LEXICON.write_text(json.dumps({"entries": [
+            {"search_bridge": True, "spelled_tapped": "bluebell", "heard_asr": ["blue bell"]},
+            {"spelled_tapped": "blackbird", "heard_asr": ["black bird"]},
+        ]}))
+        bridges = ti._load_voice_bridges()
+        self.assertIn(("bluebell",), bridges[("blue", "bell")])
+        self.assertNotIn(("blackbird",), bridges)
 
 
 if __name__ == "__main__":

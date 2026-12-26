@@ -51,6 +51,8 @@ META_LITERAL_CONTEXT_RE = re.compile(
 EMPTY_PAREN_NAMED_RE = re.compile(r"\(\)\s+(?:as|is|are|means?|marks?|for)\b", re.IGNORECASE)
 
 # Prepositions / meta frames where a bare charm is clearly mentioned, not invoked.
+# A reference dates an earlier use. Even "on Tuesday" after it cannot call it.
+PRIOR_USE_RE = re.compile(r"\b(?:last\s+true|(?:was|is)\s+the\s+first)\s+$", re.IGNORECASE)
 META_MENTION_BEFORE_RE = re.compile(
     r"\b(?:about|word|called|term|charm|keyword|key\s+word|means?|meaning\s+of|"
     r"define|defining|defined|like|thought|use\s+of|format\s+for|new|bare)\s+$",
@@ -343,7 +345,7 @@ def _scan_bare_charms_in_span(
         cpat = _bare_charm_pattern(cname)
         for cm in cpat.finditer(span_text):
             before = span_text[: cm.start()]
-            if META_MENTION_BEFORE_RE.search(before):
+            if PRIOR_USE_RE.search(before) or META_MENTION_BEFORE_RE.search(before):
                 continue
             rel_line = span_text.count("\n", 0, cm.start())
             if rel_line == 0:
@@ -1304,6 +1306,8 @@ def analyze_utterance(
                         continue
                     before = ln[: cm.start()]
                     after = ln[cm.end() :]
+                    if PRIOR_USE_RE.search(before):
+                        continue
                     # Clear command invocation patterns (`sleep on`, `use charm on`) -> bare charm call, never W204
                     is_explicit_call = bool(
                         re.match(r"^\s+on\b", after, re.IGNORECASE)

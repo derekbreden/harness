@@ -9,6 +9,15 @@
 > `hear a spell`, nor `Im a` is locked into `memory/global/charms.md` or Turn-1
 > rules yet.
 
+**2026-12-26** · Read the losses and plans below as the Dec 24 baseline.
+Check the source of each turn. Some clients now keep a local clip and
+timing alongside the transcript. Listen when available. Text by itself
+cannot tell you how a word sounded. A pause can suggest a reading. An
+edit settles what he wanted written there. Neither decides every other use.
+In the lexicon, `search_bridges` let either spelling find the exchange.
+Only `entries` teach speech. Finding “aside” through “aide” gives no
+reason to pronounce an ordinary aside differently.
+
 ## 1. Why Speaking and Hearing Spells Is Hard — And Where the Signal Actually Lives
 
 Written spells encode structure in visual operators — spelling, apostrophes,

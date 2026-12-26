@@ -16,6 +16,7 @@ import argparse
 from collections import Counter
 from datetime import datetime, timezone
 import glob
+from itertools import islice, product
 import json
 import os
 from pathlib import Path
@@ -27,7 +28,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "jsonl2md"))
-from quoted_replies import antigravity_request, codex_request
+from quoted_replies import antigravity_request, claude_midturn, codex_request
 
 SF_DATALESS = 0x40000000
 DEFAULT_DB = Path(
@@ -687,6 +688,7 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
             if not isinstance(obj, dict):
                 continue
 
+            obj = claude_midturn(obj)
             ts = _iso_from_epoch(obj.get("timestamp"))
             if ts:
                 if not started_at or ts < started_at:
@@ -2359,10 +2361,13 @@ def sync_local_index(con, *, runtime="all", force=False, recent=False):
     return summary
 
 
-def _refresh_lookup(con, args):
+def _begin_lookup(con, args=None):
     # An explicitly selected database is an independent snapshot or import.
-    if args.db == str(DEFAULT_DB) and not args.indexed_only:
+    if args is not None and args.db == str(DEFAULT_DB) and not args.indexed_only:
         sync_local_index(con, runtime=getattr(args, "runtime", None) or "all", recent=True)
+    # Another refresh can replace all turn IDs after the last hit is read.
+    # Keep the same WAL snapshot for follow-up queries until the reader closes.
+    con.execute("BEGIN")
 
 
 def cmd_update(args):
@@ -2741,10 +2746,14 @@ def _load_voice_bridges():
             data = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        for entry in data.get("entries", []):
-            if not entry.get("search_bridge"):
+        # Search alternatives are not speech instructions. Keep reading older
+        # local lexicons whose spoken entries explicitly opted into search.
+        groups_to_read = list(data.get("search_bridges") or [])
+        groups_to_read.extend([entry.get("spelled_tapped", ""), *(entry.get("heard_asr") or [])]
+                              for entry in data.get("entries", []) if entry.get("search_bridge"))
+        for forms in groups_to_read:
+            if not isinstance(forms, list):
                 continue
-            forms = [entry.get("spelled_tapped", ""), *(entry.get("heard_asr") or [])]
             tuples = []
             for form in forms:
                 words = tuple(w.lower() for w in WORD_RE.findall(str(form)))
@@ -2764,54 +2773,54 @@ def _load_voice_bridges():
 
 
 def _expand_voice_query(raw, bridges=None):
-    """Expand plain queries across voice~text equivalents; return (fts_query, orig_term_count, pairs)."""
+    """Expand plain terms and quoted phrases without changing their boundaries."""
     q = (raw or "").strip()
-    if not q or FTS_SYNTAX_RE.search(q):
+    parts = q.split('"')
+    # Leave explicit FTS5 expressions (and escaped double quotes) to SQLite.
+    if (not q or len(parts) % 2 == 0 or '""' in q
+            or FTS_SYNTAX_RE.search(" ".join(parts[::2]))
+            or re.search(r'[()+{}]', " ".join(parts[::2]))):
         return q, None, []
     bridges = _load_voice_bridges() if bridges is None else bridges
     if not bridges:
         return q, None, []
-    raw_terms = _query_terms(q)
-    if not raw_terms:
-        return q, None, []
-    # Check whole-query match first (handles multi-word phrases typed with or without quotes, e.g. `ex plain` or `"low key"`).
-    flat = tuple(w.lower() for term in raw_terms for w in term)
-    if flat in bridges:
-        variants = bridges[flat]
-        typed_phrase = " ".join(w for term in raw_terms for w in term)
-        others = [" ".join(v) for v in variants if v != flat]
-        fts = " OR ".join(f'"{p}"' for p in [typed_phrase, *others])
-        return fts, 1, [(typed_phrase, others)]
-    # Otherwise scan token-by-token (greedy longest lexicon span) across plain terms.
-    all_words = [w for term in raw_terms for w in term]
-    lower_words = [w.lower() for w in all_words]
-    max_span = max(len(k) for k in bridges)
-    clauses, orig_terms, extras, pairs = [], [], [], []
-    i = 0
-    while i < len(all_words):
-        matched_len = 0
-        for span_len in range(min(max_span, len(all_words) - i), 0, -1):
-            cand = tuple(lower_words[i : i + span_len])
-            if cand in bridges:
-                variants = bridges[cand]
-                typed_phrase = " ".join(all_words[i : i + span_len])
-                others = [" ".join(v) for v in variants if v != cand]
-                clauses.append("(" + " OR ".join(f'"{p}"' for p in [typed_phrase, *others]) + ")")
-                orig_terms.append(typed_phrase)
-                extras.extend(others)
-                pairs.append((typed_phrase, others))
-                matched_len = span_len
-                break
-        if not matched_len:
-            clauses.append(f'"{all_words[i]}"')
-            orig_terms.append(all_words[i])
-            i += 1
+    max_span = max(map(len, bridges))
+    clauses, originals, pairs = [], set(), []
+
+    def clause(forms):
+        originals.add(tuple(forms[0].lower().split()))
+        expr = " OR ".join(f'"{form}"' for form in forms)
+        clauses.append(f"({expr})" if len(forms) > 1 else expr)
+
+    for n, part in enumerate(parts):
+        # Unlike the highlighting terms, these must retain repeated words.
+        words = WORD_RE.findall(part)
+        lower = tuple(w.lower() for w in words)
+        choices = []
+        i = 0
+        while i < len(words):
+            for size in range(min(max_span, len(words) - i), 0, -1):
+                key = lower[i:i + size]
+                if key in bridges:
+                    break
+            typed = " ".join(words[i:i + size])
+            others = [" ".join(v) for v in bridges.get(key, ()) if v != key]
+            if others:
+                pairs.append((typed, others))
+            choices.append([typed, *others])
+            i += size
+        if n % 2 and choices:
+            # A quoted search is one contiguous phrase, whichever spelling
+            # matched. Bound the expansion of long quotes with many variants.
+            clause([" ".join(v) for v in islice(product(*choices), 64)])
         else:
-            i += matched_len
+            for forms in choices:
+                clause(forms)
+
     if not pairs:
         return q, None, []
-    # Put original terms first in `_query_terms` order by keeping clauses valid FTS5.
-    return " ".join(clauses), len(orig_terms), pairs
+    # FTS5 does not insert an implicit AND next to a parenthesized OR.
+    return " AND ".join(clauses), originals, pairs
 
 
 def _query_terms(q):
@@ -2894,7 +2903,7 @@ def cmd_search(args):
         return 1
     con = open_db(args.db)
     try:
-        _refresh_lookup(con, args)
+        _begin_lookup(con, args)
         where = []
         params = []
         if args.runtime:
@@ -2975,12 +2984,7 @@ def cmd_search(args):
         q = args.query if args.literal else _prepare_fts_query(args.query)
         voice_pairs, orig_term_set = [], None
         if not args.literal and not args.case and not getattr(args, "exact_words", False):
-            expanded_q, orig_count, voice_pairs = _expand_voice_query(q)
-            if voice_pairs:
-                orig_term_set = {tuple(w.lower() for w in t) for t in _query_terms(args.query)}
-                if len(voice_pairs) == 1 and orig_count == 1:
-                    orig_term_set.add(tuple(w.lower() for w in WORD_RE.findall(voice_pairs[0][0])))
-                q = expanded_q
+            q, orig_term_set, voice_pairs = _expand_voice_query(q)
         limit = args.limit if args.limit >= 0 else sys.maxsize
         reach = limit
         if not args.literal:
@@ -3115,7 +3119,7 @@ def _resolve_session(con, key_or_id):
 def cmd_show(args):
     con = open_db(args.db)
     try:
-        _refresh_lookup(con, args)
+        _begin_lookup(con, args)
         sess = _resolve_session(con, args.session)
         if not sess:
             return 1
@@ -3160,6 +3164,7 @@ def cmd_drilldown(args):
     """Safely read raw JSONL around one byte offset (hydrating only 1 file + auto-evicting)."""
     con = open_db(args.db)
     try:
+        _begin_lookup(con)
         sess = _resolve_session(con, args.session)
         if not sess:
             return 1
@@ -3214,7 +3219,7 @@ def cmd_stats(args):
         return 0
     con = open_db(args.db)
     try:
-        _refresh_lookup(con, args)
+        _begin_lookup(con, args)
         db_bytes = os.path.getsize(args.db)
         rows = con.execute(
             """

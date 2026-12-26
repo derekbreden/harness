@@ -87,7 +87,7 @@ from chrome_chats import (ChromeError, SITES as CHROME_SITES, detect_site,
                           fetch_chrome_chat, list_chrome_chats,
                           normalize_extracted_turns, parse_execute_output,
                           resolve_chrome_target, slice_from_turn)
-from quoted_replies import antigravity_request, codex_request
+from quoted_replies import antigravity_request, claude_midturn, codex_request
 from live_relay import (DeliveryError, opencode_service_url, send_claude, send_codex,
                         send_opencode)
 
@@ -309,6 +309,7 @@ def _queue_operation_text(obj):
 
 
 def extract_message(obj):
+    obj = claude_midturn(obj)
     if obj.get("type") == "queue-operation":
         text = _queue_operation_text(obj)
         return ("user", text) if text else ("queue-operation", "")
@@ -2004,6 +2005,7 @@ def session_prompts(session):
     out = []
     pending_qop_norm = None
     for obj, line in located:
+        obj = claude_midturn(obj)
         otype = obj.get("type")
         if otype == "queue-operation":
             said = _queue_operation_text(obj)
@@ -3641,6 +3643,14 @@ def cmd_selftest(args):
               {"type": "assistant", "message": {"role": "assistant", "content": "Done"}},
           ]),
           [("user", "Ship it"), ("assistant", "Done")])
+    mid = {"type": "attachment", "attachment": {
+        "type": "queued_command", "commandMode": "prompt", "humanTurn": True,
+        "origin": {"kind": "human"}, "prompt": [{"type": "text", "text": "One other thing"}]}}
+    check("A mid-turn prompt counts once with or without an enqueue",
+          turns_of([mid, {"type": "assistant", "message": {"content": "Reading."}},
+                    {"type": "queue-operation", "operation": "enqueue", "content": "One other thing"},
+                    mid, {**mid, "attachment": {**mid["attachment"], "origin": {"kind": "peer"}}}]),
+          [("user", "One other thing"), ("assistant", "Reading."), ("user", "One other thing")])
     check("Codex attachment prompt preserves My request",
           _clean_codex_user_text(
               "\n# Files mentioned by the user:\n\n## Shot.png: /tmp/Shot.png\n\n"

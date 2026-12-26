@@ -4,6 +4,23 @@ import json
 import re
 
 
+def claude_midturn(record):
+    """Project a human prompt delivered as an attachment into an ordinary turn.
+
+    The rendered reminder also includes the agent's instructions. Many other
+    queued commands are peer messages and notifications with the same shape.
+    """
+    if record.get("type") != "attachment":
+        return record
+    item = record.get("attachment")
+    if (not isinstance(item, dict) or item.get("type") != "queued_command"
+            or item.get("commandMode") != "prompt" or item.get("humanTurn") is not True
+            or not isinstance(item.get("origin"), dict) or item["origin"].get("kind") != "human"):
+        return record
+    return {**record, "type": "user", "message": {"role": "user", "content": item.get("prompt")},
+            "timestamp": item.get("timestamp") or record.get("timestamp")}
+
+
 _REQUEST = re.compile(r"^##[ \t]+My request(?: for Codex)?:[ \t]*(?:\r?\n|$)", re.M)
 _ATTACHED = re.compile(r"^##[ \t]+(.+?):[ \t]+(?:/|~)", re.M)
 _MANIFEST = re.compile(r"\n?#+ Files mentioned by the user:\n.*\Z", re.S)

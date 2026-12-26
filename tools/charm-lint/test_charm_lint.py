@@ -320,6 +320,24 @@ class TestCharmLint(unittest.TestCase):
             self.assertEqual([b.charm for b in analyze_utterance(prose, charms).bare_charms], [], prose)
         self.assertEqual([b.charm for b in analyze_utterance("Its rich", charms).bare_charms], ["rich"])
 
+    def test_last_true_refers_to_an_earlier_invocation(self):
+        charms = ["lantern", "read"]
+        ref = "Last true lantern in this case was the first lantern"
+        for line in [ref, "since my last true lantern on Tuesday", "Speak a spell. " + ref + ". End spell."]:
+            res = analyze_utterance(line, charms)
+            self.assertEqual(res.bare_charms, [])
+            self.assertFalse(any(s.bare_charms for s in res.spoken_spells))
+            self.assertNotIn("W204", self.codes(line, charms))
+        for line in ["read since my last true lantern", "first read then write"]:
+            self.assertEqual([m.charm for m in analyze_utterance(line, charms).bare_charms], ["read"])
+
+    def test_search_alternatives_do_not_rewrite_speech(self):
+        line = "Low key, just an aside. I can explain it to myself. Pay attention."
+        for mode in ("natural", "expanded"):
+            self.assertEqual(render_for_speech(line, mode=mode), line)
+        voice = analyze_utterance(line, BASE_CHARMS, channel="voice")
+        self.assertEqual(voice.multiplane_matches, [])
+
     def test_render_for_speech_natural_and_expanded(self):
         self.assertEqual(render_for_speech("Im a poet", mode="natural"), "I'm a poet")
         self.assertEqual(render_for_speech("Im a poet", mode="expanded"), "I am a poet")
