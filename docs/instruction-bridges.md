@@ -125,3 +125,17 @@ left and every reply changed. They still named a recording they had no way to pl
 Worded by what the agent knows instead of what the reply says, it missed his own case
 twice in two. Codex went back both times without it. For the laptop, his own sentence
 was enough: suites ran side by side, and builds too big for the disk still queued.
+
+**Finding the other word can still miss the point** · 2026-12-26. A spoken
+joke about a bug led readers to a name. Given that search hint, none of
+three fresh readers followed the name back to inspect what its author had
+made. A general instruction to try each reading also fell short. With a
+reminder to follow even a joke about a bug to the original work, two of
+three went back to the bug. One explicitly separated effect from intention.
+This is still a partial repair. An ordinary “Low key, I like it. Just fix the
+spelling of Thursday in the title.” stayed a title edit.
+
+On “since the last true pft” check the *work* as well as the date. All three
+readers got the same date before and after the change. Before, two also
+went to gather unrelated pictures. After, none did. An Escape in another
+conversation left the time alone in a new example with a different word.

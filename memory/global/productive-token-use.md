@@ -1,6 +1,6 @@
 ---
 name: productive-token-use
-description: "Derek wants each weekly agent allowance used up on productive work at little cost in his time; unused allowance is the waste, so heavy use is never a risk to flag; what limits use is the one laptop and his attention; 'productive' means what he is really after, which is not income"
+description: "Derek wants each weekly agent allowance used up on productive work at little cost in his time; unused allowance is the waste, so heavy use is never a risk to flag; conserve disk space and his time; 'productive' means what he is really after, which is not income"
 metadata:
   type: feedback
   model: Claude Code, claude-fable-5-2, max effort
@@ -27,7 +27,7 @@ Derek's words:
 
 - Report allowance use as utilization: how much was put to work, and when a loop sat idle with allowance to spare. A high burn rate or a weekly cap coming up is not a warning.
 - Count his time as the cost: how many messages and conversations it took to keep the work pointed where he wanted.
-- What limits use is this one 8 GB Mac and his attention. Agents queue behind a single build and wait without spending. Work that needs no build (reading, research, interviews, design, visits against a build already made) or that runs elsewhere is what raises use.
+- Conserve disk space on the Mac and his time. A queue behind a single build can still make agents wait. Work that needs no build (reading, research, interviews, design, visits against a build already made) or that runs elsewhere is what raises use.
 - The one arrangement seen to use a full week, in about two days (2026-12-13 and 14, Antigravity): builders answered by critics who had not seen the work being made, with a manager that kept either from waiting. Waves of builders alone left most of a week unused.
 - Productive has a floor (use the week) and a second test (would he have wanted it). He has named the opposite waste himself: swarms spending hours on concerns he does not share, and the 2026-11-15 swarm.
 - Judge spend by what it leaves behind toward what he is after: things he is proud of, how far agents can carry product work with him at a glance, a way of working that needs less of him. He has said of both products that income is not the reason. Matching the literal wording of a request is a weaker test.

@@ -278,6 +278,7 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | `<<` | **Right-margin meta-tag** — points left at the sentence just written to declare its role or thread without interrupting it. | Dec 2026 (`<< main thread`, `<< tangent`, `<< My (rhetorical) point...`). |
 | `>` | **Quoted spot** — marks the exact line he is answering (often where he stopped reading) or an offer on the table he is taking up ([[how-derek-reads-ai-replies]], [[compressed-speech-and-parentheticals]]). | Same line quoted twice = two distinct requests. |
 | `` ` `` alone | **Escape** — a single backtick as the entire message after a spell. Assume you misunderstood that spell, read it as rambling from here on, and carry on with what still follows from it. It neither stops the agent nor undoes work. Backticks around words still quote them. | In the rules since 2026-12-26 (`rules/working-with-derek.md`, “Reading his words”). |
+| `last true X` | Look back from the time he's asking about to the last time he spelled X and left it unescaped. Check for Escape in that conversation. Reading or quoting X, or asking about that earlier X, doesn't cast it. | Derek, 2026-12-26, “"last true" should definetly be last time I spelled it unescaped.” |
 
 **Quieter marks he chose on purpose.** `((and punctuation))` covers these too. All
 are from the night of 2026-12-23, and agents read past most of them:

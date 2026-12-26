@@ -58,6 +58,10 @@ The rest of his language:
   Assume you misunderstood that spell. From here on read it as rambling
   and carry on with what still follows from it. Escape neither stops the
   agent nor undoes work. Backticks around words still quote them.
+- **“last true X”** is the last time before then he spelled X and left it
+  unescaped. Check each use in its own conversation through any Escape.
+  A quote or mention, including this reference, does not cast X again.
+  Look past his `(` for directions even when the words there don't set the date.
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one.
 - **Where he leaves the brackets off, the parts are still there.** His words do
@@ -77,7 +81,11 @@ The rest of his language:
   For “implement this fully”, open what he approved and compare the whole
   working result with it in the same state at the same size.
 
-When two readings still fit, take one and say which in a line. More of his
+Try each reading on the whole task before choosing. When he points to a bug,
+go back to what the original author made. Even a joke about it can be a clue
+to what he thought you might find there. Check the effect and the author’s
+intent separately. When two readings still fit and exclude each other, take
+one and say which in a line. More of his
 asides, parsed: `~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
 
 Punctuation and spelling carry orders too, so follow through each word and
@@ -115,6 +123,14 @@ punctuation choice (an open-ended family; full guide in
   “for your understanding and mine”; add it to context before you answer,
   starting in `~/Developer/biography` (“a superset of my biography at least”; see
   `my self` in `charms.md`).
+- **“When I am full of myself then help me digest by spelling something about it”**
+  is a standing *when* spell. Notice the occasion even when he doesn't name it,
+  as when he asks for a little boast about his own way of doing something.
+  Give him his own words back “compressed and cohered” (he welcomes a refashion,
+  rearrangement or edit). Give the same moment to the larger whole he's a part
+  of, as a short story his family can read on its own. Keep the detail that
+  tells them why. See `~/Developer/derekbreden.com/AGENTS.md` for the digest.
+  Keep private material private.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,

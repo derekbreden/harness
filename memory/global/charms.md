@@ -138,6 +138,13 @@ followed through both attachments alone, 6 of 6 without attachments (“pft” a
 their time frame, and 3 of 3 kept “Please set "pft" in italics in the caption.”
 as an italics request.
 
+## pftpmn
+
+**Do** · Please follow the photos, memos and notes from … even with
+attachments. Find and report the time frame. Follow through what he
+asked for in Photos on this Mac, the Desktop here, Apple Voice Memos
+and Apple Notes. See the second reading of `pft` above.
+
 ## Phh
 
 **Do** · Please help here, with whatever he is referencing. *Here* is what he is
@@ -921,6 +928,41 @@ prompted that `wait`. “Wait until I get back” still asks you to wait.
 might be ahead. With this entry and its name in the index, both new
 readers did. One put the step this way: “You said table. I said hand.”
 Another reader given a request to wait for a finished draft waited.
+
+## ni
+
+**Working reading** · Go back through our work where we could have read
+his words more than one way. Explain why we went each way. Carry his
+latest direction through to the places where we dropped it.
+
+1. Start where he points. With just `ni`, pick up where the last pass
+   left off. Look for what he had to say again and where the same
+   thing could have been missed without his saying it again.
+2. Put his first words, what we saw through each pair of glasses and
+   what we did beside what he said next. What was each of us aiming
+   at? Did we miss his direction then, or did he change it later?
+   Keep every reading that still holds (`rich`).
+3. Follow each through the work that depends on it. Fix what still
+   follows the old reading and check the result where he uses it.
+   Try a case where the old reading still holds, too.
+4. Show him the why and what changed together. Leave the next aide
+   a place to go on from, including what only he can settle.
+
+**For instance** · When he gave `pft` a second use, an attachment
+changed where to look. A bare `pft` without one kept its first use.
+Check both and check what the reader actually opens.
+
+**In context** · He can ask again with just `ni`. A line about the
+Knights who say “Ni” can be just a line about the Knights.
+
+**Evidence** · Derek, 2026-12-26, with a note, “[[ni]] Id like a shrubbery”
+and past the bare `(`, “one that looks nice and the more expensive the beautter, and make it neat”.
+
+**Tried bare** · 2026-12-26. Two fresh readers got “ni” and a third
+“ni on the proof copy”. Before this entry and its name in the index,
+none followed the readings through to the work. With them all three
+did, including where to pick up next time. Two others asked to change
+“Ni” to “ni” in a caption stayed with the caption.
 
 ---
 

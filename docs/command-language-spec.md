@@ -236,6 +236,13 @@ mention        := '"' text '"' | '“' text '”' ;
 
 ## 5. Diagnostic Output Contract (How an Agent Should Point Out Errors)
 
+First separate a reference from the order it points to. In “since the
+last true pft”, find the last time before then he spelled `pft` and left
+it unescaped in its own conversation. The reference casts no new `pft`
+and warrants no warning for one. A lone backtick sent after a spell in
+that conversation makes it rambling from then on. Follow what still holds.
+See [the marks](../memory/global/charms-and-punctuation.md).
+
 When pointing out a syntax error to Derek:
 
 1. **Name the phase and code** (`Syntax error E101`, not vague *"I'm confused"*).
