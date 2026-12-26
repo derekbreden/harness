@@ -483,6 +483,35 @@ class TranscriptIndexTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(ti.main(["search", "", "--literal"]), 2)
 
+    def test_literal_marks_the_shared_piece_in_context(self):
+        text = "refine and addfine\nAdd(a)define. Fine."
+        marked = "re⟦fine⟧ and add⟦fine⟧\nAdd(a)de⟦fine⟧. Fine."
+        self.assertEqual(ti._literal_snippet(text, "fine"), marked)
+        self.assertEqual(ti._literal_snippet("..." * 2 + "\n(" * 2, "\n("),
+                         "......⟦\n(⟧⟦\n(⟧")
+        self.assertEqual(ti._literal_snippet("a"*66 + "x" + "x"*119 + "yz", "x"),
+                         "… " + "a"*65 + "⟦x⟧"*120 + "y …")
+        self.assertEqual(ti._literal_snippet("eñe ñ eñe", "eñe"), "⟦eñe⟧ ñ ⟦eñe⟧")
+
+    def test_literal_reply_keeps_the_other_speakers_words_unmarked(self):
+        msg = self.annotated([
+            {"text": "fine\nrefine", "annotation": "re-fine de-fine add-fine"},
+            {"text": "define", "annotation": "Add(a)define"},
+        ])
+        path = self.root / "spell.jsonl"
+        self.write_records(path, {"type": "response_item", "payload": {
+            "type": "message", "role": "user", "content": [{"type": "input_text", "text": msg}]}})
+        session, turns = ti.parse_codex_rollout(path)
+        with closing(ti.open_db(self.db_path)) as con:
+            ti.upsert_session(con, session["session_key"], session, turns)
+            con.commit()
+        args = ("fine", "--human-only", "--literal", "--indexed-only")
+        row, = self.lookup("search", *args)
+        self.assertEqual(row["matched"], ["fine"])
+        self.assertEqual(row["reply"], "> fine\n> refine\n\nre-fine de-fine add-fine\n\n> define\n\nAdd(a)define")
+        self.assertIn("> fine\n> refine\n\nre-⟦fine⟧ de-⟦fine⟧ add-⟦fine⟧\n\n> define\n\nAdd(a)de⟦fine⟧",
+                      self.printed(*args))
+
     @staticmethod
     def annotated(items, body="", header=""):
         return ("# Response annotations:\nClient directions\n<response-annotations>\n"

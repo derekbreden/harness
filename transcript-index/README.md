@@ -88,7 +88,11 @@ header line (and `voice_bridge` in `--json`). Pass `--exact-words`, `--case`, or
 and line breaks. It scans the filtered turns, newest first by default.
 In zsh, `jsonl2md search $'...\n\n(' --literal --human-only` looks for
 three dots, a blank line and an opening parenthesis. This differs from
-the single character `…`. Use ordinary word search for related forms.
+the single character `…`. A literal search for `fine` shows
+`re⟦fine⟧ and add⟦fine⟧` together. Each non-overlapping match in the
+excerpt is marked. The count still refers to turns. In a reply the
+selected speaker's words stay unmarked. Use ordinary word search for
+related forms.
 
 Codex selections and Antigravity quote blocks appear beside the reply
 in `show`, including repeated selections and comments with no further

@@ -2887,11 +2887,23 @@ def _case_counts(terms, typed, other):
     return "; ".join(lines[:3] + [f"{len(lines) - 3} more words"] * (len(lines) > 3))
 
 
+def _mark_literal(text, query):
+    """Show the same piece inside different words. Never modify the stored turn."""
+    return text.replace(query, "⟦" + query + "⟧")
+
+
 def _literal_snippet(text, query):
-    """Leave the spelling, spacing and line breaks inside the match alone."""
+    """Clip the original before marking, so repeats don't crowd out the context."""
     before, _, after = text.partition(query)
-    return ("… " * (len(before) > 65) + before[-65:] + "⟦" + query + "⟧"
-            + after[:120] + " …" * (len(after) > 120))
+    return ("… " * (len(before) > 65) + before[-65:]
+            + _mark_literal(query + after[:120], query) + " …" * (len(after) > 120))
+
+
+def _literal_reply(reply, query):
+    """A selected passage is context, not another match in the author's words."""
+    parts = re.split(r"(^> .*$)", reply, flags=re.MULTILINE)
+    return "".join(part if i % 2 else _mark_literal(part, query)
+                   for i, part in enumerate(parts))
 
 
 def cmd_search(args):
@@ -3086,7 +3098,8 @@ def cmd_search(args):
             )
             snippet = r["snip"] if args.literal else r["snip"].replace("\n", " ")
             if r.get("reply") and len(r["reply"]) <= 1200:
-                print(r["reply"] + "\n")
+                reply = _literal_reply(r["reply"], q) if args.literal else r["reply"]
+                print(reply + "\n")
             else:
                 print(f"  {snippet}\n")
         return 0
