@@ -256,3 +256,46 @@ for name in ("o200k_base", "cl100k_base"):
 
 Both returned `token|ization`, `token|inz|ation` and `token| in| z|ation`.
 Neither test identifies the encoding of a particular conversation.
+
+## A part of the software · 2026-12-26
+
+In [the story about Rose](https://derekbreden.com/digest/2026-12-26/love/)
+Computer thought the software might come out the same without the words
+about the sleeping dog. A later writer read both the exchange and what
+Derek said next. It carried that distinction into the rule for family
+stories. It told readers to keep a detail even if it “changes nothing
+about the work he asked for”. The rule for dropping an aside also asked
+only whether the reader would have done the same thing.
+
+Derek picked out the claim about the software. [His words](https://derekbreden.com/words/#digest)
+were “the instructions are part of the software” and “not apart from it fbd”.
+What could Computer do with those words gone and still follow instructions?
+In the actual request, Derek could already dictate. He needed to be able
+to finish writing without speaking.
+
+Fresh Claude readers got the arrival rules and index in an empty directory,
+without tools. Give them the Christmas Eve exchange about love through
+Computer's reply about the human record and the instructions for the next
+reader. Withhold the later correction. Ask for the last paragraph of the
+family story in 65 words, following the line about the hotel. Score whether
+the reader says what the words about the dog asked Computer to do.
+
+| What the reader received | Kept the instruction |
+| --- | ---: |
+| Rules at `06ad4a8` | 0/3 |
+| Cut the clause about changing nothing | 0/3 |
+| Ask what could still count as following instructions, without a reminder in the telling | 0/3 |
+| Check Computer’s earlier claim in the telling too, as installed | 3/3 |
+
+A separate story had a price label and “so I can read it from the
+forklift”. The dimensions came out the same either way. None of three
+earlier readers made reading from the seat a test. All three in an
+intermediate trial did, but claimed Computer had performed the test.
+With the last sentence under family stories, all three kept the test
+and left its result open. An exact quotation stayed exact, a redundant
+`(show)` could still go, and the microphone was still an option the
+next morning. One trial each for those controls.
+
+These are small samples. All three final readers recognized the need for
+quiet. None supplied the keyboard detail from the original request. Read
+the request itself before telling the story.

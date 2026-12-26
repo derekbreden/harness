@@ -884,8 +884,9 @@ the word was not written down until 2026-12-26.
 
 **Do** · Fix broadly and deeply. Take what he shows you as a sample
 (see `deeply`). Find why it happens and where else it happens. Fix
-the whole family. Check the original and the others and tell him what
-each turned up.
+the whole family, including any instruction that teaches the mistake.
+Try the corrected instruction on a fresh reader. Check the original
+and the others and tell him what each turned up.
 
 **In context** · When he asks you to `fix` something, `fix` points to
 `fbd`. An exact order keeps its size.
@@ -893,6 +894,9 @@ each turned up.
 **Evidence** · Derek, 2026-12-26, `Fbd` with a picture. Past the bare
 `(` he wrote “Fix broadly and deeply and define fbd”. Then he wrote
 “And point fix at fbd”.
+
+On 2026-12-26 he applied it to “the instructions are part of the software”
+and, past the bare `(`, “not apart from it fbd”.
 
 ## Humor
 

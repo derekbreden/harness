@@ -177,9 +177,12 @@ The same message held two of them: "other recent transcript(!s)" and "you (all)"
 How to answer one (agent reasoning):
 
 - **Do what it says first.** It is still in his sentence.
-- **Read his sentence without it.** If you would have done the same thing, he can drop
-  it. Name what already says it: a word beside it, or a line in these notes. If not,
-  he cannot. Name what you would have done instead.
+- **Read his sentence without it.** Could another reader do something
+  different and still follow the remaining instructions? He cannot drop
+  it if that loses a direction, even if you happened to give him the same
+  result. Say what would be lost. If he can drop it, point to the words,
+  context or standing instruction that still carries it for this request.
+  Derek, 2026-12-26, “the instructions are part of the software”.
 - **Answer for yourself.** He asks "you (all)", and the answers differ. In "tell (show)
   me what was removed" Claude and Codex say he can drop `(show)`, because the rules
   already say "Show, don't just describe". An Antigravity agent said he cannot.
