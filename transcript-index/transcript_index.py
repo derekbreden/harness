@@ -122,6 +122,11 @@ UI_CONTEXT_RE = re.compile(
     r"^<(in-app-browser-context|artifact-view-context)\b[^>]*>.*?</\1>\s*(?:## My request:\s*)?", re.S
 )
 CLAUDE_REPLY_RE = re.compile(r"^<!-- reply(?: \d+)? -->\s*$")
+CLAUDE_NOTE_RE = re.compile(
+    r'<task-id>(a[0-9a-f]{16})</task-id>.*?<summary>[^"<]*"(.+?)"[^"<]*</summary>', re.S
+)
+# A workflow's log line for one finished worker: its role, then its conversation id.
+AGY_WORKER_RE = re.compile(r"^- \[agent:[^\]]+\] (.+?): [a-z]+ \(([0-9a-f-]{36})\)", re.M)
 
 TURN_UPDATE_TRIGGER = """
 CREATE TRIGGER IF NOT EXISTS turns_au AFTER UPDATE OF text ON turns BEGIN
@@ -162,6 +167,12 @@ CREATE TABLE IF NOT EXISTS sessions (
     turn_count INTEGER NOT NULL DEFAULT 0,
     user_chars INTEGER NOT NULL DEFAULT 0,
     assistant_chars INTEGER NOT NULL DEFAULT 0
+);
+
+-- What a parent called the job it gave a helper. Either one's file can be read first.
+CREATE TABLE IF NOT EXISTS jobs (
+    session_key TEXT PRIMARY KEY,
+    name TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS turns (
@@ -550,6 +561,109 @@ def upsert_session(con, source_key, session, turns):
             1 if session.get("is_subagent") else 0,
         ),
     )
+    save_jobs(con, {**session.get("jobs", {}), skey: session.get("job")})
+
+
+# ---- Helpers' names ---------------------------------------------------------
+# Apps file a helper under an id. Its parent gave the job a short name, and that
+# name with the parent's title says what the helper was for.
+
+INITIALS = {word.lower(): word for word in (
+    "3D 3MF AI API BOM CAD CI CLI CO2 CPU CSS FDM GLB GPU HTML HUD iOS JSON LED MCP OCR "
+    "PCB PCBA PDF PNG PSU QA SDK SQL STL SVG UI URL USB UX XLSX"
+).split()}
+COMPUTED_TASK_RE = re.compile(
+    r"\A\[Workflow harness — computed task\].*?The computed task text follows:\s*", re.S
+)
+
+
+def _plain_job(name):
+    """Say a name written for a machine (`seam_audit`, `check:wall-fit`) in words."""
+    name = " ".join((name or "").split())
+    if re.fullmatch(r"[\w:>→-]+", name):
+        name = re.sub(r"(?<=[a-z])(\d+):", r" \1:", name)
+        name = re.sub(r"->|→", " → ", name).replace(":", ": ")
+        name = " ".join(INITIALS.get(word, word) for word in re.split(r"[\s_]+|(?<=\w)-(?=\w)", name.strip()))
+    # `iOS` and a path keep their own first letter.
+    return name[:1].upper() + name[1:] if re.match(r"[a-z][a-z0-9'’-]*[,:]?(?: |$)", name) else name
+
+
+def save_jobs(con, jobs):
+    named = [(key, plain) for key, name in jobs.items() if (plain := _plain_job(name))]
+    if named:
+        con.executemany(
+            "INSERT INTO jobs VALUES (?, ?) ON CONFLICT(session_key) DO UPDATE SET name=excluded.name", named
+        )
+
+
+def _named(con):
+    return {key for key, in con.execute("SELECT session_key FROM jobs")}
+
+
+def _name_line(text, limit=80):
+    """The first line of a title or a brief, ended at a whole word."""
+    line = " ".join(re.sub(r"^#+\s", "", (text or "").strip()).partition("\n")[0].split())
+    return line if len(line) <= limit else line[:limit + 1].rsplit(" ", 1)[0].rstrip(" ,;:—–-(") + "…"
+
+
+def _own_sentences(con, keys):
+    """The first thing each helper was told that the others of its parent were not."""
+    told = {}
+    for key in keys:
+        briefs = [text for text, in con.execute(
+            "SELECT text FROM turns WHERE session_key=? AND role='user' ORDER BY seq LIMIT 2", (key,)
+        ) if not text.startswith("[Workflow harness — user request]")]
+        text = COMPUTED_TASK_RE.sub("", briefs[0]) if briefs else ""
+        told[key] = [part for part in (raw.strip(" \t*#>-") for raw in re.split(r"(?<=[.!?])\s|\n", text)) if part]
+    shared = Counter(part for parts in told.values() for part in set(parts))
+    return {key: _name_line(next((p for p in parts if shared[p] == 1), parts[0]).rstrip("."))
+            for key, parts in told.items() if parts}
+
+
+def name_helpers(con):
+    """Title each helper “its job · its parent's title”.
+
+    Rebuilding from both names follows a parent that was renamed. Reading is cheap
+    enough for every lookup, and only a changed title is written.
+    """
+    rows = {row["session_key"]: row for row in con.execute("""
+        SELECT s.session_key, s.title, j.name AS job, p.session_key AS parent,
+               CASE WHEN p.title <> p.session_id THEN trim(p.title) END AS parent_title
+          FROM sessions s
+          LEFT JOIN jobs j USING(session_key)
+          LEFT JOIN sessions p ON p.session_key = s.runtime || ':' || s.parent_id
+         WHERE s.is_subagent
+    """)}
+    jobs = {key: row["job"] for key, row in rows.items()}
+    unnamed, twins = {}, {}
+    for key, job in jobs.items():
+        if not job:
+            unnamed.setdefault(rows[key]["parent"], []).append(key)
+    for keys in unnamed.values():
+        jobs.update(_own_sentences(con, keys))
+    for key, job in jobs.items():
+        if job and rows[key]["parent"]:
+            twins.setdefault((rows[key]["parent"], job), []).append(key)
+    for keys in twins.values():
+        if len(keys) > 1:
+            began = {key: con.execute(
+                "SELECT COALESCE(MIN(timestamp), '') FROM turns WHERE session_key=?", (key,)
+            ).fetchone()[0] for key in keys}
+            for n, key in enumerate(sorted(keys, key=lambda k: (began[k], k))[1:], 2):
+                jobs[key] += f" ({n})"
+
+    def title(key, below=()):
+        parent, below = rows[key]["parent"], (*below, key)
+        if parent not in rows:
+            above = _name_line(rows[key]["parent_title"])
+        else:
+            above = title(parent, below) if parent not in below else ""
+        return " · ".join(filter(None, (jobs[key], above)))
+
+    changed = [(name, key) for key, row in rows.items() if (name := title(key)) and name != row["title"]]
+    if changed:
+        con.executemany("UPDATE sessions SET title=? WHERE session_key=?", changed)
+    return len(changed)
 
 
 # ---- Claude Code parser -----------------------------------------------------
@@ -642,6 +756,37 @@ def _clean_claude_user(obj, raw_text, *, is_subagent=False, wrap_up_actions=None
     return cleaned, "human"
 
 
+def _claude_job(path):
+    """Newer versions keep the name a helper was given in a small file beside its transcript."""
+    note = Path(path).with_suffix(".meta.json")
+    if is_dataless(note):
+        return None
+    try:
+        return json.loads(note.read_text()).get("description")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _claude_jobs(obj, calls):
+    """Pair the names in a parent's Agent calls with the helper ids in their results."""
+    msg = obj.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+    for b in blocks:
+        if b.get("type") == "tool_use" and b.get("name") in ("Agent", "Task") and isinstance(b.get("input"), dict):
+            calls[b.get("id")] = b["input"].get("description")
+    result = obj.get("toolUseResult")
+    if isinstance(result, dict) and result.get("agentId"):
+        name = result.get("description") or next(
+            (calls[b.get("tool_use_id")] for b in blocks if b.get("tool_use_id") in calls), None)
+        return {result["agentId"]: name}
+    # A helper sent to the background reports by id and name when it finishes.
+    note = obj.get("content") if isinstance(obj.get("content"), str) else content
+    if isinstance(note, str) and note.startswith("<task-notification>"):
+        return dict(CLAUDE_NOTE_RE.findall(note))
+    return {}
+
+
 def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=None, project_hint=""):
     """Parse one local Claude Code .jsonl file (main session or subagent)."""
     real = os.path.realpath(path)
@@ -666,6 +811,7 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
     ended_at = meta.get("last_activity")
 
     turns = []
+    calls, jobs = {}, {}
     pending_qop_norm = None
     queued_turn = None
     last_wrap_up = set()
@@ -688,6 +834,8 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
             if not isinstance(obj, dict):
                 continue
 
+            for agent, name in _claude_jobs(obj, calls).items():
+                jobs[f"claude:{parent_id if is_subagent else stem}/agent-{agent}"] = name
             obj = claude_midturn(obj)
             ts = _iso_from_epoch(obj.get("timestamp"))
             if ts:
@@ -837,9 +985,7 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
         ended_at = _iso_from_epoch(st.st_mtime)
 
     project = _project_from_cwd(cwd) or _project_from_claude_dir(project_hint)
-    if is_subagent and title:
-        title = f"{title} [subagent {stem}]"
-    elif not title:
+    if is_subagent or not title:
         title = session_id
 
     if not archived and str(real).startswith(str(AGENT_TRANSCRIPTS)):
@@ -852,6 +998,8 @@ def parse_claude_jsonl(path, desktop_meta=None, *, is_subagent=False, parent_id=
         "parent_id": parent_id if is_subagent else None,
         "is_subagent": is_subagent,
         "title": title,
+        "job": _claude_job(path) if is_subagent else None,
+        "jobs": jobs,
         "project": project,
         "cwd": cwd,
         "git_branch": git_branch,
@@ -924,7 +1072,11 @@ def discover_claude_files(*, local_only=False):
 def ingest_claude(con, *, force=False, recent=False):
     desktop_meta = None
     indexed = skipped = dataless = failed = 0
-    for item in discover_claude_files(local_only=recent):
+    items, named = discover_claude_files(local_only=recent), _named(con)
+    with con:
+        save_jobs(con, {item["source_key"]: _claude_job(item["path"]) for item in items
+                        if item["is_subagent"] and item["source_key"] not in named})
+    for item in items:
         if item["dataless"]:
             dataless += 1
             continue
@@ -992,17 +1144,20 @@ def _summarize_codex_item(itype, item):
     return ""
 
 
-def _codex_parent(source):
+def _codex_spawn(source):
+    """A helper thread's (parent thread, job name)."""
     if isinstance(source, str) and source.startswith("{"):
         try:
             source = json.loads(source)
         except ValueError:
-            return None
+            return None, None
     if isinstance(source, dict):
         agent = source.get("subagent")
         if isinstance(agent, dict) and isinstance(agent.get("thread_spawn"), dict):
-            return agent["thread_spawn"].get("parent_thread_id")
-    return None
+            spawn = agent["thread_spawn"]
+            # /root/seam_audit/wall_fit is the job wall_fit under seam_audit.
+            return spawn.get("parent_thread_id"), (spawn.get("agent_path") or "").rpartition("/")[2]
+    return None, None
 
 
 def ingest_codex_sqlite(con, *, force=False, recent=False):
@@ -1073,6 +1228,11 @@ def ingest_codex_sqlite(con, *, force=False, recent=False):
         else:
             counts = dict(hcon.execute("SELECT thread_id, COUNT(*) FROM thread_items GROUP BY thread_id"))
 
+        named = _named(con)
+        with con:
+            save_jobs(con, {f"codex:{tid}": _codex_spawn(tm["source"])[1]
+                            for tid, tm in threads_meta.items() if f"codex:{tid}" not in named})
+
         # A prior parser could omit image-only inputs even at the correct item count.
         missing_inputs = set()
         if not recent and not force:
@@ -1098,7 +1258,8 @@ def ingest_codex_sqlite(con, *, force=False, recent=False):
                 skipped += 1
                 continue
 
-            parent_id = parent_map.get(tid) or _codex_parent(tm.get("source"))
+            spawned_by, job = _codex_spawn(tm.get("source"))
+            parent_id = parent_map.get(tid) or spawned_by
             is_sub = bool(parent_id)
 
             rollout_path = tm.get("rollout_path") or ""
@@ -1220,7 +1381,7 @@ def ingest_codex_sqlite(con, *, force=False, recent=False):
                         pending_tools.append(summary)
             flush_tools()
 
-            title = (tm.get("name") or tm.get("title") or idx_titles.get(tid) or tid).strip()
+            title = (tm.get("name") or tm.get("title") or idx_titles.get(tid) or "").strip()
             cwd = tm.get("cwd") or ""
             model = tm.get("model") or ""
             effort = tm.get("reasoning_effort") or ""
@@ -1232,7 +1393,8 @@ def ingest_codex_sqlite(con, *, force=False, recent=False):
                 "session_id": tid,
                 "parent_id": parent_id,
                 "is_subagent": is_sub,
-                "title": title,
+                "title": tid if is_sub else title or tid,
+                "job": title or job if is_sub else None,
                 "project": _project_from_cwd(cwd),
                 "cwd": cwd,
                 "git_branch": tm.get("git_branch") or "",
@@ -1263,7 +1425,7 @@ def parse_codex_rollout(path):
 
     m = UUID_RE.findall(os.path.basename(real))
     tid = m[-1] if m else Path(real).stem
-    parent_id = None
+    parent_id = job = None
     cwd = ""
     model = ""
     started_at = ended_at = None
@@ -1327,7 +1489,7 @@ def parse_codex_rollout(path):
         if otype == "session_meta":
             tid = payload.get("id") or tid
             cwd = payload.get("cwd") or cwd
-            parent_id = _codex_parent(payload.get("source"))
+            parent_id, job = _codex_spawn(payload.get("source"))
             continue
         if otype == "turn_context":
             model = payload.get("model") or model
@@ -1387,6 +1549,7 @@ def parse_codex_rollout(path):
         "parent_id": parent_id,
         "is_subagent": bool(parent_id),
         "title": tid,
+        "job": job,
         "project": _project_from_cwd(cwd),
         "cwd": cwd,
         "git_branch": "",
@@ -1561,7 +1724,8 @@ def parse_antigravity_jsonl(path, conv_id=None, summary_meta=None):
         "session_id": conv_id,
         "parent_id": parent_id,
         "is_subagent": is_sub,
-        "title": (meta.get("title") or conv_id).strip(),
+        "title": conv_id if is_sub else (meta.get("title") or conv_id).strip(),
+        "job": meta.get("job") or _agy_job(meta) if is_sub else None,
         "project": _project_from_cwd(cwd),
         "cwd": cwd,
         "git_branch": "",
@@ -1583,6 +1747,55 @@ def _agy_is_agent(meta):
                 or (meta.get("nesting_depth") or 0) > 0)
 
 
+def _proto(blob):
+    """Read one protobuf message as {field number: last value}. Nested messages stay bytes."""
+    fields, at = {}, 0
+
+    def varint():
+        nonlocal at
+        value = shift = 0
+        while True:
+            byte = blob[at]
+            at += 1
+            value |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return value
+
+    while at < len(blob):
+        key = varint()
+        if key & 7 == 0:
+            fields[key >> 3] = varint()
+        else:
+            size = varint() if key & 7 == 2 else {1: 8, 5: 4}[key & 7]
+            fields[key >> 3] = blob[at:at + size]
+            at += size
+    return fields
+
+
+def _agy_job(meta):
+    """A helper's own title, or the role its parent gave it. Only the raw summary has the role."""
+    if meta.get("title"):
+        return meta["title"]
+    try:
+        return _proto(_proto(_proto(meta["raw_summary"])[17])[8])[2].decode()
+    except (AttributeError, IndexError, KeyError, TypeError, UnicodeDecodeError):
+        return None
+
+
+def _agy_workers(roots):
+    """A workflow's workers have no parent or role of their own. Its log gives both."""
+    for root in roots:
+        for log in (root / "brain").glob("*/.system_generated/tasks/*.log"):
+            if not is_dataless(log):
+                try:
+                    lines = log.read_text(errors="replace")
+                except OSError:
+                    continue
+                for role, cid in AGY_WORKER_RE.findall(lines):
+                    yield cid, role, log.parents[2].name
+
+
 def _agy_summaries(root, cid=None):
     db = root / "conversation_summaries.db"
     if not db.is_file():
@@ -1592,7 +1805,7 @@ def _agy_summaries(root, cid=None):
     try:
         columns = {r["name"] for r in acon.execute("PRAGMA table_info(conversation_summaries)")}
         fields = ["conversation_id", "title", "workspace_uris", "last_modified_time",
-                  "last_user_input_time", "parent_conversation_id", "nesting_depth", "agent_name"]
+                  "last_user_input_time", "parent_conversation_id", "nesting_depth", "agent_name", "raw_summary"]
         sql = "SELECT " + ", ".join(k for k in fields if k in columns) + " FROM conversation_summaries"
         if cid:
             sql += " WHERE conversation_id=?"
@@ -1622,7 +1835,8 @@ def _agy_refresh_metadata(con, key, row, meta):
     """A move or a later summary can change identity without changing a byte of JSONL."""
     sub = int(_agy_is_agent(meta))
     cwd = _agy_workspace_cwd(meta.get("workspace_uris")) or row["cwd"]
-    values = (meta.get("title") or row["title"], meta.get("parent_conversation_id") or None,
+    values = (row["title"] if sub else meta.get("title") or row["title"],
+              meta.get("parent_conversation_id") or row["parent_id"],
               sub, cwd, _project_from_cwd(cwd) or row["project"], int(meta.get("archived", row["archived"])))
     if values == tuple(row[k] for k in ("title", "parent_id", "is_subagent", "cwd", "project", "archived")):
         return False
@@ -1676,6 +1890,18 @@ def ingest_antigravity(con, *, force=False, recent=False):
             for name in os.listdir(brain):
                 if UUID_RE.fullmatch(name):
                     roots[name] = root
+    named = _named(con)
+    jobs = {cid: _agy_job(meta) for cid, meta in summaries.items()
+            if _agy_is_agent(meta) and f"antigravity:{cid}" not in named}
+    if not recent and not all(jobs.values()):
+        for cid, role, parent in _agy_workers(dict.fromkeys(roots.values())):
+            if cid in jobs and not jobs[cid]:
+                jobs[cid] = role
+                summaries[cid]["parent_conversation_id"] = parent
+    for cid, job in jobs.items():
+        summaries[cid]["job"] = job
+    with con:
+        save_jobs(con, {f"antigravity:{cid}": job for cid, job in jobs.items()})
     existing = {r["session_id"]: r for r in con.execute("""
         SELECT session_id, title, parent_id, is_subagent, cwd, project, archived, raw_path
           FROM sessions WHERE runtime='antigravity'
@@ -1739,7 +1965,8 @@ def ingest_antigravity(con, *, force=False, recent=False):
                 "session_key": key, "runtime": "antigravity", "session_id": cid,
                 "cli_input": root == ANTIGRAVITY_CLI_DIR,
                 "parent_id": meta.get("parent_conversation_id") or None,
-                "is_subagent": _agy_is_agent(meta), "title": meta.get("title") or cid,
+                "is_subagent": _agy_is_agent(meta), "job": meta.get("job"),
+                "title": cid if _agy_is_agent(meta) else meta.get("title") or cid,
                 "project": _project_from_cwd(cwd), "cwd": cwd,
                 "started_at": _iso_from_epoch(meta.get("last_user_input_time")) or ts, "ended_at": ts,
                 "archived": bool(meta.get("archived")), "raw_path": str(db),
@@ -2358,6 +2585,12 @@ def sync_local_index(con, *, runtime="all", force=False, recent=False):
             con.rollback()
             summary[key] = {"failed": 1, "error": str(exc)}
             sys.stderr.write(f"warn: index update failed for {name}: {exc}\n")
+    try:
+        with con:
+            summary["names"] = {"changed": name_helpers(con)}
+    except sqlite3.Error as exc:
+        # A busy index still answers. The next lookup catches up on names.
+        summary["names"] = {"failed": 1, "error": str(exc)}
     return summary
 
 
@@ -2450,6 +2683,7 @@ def index_single_file(path, runtime, db_path=DEFAULT_DB, *, raw_path_override=No
             for t in turns:
                 t["raw_path"] = str(raw_path_override)
         upsert_session(con, session["session_key"], session, turns)
+        name_helpers(con)
         con.commit()
         return True
     finally:
@@ -2654,6 +2888,9 @@ def cmd_backfill_icloud(args):
                 f"| free={free_disk_gib():.1f} GiB | {elapsed:.0f}s",
                 flush=True,
             )
+
+        with con:
+            name_helpers(con)
 
         # Second evict pass for the ~3% stubborn files
         if stubborn:

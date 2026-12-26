@@ -380,6 +380,108 @@ class TranscriptIndexTests(unittest.TestCase):
         finally:
             con.close()
 
+    def titles(self):
+        """Helpers' titles after a sync, once a second sync has nothing left to change."""
+        with closing(ti.open_db(self.db_path)) as con:
+            self.assertFalse(any(v.get("failed") for v in ti.sync_local_index(con).values()))
+            self.assertEqual(ti.sync_local_index(con)["names"], {"changed": 0})
+            return dict(con.execute("SELECT session_id, title FROM sessions WHERE is_subagent"))
+
+    def test_job_names_in_plain_words(self):
+        for name, plain in {
+            "seam_audit": "Seam audit", "ux_review_2": "UX review 2", "ios_flow": "iOS flow",
+            "check:wall-fit": "Check: wall fit", "swap2:lid->spout": "Swap 2: lid → spout",
+            "read S003": "Read S003", "iOS lid engineer": "iOS lid engineer", "A1: Lid": "A1: Lid",
+            "docs/lid.md": "docs/lid.md", " \n": "", None: "",
+        }.items():
+            self.assertEqual(ti._plain_job(name), plain)
+
+    def test_claude_helpers_are_named_by_job_then_chat(self):
+        chat = "11111111-1111-1111-1111-111111111111"
+        project = ti.CLAUDE_PROJECTS / "-Users-x-Developer-teapot"
+        main, helpers = project / f"{chat}.jsonl", project / chat / "subagents"
+        ids = [f"a{n:016x}" for n in range(7)]
+        agent = lambda i: f"{chat}/agent-{ids[i]}"
+        # A parent's own file ties a name to a helper in its Agent result or its finished note.
+        self.write_records(main,
+            {"type": "custom-title", "customTitle": "Teapot lid"},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "t1", "name": "Agent", "input": {"description": "Measure the spout"}}]}},
+            {"type": "user", "toolUseResult": {"agentId": ids[1]},
+             "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "42 mm"}]}},
+            {"type": "queue-operation", "operation": "enqueue", "content":
+             f"<task-notification>\n<task-id>{ids[2]}</task-id>\n<summary>Agent \"Pick a glaze\" finished</summary>"
+             "\n</task-notification>"})
+        for i, said in enumerate((
+            "Read the notes.", "Read the notes.", "Read the notes.", "Read the notes.",
+            "Read the notes. LENS: the handle, held by a child's hand and by a large one, full and empty, hot and cold.",
+            "[Workflow harness — computed task] Boilerplate.\nThe computed task text follows:\nRead the notes. Fire it.",
+        )):
+            self.write_records(helpers / f"agent-{ids[i]}.jsonl",
+                               {"type": "user", "timestamp": f"2026-01-01T01:00:5{9 - i}Z", "message": {"content": said}},
+                               {"type": "assistant", "message": {"content": "Findings sent to the parent agent."}})
+        for i in (0, 3):
+            (helpers / f"agent-{ids[i]}.meta.json").write_text(json.dumps({"description": "Audit the lid fit"}))
+        self.assertEqual(self.titles(), {
+            agent(0): "Audit the lid fit (2) · Teapot lid", agent(3): "Audit the lid fit · Teapot lid",
+            agent(1): "Measure the spout · Teapot lid", agent(2): "Pick a glaze · Teapot lid",
+            agent(4): "LENS: the handle, held by a child's hand and by a large one, full and empty, hot… · Teapot lid",
+            agent(5): "Fire it · Teapot lid",
+        })
+        # A renamed chat renames its helpers, and a name that turns up later still counts.
+        self.write_records(main, {"type": "custom-title", "customTitle": "Teapot"})
+        (helpers / f"agent-{ids[4]}.meta.json").write_text(json.dumps({"description": "handle_reach"}))
+        titles = self.titles()
+        self.assertEqual(titles[agent(4)], "Handle reach · Teapot")
+        self.assertEqual(titles[agent(1)], "Measure the spout · Teapot")
+        # The offload hook parses a helper alone, and an untitled chat's helper goes by its job.
+        lone = helpers.parents[1] / "22222222-1111-1111-1111-111111111111" / "subagents" / f"agent-{ids[6]}.jsonl"
+        self.write_records(lone, {"type": "user", "message": {"content": "Read the notes."}})
+        lone.with_suffix(".meta.json").write_text('{"description": "Paint the knob"}')
+        self.assertTrue(ti.index_single_file(lone, "claude", self.db_path))
+        self.assertEqual(self.titles()[f"{lone.parts[-3]}/agent-{ids[6]}"], "Paint the knob")
+
+    def test_codex_helpers_are_named_by_their_path(self):
+        ti.CODEX_HOME.mkdir()
+        spawn = lambda parent, path: json.dumps(
+            {"subagent": {"thread_spawn": {"parent_thread_id": parent, "agent_path": path}}})
+        with closing(sqlite3.connect(ti.CODEX_HOME / "state_5.sqlite")) as state:
+            state.execute("""CREATE TABLE threads(id, rollout_path, created_at, updated_at, source,
+                            cwd, title, name, model, reasoning_effort, git_branch, archived)""")
+            state.executemany("INSERT INTO threads VALUES(?,'',1,2,?,'/teapot',?,'','','','',0)", [
+                ("chat", "vscode", "# Teapot\n\nMeasure everything."), ("lid", spawn("chat", "/root/lid_fit"), ""),
+                ("wall", spawn("lid", "/root/lid_fit/wall_ux"), ""), ("lid2", spawn("chat", "/root/lid_fit"), "")])
+            state.commit()
+        with closing(sqlite3.connect(ti.CODEX_HOME / "thread_history_1.sqlite")) as history:
+            history.execute("""CREATE TABLE thread_items(thread_id,turn_id,item_type,created_at_ms,
+                               item_json,rollout_ordinal)""")
+            history.executemany("INSERT INTO thread_items VALUES(?,1,'agentMessage',?,'{\"text\": \"Waiting for tests.\"}',1)",
+                                [("chat", 1000), ("lid", 2000), ("wall", 3000), ("lid2", 4000)])
+            history.commit()
+        self.assertEqual(self.titles(), {"lid": "Lid fit · Teapot", "lid2": "Lid fit (2) · Teapot",
+                                         "wall": "Wall UX · Lid fit · Teapot"})
+
+    def test_antigravity_helpers_are_named_by_role_or_workflow_log(self):
+        root = ti.ANTIGRAVITY_DIR
+        chat, helper, worker = (f"{n}1111111-1111-1111-1111-111111111111" for n in "123")
+        field = lambda number, value: bytes([number << 3 & 127 | 2 | 128, number >> 4, len(value)]) + value
+        summary = b"\x08\x96\x01" + field(17, field(8, b"\x0a\x04self" + field(2, b"Spout Engineer") + b"\x20\x01"))
+        root.mkdir()
+        with closing(sqlite3.connect(root / "conversation_summaries.db")) as db:
+            db.execute("""CREATE TABLE conversation_summaries(conversation_id,title,parent_conversation_id,
+                          agent_name,raw_summary)""")
+            db.executemany("INSERT INTO conversation_summaries VALUES(?,?,?,?,?)", [
+                (chat, "Teapot", "", "", b""), (helper, "", chat, "self", summary), (worker, "", "", "self", b"\x8a\x01\x00")])
+            db.execute("CREATE TABLE conversations_fts(conversation_id,chunk_index,archived,user_body,agent_body)")
+            db.executemany("INSERT INTO conversations_fts VALUES(?,0,0,'Read the notes.','Done.')",
+                           [(chat,), (helper,), (worker,)])
+            db.commit()
+        self.assertEqual(self.titles(), {helper: "Spout Engineer · Teapot", worker: "Read the notes"})
+        log = root / "brain" / chat / ".system_generated" / "tasks" / "task-7.log"
+        log.parent.mkdir(parents=True)
+        log.write_text(f"- [phase] Glaze\n- [agent:self] B1: Glaze Tests: done ({worker}): {{\"status\": \"pass\"}}\n")
+        self.assertEqual(self.titles()[worker], "B1: Glaze Tests · Teapot")
+
     def test_dataless_guard_blocks_parse(self):
         p = self.root / "dummy.jsonl"
         p.write_text("{}\n")

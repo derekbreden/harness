@@ -103,6 +103,23 @@ available. The indexed `text` excludes the selected words. A handoff
 from Antigravity Desktop points back to the earlier conversation.
 Unmatched quote markers stay unresolved if the source lacks the selections.
 
+## Names (`title`)
+
+A chat keeps the title its app shows. A helper is titled by its job, then the chat
+it worked for: `Seam audit · Teapot`. A helper of that helper reads
+`Wall fit · Seam audit · Teapot`.
+
+| App | Where the job's name comes from |
+| --- | --- |
+| Claude Code | `description` in the parent's Agent call, or in `agent-<id>.meta.json` beside the helper |
+| Codex | the last part of the helper's `agent_path` |
+| Antigravity | the role its parent gave it, or a workflow's log line for that worker |
+
+The `jobs` table keeps these names, so a helper and its parent can be read in either
+order. Renaming a chat renames its helpers at the next lookup. A helper with no job
+name goes by the first thing it was told that the others of its parent were not.
+Helpers of one parent with the same name are numbered.
+
 ## Automatic updates
 
 `search`, `show` and `stats` refresh the default index from local sessions first.
