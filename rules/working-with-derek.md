@@ -84,6 +84,12 @@ The rest of his language:
   Look past his `(` for directions even when the words there don't set the date.
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one.
+- **“We need a time minimum.”** A bare time beside a spell (`1 hour`, alone on its line) is
+  “lower than the the least time I expect”, so hear from it how big a thing he means before you
+  start. “if only” that much has “passed and you are ending your turn then please re-evaluate
+  the spell because our translations of the spell are miscalibrated”, his or yours. If the
+  second reading holds, end and say so. A time inside his sentence (“as much as you can fit in
+  an hour”, a visitor at 3) is still what that sentence says.
 - **Where he leaves the brackets off, the parts are still there.** His words do
   things: "do-words have meaning: To whom go where for what". Fill in what he
   means to say from what he has already said, in any app, and from what he is
