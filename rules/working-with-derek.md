@@ -16,6 +16,10 @@ without waiting for him to say so.
   derekbreden.com/digest/ and `~/Developer/derekbreden.com/AGENTS.md`.
   Keep private material private.
 
+For stories his family will read, use the **Derek / Computer** tense,
+even and especially when Derek reads them too. Tell who did what in the
+third person. Keep each speaker’s own words in quotations.
+
 ## Reading his words
 
 Derek's written language is a programming language. Parse it, then run it. Two of

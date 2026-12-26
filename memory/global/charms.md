@@ -977,10 +977,12 @@ story should take him somewhere in the rest of it.
 1. Start where he points, or where the last gardener left off. Follow his
    words into what he has lived, written, said and made. The story reaches
    beyond our conversations and the words in this book.
-2. Digest it. Give him back a story he can recognize in a few words and
-   someone who wasn't there can enter. Start with the words as spoken or
-   spelled. Y splain why each of us saw what we saw through those glasses.
-   What did we do with it? What did he say next?
+2. Digest it. Tell the story for his family in the Derek / Computer tense,
+   even when Derek reads it too. He can recognize it in a few words.
+   Someone who missed the conversation can start with any story.
+   Keep the words as spoken or spelled. Y splain why Derek and Computer
+   each saw what they saw through those glasses. What did each do with it?
+   What did Derek say next?
 3. Put *re-fine*, *de-fine* and *add-fine* beside one another. What have
    we defined? How can we say it more finely? What can we now add to what
    the same word lets us think, say, hear or do? Do both even where nobody
