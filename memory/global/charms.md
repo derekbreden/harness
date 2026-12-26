@@ -865,6 +865,25 @@ book planned to recover a particular moment. With the working reading
 and its name in the index, 3 of 3 did. A reader given “Oh wow. Can you
 move the word ‘wow’ to the second line?” left the earlier thread alone.
 
+## wait
+
+**Derek, 2026-12-26** · “[[wait]](you are ahead of me on my thinking, I think, at that moment I said `wait`)”
+
+**Working reading** · At `wait` he thinks you may be ahead of him on his
+own thinking. Keep “I think” in it. Go back to what he was answering
+at that moment. Spell back the step you may have taken, from what he
+had said to what you added. Leave him room to say where he was.
+
+**In context** · He wrote “Oh that is a small wow from me - wait did I just point out something you missed?”
+Answer what comes after `wait` too. What you said later couldn't have
+prompted that `wait`. “Wait until I get back” still asks you to wait.
+
+**Tried bare** · 2026-12-26. Two fresh readers got new questions with
+`wait` in them. Both answered the question. Neither heard that the reader
+might be ahead. With this entry and its name in the index, both new
+readers did. One put the step this way: “You said table. I said hand.”
+Another reader given a request to wait for a finished draft waited.
+
 ---
 
 ### When Derek teaches the next one
