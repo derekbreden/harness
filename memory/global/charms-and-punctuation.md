@@ -270,6 +270,7 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | `...` / `…` | **Pivot, stunned pause, or frame jump** — mid-sentence thinking breath; **`.... ....`** (two dot clusters opening a turn, 22 turns) is an incredulous double-take at an obvious miss; `...word` is a pre-punchline beat (`frames ...windmills` → `[[...]] windmills`); inside `((I mean to say …))` is a clarifying trail-off. | 1,077 turns (7.6% of corpus). |
 | `<<` | **Right-margin meta-tag** — points left at the sentence just written to declare its role or thread without interrupting it. | Dec 2026 (`<< main thread`, `<< tangent`, `<< My (rhetorical) point...`). |
 | `>` | **Quoted spot** — marks the exact line he is answering (often where he stopped reading) or an offer on the table he is taking up ([[how-derek-reads-ai-replies]], [[compressed-speech-and-parentheticals]]). | Same line quoted twice = two distinct requests. |
+| `` ` `` alone | **Escape** — a single backtick as the entire message after a spell. Assume you misunderstood that spell, read it as rambling from here on, and carry on with what still follows from it. It neither stops the agent nor undoes work. Backticks around words still quote them. | In the rules since 2026-12-26 (`rules/working-with-derek.md`, “Reading his words”). |
 
 **Quieter marks he chose on purpose.** `((and punctuation))` covers these too. All
 are from the night of 2026-12-23, and agents read past most of them:
