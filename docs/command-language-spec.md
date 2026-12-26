@@ -1,12 +1,15 @@
-# Command Language Specification (v0.2 Draft)
+# Command Language Specification (v0.3 Draft)
 
-> **Status:** Working v0.2 specification — incorporates Derek's 2026-12-24
+> **Status:** Working v0.3 specification — incorporates Derek's 2026-12-24
 > `[[warn]]` soft-warning policy (*"Tell the user but do not stop them."*),
 > tapped vs. voice-transcribed input channels, prefix `()` voice-rant recovery,
-> spoken-spell extraction (`"end spell"`), and the draft-and-clarify definition
-> loop. This document is **not** loaded on Turn 1; Turn-1 rules stay in
-> `rules/working-with-derek.md` and live charm definitions stay in
-> `memory/global/charms.md`.
+> spoken-spell extraction (`"end spell"`), the draft-and-clarify definition
+> loop, and 2026-12-26 settled additions: `Escape` (lone backtick), `last true X`,
+> standing `When … then …` spells, naming-vs-calling disambiguation,
+> `(expansion into existing language you know)`, and phonetic + letter-by-letter
+> parsing against tokenization blindness. This document is **not** loaded on
+> Turn 1; Turn-1 rules stay in `rules/working-with-derek.md` and live charm
+> definitions stay in `memory/global/charms.md`.
 
 ## 1. Core Model
 
@@ -24,7 +27,9 @@ in English:
   **specific** meaning"*. Both hold for every request after
   (`memory/global/charms-and-punctuation.md`).
 - **The Book (`memory/global/charms.md`) is the symbol table** — `[[word]]`
-  defines a charm by using it so bare `word` invokes it afterward.
+  defines a charm by using it so bare `word` invokes it afterward. Rather than
+  claiming hidden intrinsic "meaning", each charm specifies a concrete
+  **expansion into existing language you know** (Derek, 2026-12-26).
 - **Soft-warn default (`warn`):** Derek, 2026-12-24: *"Syntax errors will
   `[[warn]]` softly."* / *"Tell the user but do not stop them."* Diagnostics
   surface clearly (what broke + best-effort parse taken) and keep the draft and
@@ -83,8 +88,10 @@ Raw utterance
 ## 3. Concrete Grammar Skeleton (EBNF)
 
 ```ebnf
-utterance        := block ( BLANK_LINE block )* ;
-block            := quote_turn | list_block | voice_block | line ( NEWLINE line )* ;
+utterance        := escape_turn | block ( BLANK_LINE block )* ;
+escape_turn      := "`" ;                      (* lone backtick: active spell -> rambling; carry on *)
+block            := quote_turn | list_block | voice_block | standing_spell | line ( NEWLINE line )* ;
+standing_spell   := "When " expr " then " expr ;
 voice_block      := "()" SPACE+ voice_text ;   (* prefix () slip: dictation landed outside parens *)
 spoken_spell     := spell_intro? spell_body spoken_end_spell ;
 spoken_end_spell := ( "," | "." )? SPACE+ "end spell" "."? ;
@@ -94,9 +101,10 @@ QUOTE_LINE     := ">" REST_OF_LINE ;
 
 list_block     := line ":" NEWLINE ( "- " item NEWLINE? )+ ;
 
-line           := clause ( clause_sep clause )* margin_tag? ;
-clause_sep     := " - " | " — " | "; " ;
-margin_tag     := "<<" TAG_LABEL ":"? ;
+line           := up_pointer? clause ( clause_sep clause )* margin_tag? ;
+up_pointer     := "^^" SPACE+ ;                (* points up to clarify the block just written *)
+clause_sep     := " - " | " — " | "; " | " --- " ;
+margin_tag     := ( "<<" | "<<<" ) TAG_LABEL ":"? ;
 
 clause         := element+ ( "=" rhs_expr )? ;
 
@@ -108,7 +116,9 @@ element        := charm_def            (* [[word | phrase | mark]]          *)
                 | constraint           (* !!expr!!                          *)
                 | strike               (* ~~expr~~                          *)
                 | emphasis             (* *expr* | **expr** | ***expr***    *)
-                | mention              (* "..." | “...”                     *)
+                | mention              (* "..." | “...” | '...' | ‘...’     *)
+                | choice_bar           (* expr "|" expr? (open choice)      *)
+                | prior_ref            (* "last true" SPACE+ CHARM_NAME     *)
                 | hole                 (* ... | … | .... ....               *)
                 | errata_patch         (* word*                             *)
                 | hyphen_atom          (* word-word-word                    *)
@@ -157,8 +167,11 @@ mention        := '"' text '"' | '“' text '”' ;
 4. **Mutual exclusion:** A single node cannot be directly wrapped in both
    `!!...!!` (must execute) and `~~...~~` (withdrawn) (`E104`), nor carry two
    conflicting `<<` stream tags on the same line (`E107`).
-5. **Escaping bare charms:** Wrapping a registered charm in quotes (`"sleep"`,
-   `“love”`) mentions the word without invoking it.
+5. **Escaping bare charms (mention vs. call):** Wrapping a registered charm in
+   double or single quotes (`"sleep"`, `“love”`, `'pft'`), naming it explicitly
+   as a command (`The Permyate command`), or referring to a prior call
+   (`since the last true pft`) mentions the word without invoking it. Calling
+   the same charm elsewhere in the same sentence still invokes the call.
 6. **Inverse word-boundary operators:** Unspaced hyphens fuse a phrase into one
    atomic identifier (`do-words`, `hypotheses-we-treat-as-axiomatic`); deliberate
    space-splits crack a frozen compound back into functions (`key words`, `a kin`).
@@ -205,7 +218,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | `W203` | Charm vs. parenthetical shape | `[[...]]` wraps a long clause (>4 words — looks like `((...))`) | `[[please read the last three commits first]]` |
 | `W204` | Bare charm / prose collision | Registered bare charm (`sleep`, `love`, `photos`, `charm`) appears in prose where literal vs. command reading could collide | `I need to say more about sleep` (mention vs. call) |
 | `W205` | Pause to read in context | Trailing `…` / `...` or a possible jump to a new sentence. If the next nonblank line begins a bare `(` with his own words after it, read across the pause without warning. | `I might wake up to …` |
-| `W206` | Lexical / spelling homework | Unusual spelling or wordplay in a tapped spell (`agent’s have`, `get remember why`), or `[[...]]` placeholder vs. ellipsis charm — keep intact and complete the homework before treating as unintentional | `other agent’s have so far` |
+| `W206` | Lexical / spelling homework | Unusual spelling, portmanteau, prefix/root family (`re-fine`/`de-fine`/`add-fine`), or wordplay in a tapped spell (`agent’s have`, `get remember why`, `Permyate`, `letter by latter`, `tokeninzation`), or `[[...]]` placeholder vs. ellipsis charm — keep intact, parse phonetically *and* letter by letter against tokenization blindness, and complete the homework before treating as unintentional | `other agent’s have so far` |
 | `W207` | Charm redeclaration | `[[word]]` wraps a charm already defined in `charms.md` (confirm refine vs. bare call) | `[[sleep]]` after `sleep` is already defined |
 | `W208` | Prefix `()` dictation-outside-parens | Paragraph opens with empty `()` immediately followed by prose (dictation landed after `)`) | `() What follows inside of these parentheses is a voice transcribed rant.` |
 | `W209` | Voice-channel dictation slip | Truncated tail or broken auxiliary (`could to`) inside a `voice`-channel span (softened from `E109`) | `(voice) ...and I intend to` |

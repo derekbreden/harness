@@ -268,14 +268,18 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | Mark | What it orders | Evidence & examples |
 | --- | --- | --- |
 | `((...))` | **"I don’t want to say this again."** Send a sub agent, do it here, and write it where the next agent reads on arrival. | Defined by Derek 2026-12-24 (`words ((and punctuation))`, `((a kin to parenthetical))`, `**that** message ((and this one))`). |
-| `[[word]]` | **"I will say this again for this same **specific** meaning."** Send a sub agent, do it here, and record the meaning in [[charms]]. The bare word is the same command thereafter. | Defined by Derek 2026-12-24. Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
+| `[[word]]` | **"I will say this again for this same **specific** meaning."** Send a sub agent, do it here, and record its expansion into existing language you know in [[charms]]. The bare word is the same command thereafter. | Defined by Derek 2026-12-24; amended 2026-12-26 (`expansion into existing language you know`). Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
 | `(...)` closed | **"Things I’d like to drop but I need you (all) to specifically tell me if I can or cannot drop it and why, briefly, spelled out carefully for me."** Do what it says, then answer each one. | Derek 2026-12-24, [above](#a-closed--what-hed-like-to-drop). |
 | `(` with no `)` | **"The indicator for the end of careful spelling."** What follows is still his order. Nothing is cut off. | Defined by Derek 2026-12-24, [below](#a-bare--as-derek-defined-it). |
 | `!!...!!` | **Hard constraint** — do not skim, paraphrase away, or drop; follow through every part inside. | Paired debut 2026-12-24 (`!!follow through each word ((and punctuation)) choice!!`); trailing `!!`/`!!!` appears in only 16 turns (0.11%), almost always hard boundaries or sudden insight. |
 | `~~...~~` | **Withdrawn impulse kept visible** — he crossed it out instead of backspacing. Do not blindly execute the crossed-out scope, *do* read what he pulled back from and reconcile any real tension underneath. | Debut 2026-12-24 (`~~answer or fix all quotes and orders~~ *sigh* just`). |
 | `*` / `**` / `***` | **Tiered logical hinges & pointers** (`*not*`, `*each*` and `*every*`, `**that**` / `**specific**` sharp pointer, `***you***` / `***all***` high-stakes hinge — skips `**` 3:1 in favor of `***` except for deliberate pointer emphasis) OR **rare inline stage beats** (`*sigh*`). | 756 turns `*...*`, 205 turns `***...***`, 72 turns `**...**`. Trailing `word*` is a live typo fix (`Fix everything* please`). |
 | `...` / `…` | **Pivot, stunned pause, or frame jump** — mid-sentence thinking breath; **`.... ....`** (two dot clusters opening a turn, 22 turns) is an incredulous double-take at an obvious miss; `...word` is a pre-punchline beat (`frames ...windmills` → `[[...]] windmills`); inside `((I mean to say …))` is a clarifying trail-off. | 1,077 turns (7.6% of corpus). |
-| `<<` | **Right-margin meta-tag** — points left at the sentence just written to declare its role or thread without interrupting it. | Dec 2026 (`<< main thread`, `<< tangent`, `<< My (rhetorical) point...`). |
+| `<<` / `<<<` | **Right-margin meta-tag** — points left at the sentence just written to declare its role or thread without interrupting it (`<<<` marks a stronger, high-emphasis pointer back at the preceding spell or frame). | Dec 2026 (`<< main thread`, `<< tangent`, `<< My (rhetorical) point...`, `<<< I don’t think you will get this yet`). |
+| `\|` | **Open choice / parallel branch** — offers alternatives inside a frame without forcing premature closure; a trailing `\|` leaves an empty/open branch (`(and holodeck\|)`). | Dec 2026 (`(speak\|write\|tap..etc)`, `(inserts into\|flows into\|…)`). |
+| `---` | **Structural turn / beat break** — separates a parenthetical explanation from the lived origin or analogy that explains it. | Dec 2026 (`…otherwise learn or teach --- my safety training at work Wednesday…`). |
+| `^^` | **Up-pointer** — reaches straight up to clarify or summarize the paragraphs immediately above after a crossed-out detour. | Dec 2026 (`^^ to be clear that is all this note was original about…`). |
+| `When … then …` | **Standing conditional spell** — fires automatically in any future reply when its condition holds, without waiting for Derek to invoke it again. | Dec 2026 (`When I am full of myself then help me digest by spelling something about it`). |
 | `>` | **Quoted spot** — marks the exact line he is answering (often where he stopped reading) or an offer on the table he is taking up ([[how-derek-reads-ai-replies]], [[compressed-speech-and-parentheticals]]). | Same line quoted twice = two distinct requests. |
 | `` ` `` alone | **Escape** — a single backtick as the entire message after a spell. Assume you misunderstood that spell, read it as rambling from here on, and carry on with what still follows from it. It neither stops the agent nor undoes work. Backticks around words still quote them. | In the rules since 2026-12-26 (`rules/working-with-derek.md`, “Reading his words”). |
 | `last true X` | Look back from the time he's asking about to the last time he spelled X and left it unescaped. Check for Escape in that conversation. Reading or quoting X, or asking about that earlier X, doesn't cast it. | Derek, 2026-12-26, “"last true" should definetly be last time I spelled it unescaped.” |
@@ -322,6 +326,31 @@ frame intentionally:
   what it changes and went on to where it is spelled small.
 - `quote` / **`quite`** (2026-12-24): *"On the quote, not quite"* / *"Quote not
   quite"* — slant-rhyme self-example.
+- **`At tension`** / `attention` (2026-12-25–26): holds both the call to attention
+  and seeing the pull/distance between what he meant and what we did.
+- **`ex plain`** / `explain`, **`under stand`** / `understand`, **`re-member`** /
+  `remember` (2026-12-25–26): cracks familiar verbs back into their roots —
+  *out into plain words*, *standing under*, *bringing back into membership*.
+- **`re fine` / `de fine` / `addfine` (`Add(a)define`)** (2026-12-26): a shared
+  prefix-and-root family. When Derek establishes a structural split on two words
+  (`re fine`, `de fine`), a third or fourth coinage swapping the prefix (`add-fine` /
+  `addfine`) carries the same root (`fine`) with a new prefix (`add`, keeping earlier
+  readings alive while refining). Subword tokenization hides this if you read
+  `addfine` as a flat token.
+- **`beautter`** (`beautiful` + `better`), **`Permyate`** (`permeate` + `my` + `y` +
+  `ate` / acrostic), **`Y splain`** (*explaining the why*), **`get remember why`** /
+  `git remember why`, **`letter by latter`**, **`tokeninzation`** (2026-12-26):
+  portmanteaus, phonetic joins, and single-letter shifts that subword tokenization
+  easily flattens or treats as typos.
+
+**Parse spells phonetically *and* letter by letter (against tokenization blindness):**
+Subword tokenization collapses morpheme boundaries (`add-fine`), hides one-letter
+shifts (`letter` → `latter`, `tokeninzation`), and mutes how a spelling sounds aloud
+(`Permyate` ~ *permeate*, `get remember why` ~ *git remember why*, `Low key` ~ *Loki*).
+When reading a carefully spelled turn, inspect each load-bearing word **both by sound
+(phonetics) and letter by letter**, and check Derek's earlier words for shared
+root/prefix families (`re fine` / `de fine` → `add-fine`) before assuming a spelling
+is opaque or accidental.
 
 **In a spell, seeing a typo as unintentional is a homework assignment:**
 Derek, 2026-12-24: “If you see a typo in a spell as unintentional then you have

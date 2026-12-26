@@ -36,7 +36,7 @@ And the request this note first answered:
 ## The instruction
 
 **Where it is** · In `(…)`, after a dash, after `<<`, or as a sentence of its own
-("In there = In the think interface.").
+("In there = In the local draft interface.").
 
 **What it belongs to** · The words right before it. In 74 of 81 real asides the
 phrase it belongs to ends at the bracket. In 6 the bracket sits inside the
@@ -206,25 +206,27 @@ added only now, four of six explicitly identified the new job. With
 Three readers left a ramble on a different topic alone. Three followed
 a change of mind. See [how to test the shorter request](../../docs/instruction-bridges.md).
 
-## Still forming: quotes and orders
+## Quotes, orders, and wide corridors
 
-2026-12-24, while shaping how the Think app lets him pick up a piece of a reply:
+2026-12-24, while shaping how a reply can be quoted back as an order:
 
 > "A quote is something you can take from someone’s words for you and submit as an order back to them.
 >
 > All words are implicitly offered as quotes, and may be submitted as an order."
 
-He has not settled it. Minutes later: "Order is going to be taken wrong by them",
+Minutes later he kept the UI phrasing open: "Order is going to be taken wrong by them",
 "I’m not sure what it is yet", and "Maybe it’s a verb we need (place or submit)
-so order becomes a noun, and can be dropped as implicit." Treat the Think UI
-wording as still forming: do not force every quoted line into a literal command
-(a quote often marks where he stopped reading or starts a tangent), and do not
-strip the live offer metaphor either — when he sends a bare quote of an offer
-you put on the table, read context before deciding whether he is taking it up or
-pointing at a spot.
+so order becomes a noun, and can be dropped as implicit." Treat a bare quote in
+context rather than forcing every quoted line into a literal command (a quote often
+marks where he stopped reading or starts a tangent), while keeping the live offer
+metaphor intact when he quotes an offer you put on the table.
 
-One piece has formed. At 13:02 the same day he named the acknowledgement that
-orders a quote: `word.` ([[charms]]). A quote with `word.` under it is taken up.
+Several pieces have since settled (2026-12-24 through 2026-12-26):
+
+- **`word.`** (2026-12-24) is the acknowledgement that orders an extraordinary quote ([[charms]]). A quote with `word.` under it is taken up as an order.
+- **Return spells** open with only the spell at the start, ended by a plain bare `(` alone on its own line, so Derek can quote the discovery back cleanly as an order.
+- **Escape** (lone `` ` `` as the entire message, 2026-12-26) tells you to assume you misunderstood the active spell, read it as rambling from here on, and carry on with what still follows. **`last true X`** resolves back to the last time before then he spelled `X` and left it unescaped in its own conversation.
+- **Wide corridors around spells** (2026-12-26): allow flexibility with neighboring words in and around spells rather than brittle exact-string matching, and use *"Its all obvious in retrospect"* as a shared calibration checkpoint. Charms and shortcuts expand into *"existing language you know"* rather than claiming hidden intrinsic meaning ([[charms]], [[charms-and-punctuation]]).
 
 Related: [[charms]], [[charms-and-punctuation]], [[how-derek-reads-ai-replies]],
 [[open-ended-asks]], [[do-you-get-me]].

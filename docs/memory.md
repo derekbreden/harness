@@ -11,13 +11,17 @@ Shared across Claude Code, Codex, OpenCode, and Antigravity under
 
 ## Public-only precedent
 
-`derekbreden/harness` is **public**. Exclude private repos (e.g., `biography`)
-and personal folders from what gets **written** here — keep private notes in
-untracked `~/.claude/projects/<encoded-cwd>/memory/`. Never write secrets, API
-keys, passwords, home street addresses, financial/tax details, or private-repo
-content into `~/Developer/harness/memory/`. This is a write boundary, not a read
-restriction: reading `~/Developer/biography` (`WORLDVIEW.md`, `claude-chats/`)
-when Derek's perspective, taste, or prior thinking is relevant is encouraged.
+`derekbreden/harness` is **public**. Exclude private repos (such as the working
+`biography` repository, which holds third-party names/letters, raw imports, and
+private chats, even though Derek's edited biography and health history are now
+published at `derekbreden.com/biography/`) and personal folders from what gets
+**written** here — keep private notes in untracked
+`~/.claude/projects/<encoded-cwd>/memory/`. Never write secrets, API
+keys, passwords, home street addresses, financial/tax details, third-party
+personal data, or private-repo content into `~/Developer/harness/memory/`. This
+is a write boundary, not a read restriction: reading `~/Developer/biography`
+(`WORLDVIEW.md`, `claude-chats/`) when Derek's perspective, taste, or prior
+thinking is relevant is encouraged.
 
 ## What to store and note format
 

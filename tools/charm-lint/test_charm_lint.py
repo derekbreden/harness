@@ -348,7 +348,7 @@ class TestCharmLint(unittest.TestCase):
             self.assertEqual([m.charm for m in analyze_utterance(line, charms).bare_charms], ["read"])
 
     def test_search_alternatives_do_not_rewrite_speech(self):
-        line = "Low key, just an aside. I can explain it to myself. Pay attention."
+        line = "Low key, just an aside. I can explain it to myself. Pay attention. I understand and remember how to define better reins so it can permeate."
         for mode in ("natural", "expanded"):
             self.assertEqual(render_for_speech(line, mode=mode), line)
         voice = analyze_utterance(line, BASE_CHARMS, channel="voice")

@@ -77,7 +77,7 @@ across five distinct planes:
 | Plane | Surface | What happens today (the failure) | What we want instead |
 | --- | --- | --- | --- |
 | **1. Thought** | `I am a` | Collapsed away when readers fixate on contraction or surface spelling. | Kept reachable as the underlying proposition (`I am` + instance separator `a`). |
-| **2. Acoustic + Intonation** | `/aɪm ə/` + `F0`, timing, pause, stress | Audio waveform is **discarded right after ASR**, destroying the exact intonation signal that distinguishes spellings from sound alone. | **Retain raw audio + parse intonation** (pitch contour, syllable duration/vowel reduction, pauses, stress/cadence) alongside words. |
+| **2. Acoustic + Intonation** | `/aɪm ə/` + `F0`, timing, pause, stress | Text-only ASR pipelines discard the waveform right after transcription, destroying the intonation signal that distinguishes spellings from sound alone (newer local clients now retain the clip and timing alongside the transcript). | **Retain raw audio + parse intonation** (pitch contour, syllable duration/vowel reduction, pauses, stress/cadence) alongside words, and listen when available. |
 | **3. ASR (text-only)** | `I'm a` / `I’m a` | Transcriber strips intonation and injects *its* apostrophe, erasing Thought and Spelling. | Tag text-only transcripts as `asr_projection` so agents never over-read ASR's apostrophe; let intonation-parsed audio override or disambiguate it. |
 | **4. Spelled / Tapped** | `Im a` | OS autocorrect fights Derek (`Im` → `I'm`); agents mistake it for a missing-apostrophe typo. | Preserved verbatim (`multiplane_token`), never autocorrected, zero typo warnings. |
 | **5. Spoken Back (TTS)** | `I'm a` (natural) or `I am a` (expanded) | Naive TTS mispronounces `Im` as `"I-M"` or `/ɪm/`, or flattens intonation/meter blindly. | Speech-prep translates `Im a` into natural `/aɪm ə/` (or expanded `I am a` in poetic/careful mode) with prosodic cues for spell marks. |
@@ -157,20 +157,29 @@ python3 ~/Developer/harness/tools/charm-lint/charm_lint.py --speak expanded "Im 
 
 ## 5. Open Seams to Mold Next
 
-1. **Intonation calibration on `Im a`:** Want to run a quick first probe where
-   you record 3–5 short clips saying `I'm a poet` / `I am a poet` / `Im a poet`
-   so we extract your real pitch/timing/pause cues and test whether sound alone
-   separates them?
+*(Settled since Dec 24: `spoken_lexicon.json` now separates speech `entries`
+from transcript `search_bridges` so finding `"aside"` via `"aide"` or `"Low key"`
+via `"Loki"` never alters TTS pronunciation; newer local drafting clients retain
+audio clips and pause timing alongside transcripts.)*
+
+1. **Intonation calibration on `Im a`:** Capture 3–5 short clips saying
+   `I'm a poet` / `I am a poet` / `Im a poet` so we extract Derek's real
+   pitch/timing/pause cues and test whether sound alone separates them.
 2. **Scope of `Im a`:** Is `Im a` purely our first five-plane / intonation
    specimen, or is `Im a <X>` *also* a frame-casting opener alongside
    `<X> is an app`?
-3. **Drafts display when speaking `I'm a`:** Should voice input render your
+3. **Drafts display when speaking `I'm a`:** Should voice input render Derek's
    spelling directly (`Im a`) when intonation/context matches, keep ASR's
    `I'm a` with a quiet 1-tap chip to flip (`I'm a` · `Im a` · `I am a`), or
    retain the audio clip for the agent to hear directly?
-4. **Which half of `hear a spell` comes first:** Agents hearing your raw audio
-   & intonation past ASR's apostrophe, or you hearing spells spoken back aloud
+4. **Voice~text & phonetic-plus-letter bridges:** Extending `search_bridges`
+   (without mutating speech `entries`) as new spoken/tapped families appear
+   (`Low key ~ Loki`, `re fine / de fine / addfine`, `under stand`, `re-member`,
+   `Permyate ~ permeate`), while keeping audio replay and phonetic + letter-by-letter
+   parsing paired against subword tokenization blindness.
+5. **Which half of `hear a spell` comes first:** Agents hearing raw audio &
+   intonation past ASR's apostrophe, or Derek hearing spells spoken back aloud
    (natural `"I'm a"` vs. expanded `"I am a"`), or both as one round-trip?
-5. **Promotion to `charms.md`:** Left out of `memory/global/charms.md` and
+6. **Promotion to `charms.md`:** Left out of `memory/global/charms.md` and
    Turn-1 rules for now because none of `speak a spell`, `hear a spell`, or
    `Im a` carried `[[…]]` brackets yet.
