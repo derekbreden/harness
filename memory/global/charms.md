@@ -1059,6 +1059,10 @@ bare `(`, “one that looks nice and the more expensive the beautter, and make i
 
 > this is exactly (one part of) what I mean when I say permyate, this part being (identifying why things that would be obvious with more context are not and improving the obviousness with explicitly mentioning the thing at hand i.e. when derek has two words like "re fine" and "de fine" a 3rd word (or 4th word) with a different "re/de" should pretty obvious
 
+An agent had left the last e of the name open. His answer, 2:21 pm the same day:
+
+> The e is silent and not really there as in the case of voice.
+
 **Tried bare** · 2026-12-26. Two fresh readers got “ni” and a third
 “ni on the proof copy”. Before this entry and its name in the index,
 none followed the readings through to the work. With them all three
