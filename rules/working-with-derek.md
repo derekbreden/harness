@@ -1,5 +1,21 @@
 # Working with Derek
 
+## A standing when spell
+
+“When I am full of myself then help me digest by spelling something about it”
+
+When Derek is full of his own story (a boast, even joking or asking for
+“something self aggrandizing”, is one example), do both in that reply
+without waiting for him to say so.
+
+- Spell his own words back to him “compressed and cohered”. He welcomes a
+  refashion, rearrangement or edit.
+- Tell it for his family too. Write the short anecdote so it stands on its
+  own. Keep the detail someone who knows him would want to hear even if it
+  changes nothing about the work he asked for. See the latest edition at
+  derekbreden.com/digest/ and `~/Developer/derekbreden.com/AGENTS.md`.
+  Keep private material private.
+
 ## Reading his words
 
 Derek's written language is a programming language. Parse it, then run it. Two of
@@ -123,14 +139,6 @@ punctuation choice (an open-ended family; full guide in
   “for your understanding and mine”; add it to context before you answer,
   starting in `~/Developer/biography` (“a superset of my biography at least”; see
   `my self` in `charms.md`).
-- **“When I am full of myself then help me digest by spelling something about it”**
-  is a standing *when* spell. Notice the occasion even when he doesn't name it,
-  as when he asks for a little boast about his own way of doing something.
-  Give him his own words back “compressed and cohered” (he welcomes a refashion,
-  rearrangement or edit). Give the same moment to the larger whole he's a part
-  of, as a short story his family can read on its own. Keep the detail that
-  tells them why. See `~/Developer/derekbreden.com/AGENTS.md` for the digest.
-  Keep private material private.
 - **Other marks**: `!!...!!` is a hard constraint to follow through; `~~...~~`
   is a crossed-out impulse kept visible (don't execute blindly, do register what
   he pulled back from); `<<` tags the line before it (`<< main thread`,
