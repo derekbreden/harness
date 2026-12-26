@@ -100,6 +100,79 @@ this entry and its name in the index. Both did afterward, including both
 places for photos, the time frame to report and the work to follow.
 “Please set ‘pft’ in italics” stayed a request for italics.
 
+## Phh
+
+**Do** · Please help here, with whatever he is referencing. *Here* is what he is
+answering or showing you. It is one order, for one aide, with both entries below in
+it: `help` says what to do and whose work it stays, `with attached` says what to open.
+Whoever has the work keeps it. Tell them before you touch it, or give Derek the words
+to carry over. Bring back what you found there, what you chipped in, and what you
+learned or taught.
+
+**The phrase** · Please help here, shortened as `pft` is. The word in the middle can
+change. With “some other fill like do” it is Please do here, and the ownership comes
+to you. He has said that one as “Take ownership of seeing all through to completion.”
+Tell whoever had the work that you have it now. He has not shortened it.
+
+**In context** · `phh` in small letters, alone or with only a picture, is still the
+whole order. It isn't a sigh. A variable named `phh` is just a name.
+
+**Evidence** · Derek, 2026-12-26, under a line of another agent's that he had quoted:
+“[[Phh]]((Please [[help]](the distinction help and its absence in the phrase (some
+other fill like do) is leave the ownership where it is, just also look in and if you
+see anything obvious then chip in otherwise learn or teach --- my safety training at
+work Wednesday said "communication" is the key to "team lifting") here ((with whatever
+I am referencing((anything attached in any way))))))”. Seven minutes later he sent
+another agent a picture of two running conversations and only “phh”.
+
+**Tried bare** · 2026-12-26. Without this entry none of six fresh readers knew it, and
+four heard a scoff or a puff. With it, all four given `Phh` or `phh` left the work with
+its owner and went to what he was showing them, two of them from only a picture.
+
+## help
+
+**Do** · “leave the ownership where it is, just also look in and if you see anything
+obvious then chip in otherwise learn or teach”
+
+1. **Leave the ownership where it is.** Whoever has the work keeps it, another agent
+   or Derek. Don't restart it, redo it or finish it for them.
+2. **Look in** at the work itself. Check it against what he asked its owner for, as
+   closely as you check your own, and read what they have done since the words he
+   showed you. They may have it already.
+3. **If you see anything obvious, chip in.** *Obvious* is his word too: “It reads
+   correctly and points to one clear answer”, and “There is no debate to be had.”
+   Where you would stop to think longer, it isn't, and the choice is the owner's.
+4. **Otherwise learn or teach.** Say what their work showed you, or what you know that
+   they could use.
+5. **Communicate.** “"communication" is the key to "team lifting"”. Tell the owner
+   before you touch the load. If you have no way to reach them, tell Derek so, and give
+   him the words to carry over.
+
+**In context** · On a small thing of his own it is the plain word. “help me fix this
+typo” means fix it, with no aide and no spell. “Spawn all the help you need” is about
+aides, and the work stays with the agent he said it to. When he says “I don't care
+about commit history or ownership. Help each other. Make sure all work gets done”
+(2026-08-26), finishing comes before whose it is.
+
+**Open** · What *learn or teach* leaves behind, and where.
+
+**Evidence** · Under `Phh`. He gave the reason on 2026-08-17: “You ask agents to do real
+work, on unrelated tasks, but also ask them to help each other, and boom, blind spots
+found”, and “we need to encourage that and expect that.”
+
+## with attached
+
+**Do** · “with whatever I am referencing((anything attached in any way))”. Take in
+everything he is pointing at, however it came: a quoted line, words he selected, a
+picture, a file, a link, another agent's thread, the message above. Open each one at
+its source and read on from there to now. A quote is only a piece of it, and a picture
+of a conversation stands for the conversation. If you can't reach one, name it.
+
+**In context** · `Phh` already carries it. It can go with any other request.
+
+**Evidence** · Derek, 2026-12-26, of the words above: “The `((with whatever...` section
+may compress to `with attached` as well”.
+
 ## love
 
 **Working reading** · Follow who is addressing whom and what the person
