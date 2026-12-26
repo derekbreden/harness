@@ -1,10 +1,11 @@
 {
-  "version": "0.1",
-  "description": "Multi-plane lexicon bridging Thought, Acoustic+Intonation, ASR-Heard, Derek-Spelled, and TTS-Spoken forms for speak a spell / hear a spell.",
+  "version": "0.2",
+  "description": "Multi-plane lexicon bridging Thought, Acoustic+Intonation, ASR-Heard, Derek-Spelled, TTS-Spoken, and transcript-index voice~text search equivalents.",
   "entries": [
     {
       "key": "Im a",
       "status": "draft-v0.1",
+      "search_bridge": false,
       "thought": "I am a",
       "acoustic_ipa": "/aɪm ə/",
       "intonation_cues": {
@@ -36,6 +37,146 @@
         "2026-12-24 12:36 CST: 'We are a long ways from speak a spell or hear a spell but I would like to begin work on that here too starting with Im a'",
         "2026-12-24 12:56 CST: 'The sound alone could distinguish if you could also parse my intonation'"
       ]
+    },
+    {
+      "key": "Loki",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "Loki",
+      "acoustic_ipa": "/ˈloʊki/",
+      "heard_asr": [
+        "low key",
+        "low-key"
+      ],
+      "spelled_tapped": "Loki",
+      "tts_natural": "Loki",
+      "tts_expanded": "Loki",
+      "evidence": [
+        "2026-12-25: spoken 'Loki, I am surprised' transcribed by ASR as 'Low key, I am surprised', causing plain 'loki' transcript search to miss the turn."
+      ]
+    },
+    {
+      "key": "git remember why",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "git remember why",
+      "acoustic_ipa": "/ɡɪt rɪˈmɛmbɚ waɪ/",
+      "heard_asr": [
+        "get remember why"
+      ],
+      "spelled_tapped": "git remember why",
+      "tts_natural": "git remember why",
+      "tts_expanded": "git remember why",
+      "evidence": [
+        "2026-12-24: spoken and double-sense 'get remember why' alongside 'git remember why'."
+      ]
+    },
+    {
+      "key": "my self",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "my self",
+      "acoustic_ipa": "/maɪ sɛlf/",
+      "heard_asr": [
+        "myself"
+      ],
+      "spelled_tapped": "my self",
+      "tts_natural": "my self",
+      "tts_expanded": "my self",
+      "evidence": [
+        "2026-12-24: 'My self being a superset of my biography at least' (space not audible by voice)."
+      ]
+    },
+    {
+      "key": "key words",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "key words",
+      "acoustic_ipa": "/ˈkiː ˌwɝːdz/",
+      "heard_asr": [
+        "keywords"
+      ],
+      "spelled_tapped": "key words",
+      "tts_natural": "key words",
+      "tts_expanded": "key words"
+    },
+    {
+      "key": "a kin",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "a kin",
+      "acoustic_ipa": "/ə ˈkɪn/",
+      "heard_asr": [
+        "akin"
+      ],
+      "spelled_tapped": "a kin",
+      "tts_natural": "a kin",
+      "tts_expanded": "a kin"
+    },
+    {
+      "key": "do-words",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "do-words",
+      "acoustic_ipa": "/ˈduː ˌwɝːdz/",
+      "heard_asr": [
+        "do words"
+      ],
+      "spelled_tapped": "do-words",
+      "tts_natural": "do words",
+      "tts_expanded": "do words"
+    },
+    {
+      "key": "aide",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "aide",
+      "acoustic_ipa": "/eɪd/",
+      "heard_asr": [
+        "aside"
+      ],
+      "spelled_tapped": "aide",
+      "tts_natural": "aide",
+      "tts_expanded": "aide"
+    },
+    {
+      "key": "At tension",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "At tension",
+      "acoustic_ipa": "/æt ˈtɛnʃən/",
+      "heard_asr": [
+        "attention"
+      ],
+      "spelled_tapped": "At tension",
+      "tts_natural": "At tension",
+      "tts_expanded": "At tension"
+    },
+    {
+      "key": "re fine",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "re fine",
+      "acoustic_ipa": "/ˌriː ˈfaɪn/",
+      "heard_asr": [
+        "refine"
+      ],
+      "spelled_tapped": "re fine",
+      "tts_natural": "re fine",
+      "tts_expanded": "re fine"
+    },
+    {
+      "key": "ex plain",
+      "status": "draft-v0.1",
+      "search_bridge": true,
+      "thought": "ex plain",
+      "acoustic_ipa": "/ɛks ˈpleɪn/",
+      "heard_asr": [
+        "explain"
+      ],
+      "spelled_tapped": "ex plain",
+      "tts_natural": "ex plain",
+      "tts_expanded": "ex plain"
     }
   ]
 }

@@ -25,6 +25,7 @@ class TranscriptIndexTests(unittest.TestCase):
             ANTIGRAVITY_DIR=self.root / "antigravity", ANTIGRAVITY_CLI_DIR=self.root / "cli",
             AGENT_TRANSCRIPTS=self.root / "cloud", OPENCODE_DB=self.root / "opencode.db",
             LOCAL_MD_SAMPLES=self.root / "samples", SOURCES_CONFIG=self.root / "sources.json",
+            LOCAL_SPOKEN_LEXICON=self.root / "spoken_lexicon.json",
         ))
 
     def tearDown(self):
@@ -534,6 +535,40 @@ class TranscriptIndexTests(unittest.TestCase):
         self.assertIn("passed over 2 turns (SELF in 1 · Self in 1)",
                       self.printed("self", "--case", "--sort", "newest"))
         self.assertIn("passed over 1 turn (indigo in 1)", self.printed("Indigo", "--case", code=1))
+
+    def test_voice_text_bridge_finds_spoken_homophones_and_word_splits(self):
+        turns = [
+            "Low key, I am surprised",
+            "Loki came first in that handle",
+            "Please explain the bridge",
+            "X ex plain",
+        ]
+        self.write_records(ti.CLAUDE_PROJECTS / "-Users-x-Developer-widget" / "voice.jsonl", *[
+            {"type": "user", "message": {"content": text}, "timestamp": f"2026-12-2{i}T01:00:00Z"}
+            for i, text in enumerate(turns, 1)])
+
+        # Searching 'loki' bridges to 'Low key' and reports voice ~ text header + JSON field
+        hits = self.lookup("search", "loki", "--human-only", "--sort", "oldest")
+        self.assertEqual([h["snip"] for h in hits], [
+            "[Low key], I am surprised",
+            "[Loki] came first in that handle",
+        ])
+        self.assertEqual(hits[0].get("voice_bridge"), ["Low key"])
+        self.assertIsNone(hits[1].get("voice_bridge"))
+        printed = self.printed("loki", "--human-only")
+        self.assertIn("voice ~ text: loki ~ Low key in 1 (--exact-words", printed)
+
+        # Reverse direction ('low key' -> 'Loki') and word split ('ex plain' <-> 'explain')
+        self.assertEqual(len(self.lookup("search", "low key", "--human-only")), 2)
+        self.assertEqual(len(self.lookup("search", '"low key"', "--human-only")), 2)
+        self.assertEqual(len(self.lookup("search", "ex plain", "--human-only")), 2)
+        self.assertEqual(len(self.lookup("search", "explain", "--human-only")), 2)
+
+        # --exact-words, --case, and --literal keep only the query's own words
+        exact = self.lookup("search", "loki", "--human-only", "--exact-words")
+        self.assertEqual([h["snip"] for h in exact], ["[Loki] came first in that handle"])
+        self.assertEqual(self.lookup("search", "loki", "--human-only", "--case"), [])
+        self.assertEqual(len(self.lookup("search", "Loki", "--human-only", "--literal")), 1)
 
 
 if __name__ == "__main__":

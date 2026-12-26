@@ -58,6 +58,15 @@ SOURCES_CONFIG = Path(
         os.path.expanduser("~/.config/transcript-index/sources.json"),
     )
 )
+DEFAULT_SPOKEN_LEXICON = (
+    Path(__file__).resolve().parents[1] / "tools" / "charm-lint" / "spoken_lexicon.json"
+)
+LOCAL_SPOKEN_LEXICON = Path(
+    os.environ.get(
+        "TRANSCRIPT_INDEX_LEXICON",
+        os.path.expanduser("~/.config/transcript-index/spoken_lexicon.json"),
+    )
+)
 LOCAL_MD_SAMPLES = Path.home() / "jsonl2md" / "samples"
 MAY_CHAT_DIRS = (
     ICLOUD_ROOT / "Archive" / "Developer" / "may20chats",
@@ -2719,6 +2728,90 @@ def _human_only_sql(turn="t", session="s"):
 CASE_ROWS = 100  # turns read for the `case:` line
 MARKED_RE = re.compile("\ue000([^\ue001]*)\ue001")
 WORD_RE = re.compile(r"[^\W_]+")
+FTS_SYNTAX_RE = re.compile(r"(?:\b(?:AND|OR|NOT|NEAR)\b|[*^:])")
+
+
+def _load_voice_bridges():
+    """Map lowercased word tuple -> ordered list of sibling word tuples from spoken_lexicon.json."""
+    groups = []
+    for path in (DEFAULT_SPOKEN_LEXICON, LOCAL_SPOKEN_LEXICON):
+        if not path or not Path(path).is_file():
+            continue
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for entry in data.get("entries", []):
+            if not entry.get("search_bridge"):
+                continue
+            forms = [entry.get("spelled_tapped", ""), *(entry.get("heard_asr") or [])]
+            tuples = []
+            for form in forms:
+                words = tuple(w.lower() for w in WORD_RE.findall(str(form)))
+                if words and words not in tuples:
+                    tuples.append(words)
+            if len(tuples) > 1:
+                groups.append(tuples)
+    by_tuple = {}
+    for group in groups:
+        for t in group:
+            merged = list(by_tuple.get(t, [t]))
+            for s in group:
+                if s not in merged:
+                    merged.append(s)
+            by_tuple[t] = merged
+    return by_tuple
+
+
+def _expand_voice_query(raw, bridges=None):
+    """Expand plain queries across voice~text equivalents; return (fts_query, orig_term_count, pairs)."""
+    q = (raw or "").strip()
+    if not q or FTS_SYNTAX_RE.search(q):
+        return q, None, []
+    bridges = _load_voice_bridges() if bridges is None else bridges
+    if not bridges:
+        return q, None, []
+    raw_terms = _query_terms(q)
+    if not raw_terms:
+        return q, None, []
+    # Check whole-query match first (handles multi-word phrases typed with or without quotes, e.g. `ex plain` or `"low key"`).
+    flat = tuple(w.lower() for term in raw_terms for w in term)
+    if flat in bridges:
+        variants = bridges[flat]
+        typed_phrase = " ".join(w for term in raw_terms for w in term)
+        others = [" ".join(v) for v in variants if v != flat]
+        fts = " OR ".join(f'"{p}"' for p in [typed_phrase, *others])
+        return fts, 1, [(typed_phrase, others)]
+    # Otherwise scan token-by-token (greedy longest lexicon span) across plain terms.
+    all_words = [w for term in raw_terms for w in term]
+    lower_words = [w.lower() for w in all_words]
+    max_span = max(len(k) for k in bridges)
+    clauses, orig_terms, extras, pairs = [], [], [], []
+    i = 0
+    while i < len(all_words):
+        matched_len = 0
+        for span_len in range(min(max_span, len(all_words) - i), 0, -1):
+            cand = tuple(lower_words[i : i + span_len])
+            if cand in bridges:
+                variants = bridges[cand]
+                typed_phrase = " ".join(all_words[i : i + span_len])
+                others = [" ".join(v) for v in variants if v != cand]
+                clauses.append("(" + " OR ".join(f'"{p}"' for p in [typed_phrase, *others]) + ")")
+                orig_terms.append(typed_phrase)
+                extras.extend(others)
+                pairs.append((typed_phrase, others))
+                matched_len = span_len
+                break
+        if not matched_len:
+            clauses.append(f'"{all_words[i]}"')
+            orig_terms.append(all_words[i])
+            i += 1
+        else:
+            i += matched_len
+    if not pairs:
+        return q, None, []
+    # Put original terms first in `_query_terms` order by keeping clauses valid FTS5.
+    return " ".join(clauses), len(orig_terms), pairs
 
 
 def _query_terms(q):
@@ -2880,6 +2973,14 @@ def cmd_search(args):
              LIMIT ?
         """
         q = args.query if args.literal else _prepare_fts_query(args.query)
+        voice_pairs, orig_term_set = [], None
+        if not args.literal and not args.case and not getattr(args, "exact_words", False):
+            expanded_q, orig_count, voice_pairs = _expand_voice_query(q)
+            if voice_pairs:
+                orig_term_set = {tuple(w.lower() for w in t) for t in _query_terms(args.query)}
+                if len(voice_pairs) == 1 and orig_count == 1:
+                    orig_term_set.add(tuple(w.lower() for w in WORD_RE.findall(voice_pairs[0][0])))
+                q = expanded_q
         limit = args.limit if args.limit >= 0 else sys.maxsize
         reach = limit
         if not args.literal:
@@ -2890,14 +2991,20 @@ def cmd_search(args):
         except sqlite3.OperationalError:
             if args.literal:
                 raise
+            voice_pairs, orig_term_set = [], None
             q = _escape_fts_query(args.query)
             if not q:
                 return 0
             found = con.execute(sql, [q] + params + [reach])
 
         terms = [] if args.literal else _query_terms(q)
-        either = re.search(r"\bOR\b", re.sub(r'"[^"]*"', "", q))
-        rows, typed, other, read, passed = [], Counter(), Counter(), 0, 0
+        orig_indices = (
+            {idx for idx, t in enumerate(terms) if tuple(w.lower() for w in t) in orig_term_set}
+            if orig_term_set is not None
+            else set(range(len(terms)))
+        )
+        either = re.search(r"\bOR\b", re.sub(r'"[^"]*"', "", args.query if voice_pairs else q))
+        rows, typed, other, bridged, read, passed = [], Counter(), Counter(), Counter(), 0, 0
         for r in found:
             if args.case and len(rows) >= limit:
                 break
@@ -2912,8 +3019,11 @@ def cmd_search(args):
                 rows.append(row)
                 continue
             text, matches = _turn_matches(con, q, terms, turn_id)
-            here = {i for i, same in matches.values() if same}
-            elsewhere = {(i, m) for m, (i, same) in matches.items() if i is not None and not same}
+            here = {i for i, same in matches.values() if same and i in orig_indices}
+            elsewhere = {(i, m) for m, (i, same) in matches.items()
+                         if i is not None and i in orig_indices and not same}
+            bridge_hits = {m for m, (i, _) in matches.items()
+                           if i is not None and i not in orig_indices}
             if args.case and not (here if either else here >= {i for i, _ in elsewhere}):
                 passed += 1
                 other.update(elsewhere)
@@ -2921,11 +3031,14 @@ def cmd_search(args):
             if not args.case:
                 typed.update(here)
                 other.update(elsewhere)
+                bridged.update(bridge_hits)
             if len(rows) < limit:
                 row["snip"] = _case_snippet(text, terms) if args.case else con.execute(
                     "SELECT snippet(turns_fts, 0, '[', ']', ' … ', 28) FROM turns_fts"
                     " WHERE turns_fts MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
                 row["matched"] = sorted(matches)
+                if bridge_hits:
+                    row["voice_bridge"] = sorted(bridge_hits)
                 rows.append(row)
         ms = (time.time() - t0) * 1000.0
 
@@ -2933,18 +3046,28 @@ def cmd_search(args):
             print(json.dumps(rows, indent=2))
             return 0
 
-        case = _case_counts(terms, typed, other)
+        orig_terms_list = [t for idx, t in enumerate(terms) if idx in orig_indices]
+        remap = {old_idx: new_idx for new_idx, old_idx in enumerate(sorted(orig_indices))}
+        remapped_typed = Counter({remap[k]: v for k, v in typed.items() if k in remap})
+        remapped_other = Counter({(remap[i], form): v for (i, form), v in other.items() if i in remap})
+        case = _case_counts(orig_terms_list, remapped_typed, remapped_other)
         if passed:
-            forms = _top_forms({form: n for (_, form), n in other.items()})
+            forms = _top_forms({form: n for (_, form), n in remapped_other.items()})
             case = f"case: as typed in the query; passed over {_turns(passed)} ({forms})\n"
         elif case:
             first = f" in the first {read} turns" if read == reach else ""
             case = f"case{first}: {case} (--case keeps only the query's case)\n"
+        voice_line = ""
+        if bridged:
+            src_label = " / ".join(p[0] for p in voice_pairs)
+            voice_line = (f"voice ~ text: {src_label} ~ {_top_forms(bridged)}"
+                          " (--exact-words keeps only the query's words)\n")
+        header_notes = f"{case}{voice_line}"
         if not rows:
-            print(f"No matches for {args.query!r} ({ms:.1f} ms)\n{case}".rstrip())
+            print(f"No matches for {args.query!r} ({ms:.1f} ms)\n{header_notes}".rstrip())
             return 1
 
-        print(f"{len(rows)} match(es) for {args.query!r} ({ms:.1f} ms):\n{case}")
+        print(f"{len(rows)} match(es) for {args.query!r} ({ms:.1f} ms):\n{header_notes}")
         for r in rows:
             date = (r["ts"] or "")[:16].replace("T", " ")
             proj = r["project"] or "-"
@@ -3166,6 +3289,7 @@ def main(argv=None):
     p_search.add_argument("--since", help="YYYY-MM-DD lower bound")
     p_search.add_argument("--until", help="YYYY-MM-DD upper bound")
     p_search.add_argument("--case", action="store_true", help="only turns with the words in the query's case: `self` without `Self` (any one of them with OR)")
+    p_search.add_argument("--exact-words", action="store_true", help="skip spoken_lexicon.json voice ~ text equivalents (e.g. `loki` without `low key`)")
     p_search.add_argument("--literal", action="store_true", help="exact substring, including punctuation, case and line breaks (newest first)")
     p_search.add_argument("--sort", choices=["rank", "newest", "oldest"], default="rank")
     p_search.add_argument("-n", "--limit", type=int, default=20)

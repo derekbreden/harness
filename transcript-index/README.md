@@ -71,6 +71,15 @@ turns for each. Add `--case` to keep only turns in the query's case, before the 
 is applied (with `OR`, one such word is enough). `--json` lists each row's `matched`
 words as typed.
 
+Plain word and phrase searches also bridge `voice ~ text` equivalents declared with
+`"search_bridge": true` in `tools/charm-lint/spoken_lexicon.json` (plus optional local
+`~/.config/transcript-index/spoken_lexicon.json`), such as `loki` ↔ `low key`,
+`git remember why` ↔ `get remember why`, `my self` ↔ `myself`, and deliberate word
+splits (`ex plain` ↔ `explain`, `re fine` ↔ `refine`, `At tension` ↔ `attention`).
+When a turn matches through a sibling form, the results report a `voice ~ text:`
+header line (and `voice_bridge` in `--json`). Pass `--exact-words`, `--case`, or
+`--literal` to keep only the query's exact words.
+
 `--literal` finds the exact substring, including case, spaces, punctuation
 and line breaks. It scans the filtered turns, newest first by default.
 In zsh, `jsonl2md search $'...\n\n(' --literal --human-only` looks for
