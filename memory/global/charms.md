@@ -305,8 +305,9 @@ clarification on the next draft”.
 ## casting spells
 
 **Do** · Enter the right frames to parse the language completely and derive
-every additional task completely. Read every layer — spelling, word choice,
-punctuation, capitalization, spacing, and the grammatical and structural layers
+every additional task completely. Read every layer — phonetics, letters in
+order (see `spell`), word choice, punctuation, capitalization, spacing,
+and the grammatical and structural layers
 built on top of them — so compact words cast their effects across a long
 distance through the shared book, context, and downstream work.
 
@@ -474,7 +475,13 @@ careful word order, punctuation, and the grammatical and structural layers built
 on top of them.
 - **Reading Derek's spell (mine):** Read deeply into his words, spelling, lower
   case, punctuation, word order, and antecedents across transcripts (see
-  `casting spells`). A plain bare `(` is where his careful spelling ends too,
+  `casting spells`). Hear it and read it letter by letter. What keeps
+  its sound while the spelling changes?
+  What keeps its spelling while the hearing changes? Check the actual
+  recording for stress, pauses and pitch when there is one. If you only
+  have text, say what you *could* hear. Try the breaks that the spaces
+  and your own tokens hid ([[charms-and-punctuation]]).
+  A plain bare `(` is where his careful spelling ends too,
   and he never closes it ([[charms-and-punctuation]]). “If you see a typo in a
   spell as unintentional then you have a homework assignment that needs to be
   completed” — never silently patch it, wave it off as a dictation slip on
@@ -567,8 +574,20 @@ his case when you spell back.
 - Notice when an ordinary idiom (such as “spell it all out”) also plays on
   `spell`.
 
-**Open** · How `spell` connects to `speak a spell` / `hear a spell` (working
-spec in `docs/speak-and-hear-spells.md`). Whether `my self` goes with every
+**Read the latter too** · Derek, 2026-12-26:
+
+> Did I not already specify you need to be parsing spells with phonetics *and* letter by latter so you don't miss things your tokeninzation hides?
+
+He confirmed the spelling `tokeninzation` was deliberate. Here is one
+reading. In `letter by latter` the second word changes at the second letter.
+You can hear the vowel change. Lay out `t o k e n i n z a t i o n`. Read
+letters 5–6 and 6–7. The same `i` ends `ni` and begins `in`. A single cut
+loses one of them. Try saying `token in` aloud too. He hasn't said which
+readings he meant. Finding `ni` inside a word doesn't cast it.
+
+**Open** · How to recover his intonation automatically when speaking and
+hearing a spell (working spec in `docs/speak-and-hear-spells.md`).
+Whether `my self` goes with every
 spell: he said it once, of “that spell”, inside `((…))`, and it is written here
 for each spell so that he need not say it again. He can narrow it. *(Settled
 2026-12-24, 14:32: a plain bare `(` on a new line is the indicator for the end
@@ -953,10 +972,11 @@ story should take him somewhere in the rest of it.
    someone who wasn't there can enter. Start with the words as spoken or
    spelled. Y splain why each of us saw what we saw through those glasses.
    What did we do with it? What did he say next?
-3. Refine *and* addfine. Even where nobody was wrong, what can we now say
-   more precisely about the idea? What else can we now think, say, hear or
-   do? Keep every reading that still holds (`rich`). Distinguish his words
-   from your own reading.
+3. Put *re-fine*, *de-fine* and *add-fine* beside one another. What have
+   we defined? How can we say it more finely? What can we now add to what
+   the same word lets us think, say, hear or do? Do both even where nobody
+   was wrong. Keep every reading that still holds (`rich`). Distinguish his
+   words from your own reading.
 4. Did we miss his direction then, or did he change it later? Carry his
    latest direction through the work that depends on it, including where
    he hasn't had to repeat himself yet. Fix what we dropped. Check both
@@ -966,10 +986,25 @@ story should take him somewhere in the rest of it.
    from either end. Walk it yourself. Show him where it leads, what only
    he can settle and where the next gardener can pick it up.
 
-**For instance** · In “Add(a)define [[pft]]” an attachment gave the same
-letters another job. Keep the first use where it still applies. Follow both
-to “expansion into existing language you know” and back to what a reader
-opens when he says `pft` with and without an attachment.
+**One part of Permyate** · What was obvious to him that only became obvious
+to us afterwards? Find what he had beside it that we didn't, or that we
+had and failed to use. Put those very words together where the next reader
+needs them. Try his short words on a fresh reader without the explanation
+he had to give. Try the next member of the family too. Check the work.
+He can leave a part unsaid again once the next reader has it.
+
+**For instance** · He defined `pft` to follow photos, memos and notes from
+a time. We can refine which time by following “last true” through Escape
+and distinguishing a reference from a fresh order. “Add(a)define [[pft]]”
+gave the same letters another job. Attach a picture and follow it through
+to its source. Change just `pft` to `pftpmn` and the first route still holds.
+Follow both to “expansion into existing language you know”.
+
+**A fourth word from the readers** · *Con-fine*. We did it twice. We
+confined the whole story to seven examples. Then we confined *refine*
+to correcting an error. When you sharpen a definition, try getting
+back through it to an occasion it still ought to fit. Can you get
+from that occasion to a new one? This is our test, not a new charm.
 
 **In context** · He can ask again with either word. Keep a question about the
 command a question. A line about the Knights who say “Ni” can be just a line
@@ -982,6 +1017,10 @@ bare `(`, “one that looks nice and the more expensive the beautter, and make i
 
 > The Permyate command is meant to digest and refine and addfine and GROW it as well - we are gardening here, and this is ... a twig (that image I sent, that's not even a twig)
 
+> hm, I expected re-fine de-fine add-fine to be more obvious - why was it not?
+
+> this is exactly (one part of) what I mean when I say permyate, this part being (identifying why things that would be obvious with more context are not and improving the obviousness with explicitly mentioning the thing at hand i.e. when derek has two words like "re fine" and "de fine" a 3rd word (or 4th word) with a different "re/de" should pretty obvious
+
 **Tried bare** · 2026-12-26. Two fresh readers got “ni” and a third
 “ni on the proof copy”. Before this entry and its name in the index,
 none followed the readings through to the work. With them all three
@@ -989,12 +1028,14 @@ did, including where to pick up next time. Two others asked to change
 “Ni” to “ni” in a caption stayed with the caption.
 
 That test stopped at repairs. With the first entry a fresh reader had no
-entry point for “Permyate more”. Two readers of a second draft chose
-addfine *instead of* refine where nobody was wrong. With Derek's *and*,
-three readers of three invented stories kept both and described a way
-from the occasion to the idea and back. Two others took `ni` and
+entry point for “Permyate more”. I put “Carry a correction” under refine
+and “where nobody was wrong” under addfine. Two readers chose addfine *instead
+of* refine. I had taught them the choice. His *and* was there throughout.
+After several changes three readers of three invented stories kept both
+and described a way from the occasion to the idea and back. Two others took `ni` and
 “Permyate more” back to the work. A title edit stayed a title edit and
-a question stayed a question. These tested what readers would do.
+a question stayed a question. Those tests asked for plans. For the separate
+test of whether a reader sees *de-fine*, see `docs/instruction-bridges.md`.
 
 ---
 

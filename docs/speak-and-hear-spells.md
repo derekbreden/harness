@@ -9,7 +9,16 @@
 > `hear a spell`, nor `Im a` is locked into `memory/global/charms.md` or Turn-1
 > rules yet.
 
-**2026-12-26** · Read the losses and plans below as the Dec 24 baseline.
+**Reading a spell now, 2026-12-26** · Every reader gets the direction to
+parse phonetics and letters together, including when the input is written.
+Say the line with more than one division or stress. Follow the letters in
+order, including overlaps. Compare the readings in context. See the
+worked examples under “Spelling and word splits” in
+[`charms-and-punctuation.md`](../memory/global/charms-and-punctuation.md).
+The ability to infer Derek’s actual pitch and timing from a recording
+remains a separate question.
+
+Read the losses and plans below as the Dec 24 baseline.
 Check the source of each turn. Some clients now keep a local clip and
 timing alongside the transcript. Listen when available. Text by itself
 cannot tell you how a word sounded. A pause can suggest a reading. An

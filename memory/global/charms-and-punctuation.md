@@ -331,26 +331,34 @@ frame intentionally:
 - **`ex plain`** / `explain`, **`under stand`** / `understand`, **`re-member`** /
   `remember` (2026-12-25–26): cracks familiar verbs back into their roots —
   *out into plain words*, *standing under*, *bringing back into membership*.
-- **`re fine` / `de fine` / `addfine` (`Add(a)define`)** (2026-12-26): a shared
-  prefix-and-root family. When Derek establishes a structural split on two words
-  (`re fine`, `de fine`), a third or fourth coinage swapping the prefix (`add-fine` /
-  `addfine`) carries the same root (`fine`) with a new prefix (`add`, keeping earlier
-  readings alive while refining). Subword tokenization hides this if you read
-  `addfine` as a flat token.
-- **`beautter`** (`beautiful` + `better`), **`Permyate`** (`permeate` + `my` + `y` +
-  `ate` / acrostic), **`Y splain`** (*explaining the why*), **`get remember why`** /
-  `git remember why`, **`letter by latter`**, **`tokeninzation`** (2026-12-26):
-  portmanteaus, phonetic joins, and single-letter shifts that subword tokenization
-  easily flattens or treats as typos.
+- **`beautter`** and **`Permyate`** (2026-12-26). I can hear *beautiful* and
+  *better* in the first. I hear *permeate* in the second and see *my* and
+  *ate*. Keep a possible reading distinct from his expansion of the word.
 
-**Parse spells phonetically *and* letter by letter (against tokenization blindness):**
-Subword tokenization collapses morpheme boundaries (`add-fine`), hides one-letter
-shifts (`letter` → `latter`, `tokeninzation`), and mutes how a spelling sounds aloud
-(`Permyate` ~ *permeate*, `get remember why` ~ *git remember why*, `Low key` ~ *Loki*).
-When reading a carefully spelled turn, inspect each load-bearing word **both by sound
-(phonetics) and letter by letter**, and check Derek's earlier words for shared
-root/prefix families (`re fine` / `de fine` → `add-fine`) before assuming a spelling
-is opaque or accidental.
+**Parse spells phonetically *and* letter by letter.** Try this before
+settling on a meaning, even with familiar words. A token boundary can
+hide a connection. You can also miss one with all the letters in front
+of you. Keep the exact original beside any cuts you make.
+
+- **Hold the sound.** Say *X* and *plain* together. Where is the /s/?
+  In *Y splain* it has crossed to the other side of the space. Say *Y*
+  aloud. He gave it a job, explaining the why. Likewise try *get remember
+  why* beside *git remember why*, *Low key* beside *Loki*. Check the
+  occasion. Hearing them alike doesn't give them the same job.
+- **Hold the letters.** Start with “refine and addfine”. Write `re|fine`
+  beside `add|fine`. The four letters stay, and I hear /faɪn/ in both.
+  `jsonl2md search 'fine' --literal --human-only --since 2026-12-24`
+  finds earlier `Add(a)de|fine`. Put `de|fine` back beside the other two.
+  Try all three on the *same* word, as with `pft` under [[charms]].
+  Test a fourth beginning by asking what it would change there. An
+  ordinary “Thats fine” can simply assent.
+- **Move one letter at a time.** In `letter by latter` I hear /ɛ/ then
+  /æ/. In `toke[n i n]zation` step from `ni` to `in` sharing the same
+  `i`. Now try `garde[n i n]g` in his earlier order. You can see the
+  overlap without deciding he meant it. Only Derek has his intent.
+
+How the miss happened and what fresh readers caught is in
+`docs/instruction-bridges.md`. See `spell` in [[charms]] for his words.
 
 **In a spell, seeing a typo as unintentional is a homework assignment:**
 Derek, 2026-12-24: “If you see a typo in a spell as unintentional then you have

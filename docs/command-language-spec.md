@@ -218,10 +218,17 @@ mention        := '"' text '"' | '“' text '”' ;
 | `W203` | Charm vs. parenthetical shape | `[[...]]` wraps a long clause (>4 words — looks like `((...))`) | `[[please read the last three commits first]]` |
 | `W204` | Bare charm / prose collision | Registered bare charm (`sleep`, `love`, `photos`, `charm`) appears in prose where literal vs. command reading could collide | `I need to say more about sleep` (mention vs. call) |
 | `W205` | Pause to read in context | Trailing `…` / `...` or a possible jump to a new sentence. If the next nonblank line begins a bare `(` with his own words after it, read across the pause without warning. | `I might wake up to …` |
-| `W206` | Lexical / spelling homework | Unusual spelling, portmanteau, prefix/root family (`re-fine`/`de-fine`/`add-fine`), or wordplay in a tapped spell (`agent’s have`, `get remember why`, `Permyate`, `letter by latter`, `tokeninzation`), or `[[...]]` placeholder vs. ellipsis charm — keep intact, parse phonetically *and* letter by letter against tokenization blindness, and complete the homework before treating as unintentional | `other agent’s have so far` |
+| `W206` | Lexical / spelling homework | Specific patterns such as `agent’s have`, `get remember why` and the possible placeholder `[[...]]` | `other agent’s have so far` |
 | `W207` | Charm redeclaration | `[[word]]` wraps a charm already defined in `charms.md` (confirm refine vs. bare call) | `[[sleep]]` after `sleep` is already defined |
 | `W208` | Prefix `()` dictation-outside-parens | Paragraph opens with empty `()` immediately followed by prose (dictation landed after `)`) | `() What follows inside of these parentheses is a voice transcribed rant.` |
 | `W209` | Voice-channel dictation slip | Truncated tail or broken auxiliary (`could to`) inside a `voice`-channel span (softened from `E109`) | `(voice) ...and I intend to` |
+
+**Reading precedes warnings.** Read every spell by sound *and* letter by
+letter, including `re-fine` / `de-fine` / `add-fine`, `Permyate`, `letter by
+latter` and `tokeninzation`. These can be entirely intentional and produce
+no diagnostic. Preserve his spelling. Search for the shared part, hear
+other breaks and follow what the change does. A sound or substring match
+by itself cannot cast a charm.
 
 > **Channel note:** `W201`, `W202`, `W204`, `W205`, and lexical `W206` are
 > **tapped-only** and stay quiet inside `voice`-transcribed spans.

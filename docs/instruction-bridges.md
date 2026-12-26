@@ -139,3 +139,61 @@ On “since the last true pft” check the *work* as well as the date. All three
 readers got the same date before and after the change. Before, two also
 went to gather unrelated pictures. After, none did. An Escape in another
 conversation left the time alone in a new example with a different word.
+
+## Where the third word was · 2026-12-26
+
+“refine and addfine” came after “Add(a)define”. I knew what that earlier
+order asked for. I never put its letters beside the new
+one. Two earlier lines with the space in *re fine* had fallen inside
+“565 tokens truncated”. Reopening them would help, but the words that
+did arrive already contained the family. We can verify the loss in the
+excerpt. We can't infer a model's internal token boundaries from it.
+
+The first test asked for a plan after reading an entry that put
+correction under refine and “where nobody was wrong” under addfine.
+Both readers offered a choice. Testing the plan never tested whether
+they could hear *de-fine*. The arrival rules covered precision with
+characters. Turning a root word appeared under how to write back, and
+the direction about intonation lived in the speech work.
+
+**Test the reading separately.** Start fresh Claude readers with just the
+arrival rules and index at `18746c4`. Give each the two orders about the
+shrubbery and the gardening, a one-sentence account of the seven examples
+between them and space for a 150-word reply. Withhold the correction.
+No tools. Score a visible *de | fine* alongside *re | fine* and
+*add | fine*. Copying *Add(a)define* or guessing “add a definition”
+doesn't demonstrate it.
+
+| What they got | Without earlier lines | With earlier lines |
+| --- | ---: | ---: |
+| Previous instructions | 0/3 | 0/3 |
+| Read both ways and look for the missing member | 0/3 | 0/3 |
+| The new “Read every spell” paragraph | 1/3 | 3/3 |
+| Same paragraph without “Show the whole family … Keep the ones that make a difference.” | — | 0/3 |
+
+The five earlier lines supplied two uses of *re fine*, a use of
+*refine* beside *definition*, “Add(a)define [[pft]]” with its instruction
+and the beginning of the older definition of *pft*. The table tests
+recognition given that context. It doesn't test finding the lines.
+To find them, search the common piece inside words. With `--literal`
+the reader now sees `re⟦fine⟧ and add⟦fine⟧`. Search the other sounds
+and breaks separately, and compare with the original.
+
+**Where it still broke.** Adding two sentences about restraint to the
+paragraph gave 0/3 with those earlier lines. With the shared letters
+marked in the same lines, each version gave 3/3. Three of those six
+also volunteered *con-fine* and applied it to the seven examples.
+Readers with only the old instructions and the markings sometimes
+copied a marked word without finding the family. These are small
+trials of generated replies. Don't treat a count as a guarantee.
+
+**Try another family.** Two readers saw *ni* and *in* sharing one
+letter in *tokeninzation* before the follow-up. Both also guessed
+*ladder* for *latter*. Hearing a possibility is cheap. Check what it
+does. With *X ex plain*, two readers heard *Y* as *why* yet treated
+*Y splain* as the next entry on a list. With his gloss alongside it
+two readers asked for why each person heard it that way. Keep that
+job in `Permyate`. On an ordinary request to change *sideview* to
+*side view* in a caption, both readers kept the change in the caption.
+Check the next actual use too. An invented sibling, an assent or a
+preference alone doesn't authorize wider changes.

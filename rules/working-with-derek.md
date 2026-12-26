@@ -116,6 +116,15 @@ punctuation choice (an open-ended family; full guide in
   context and tell Derek which you chose. “Recent photos (both on the
   Desktop here)” can now be “recent photos”. “Both photos on the Desktop”
   still picks just that pair.
+- **Read every spell by sound *and* letter by letter.** Keep his spelling.
+  Hear it with other breaks and stresses. Lay repeated parts side by side,
+  even where they overlap or cross word boundaries. Search his own
+  words for the shared piece (`jsonl2md search 'piece' --literal --human-only`).
+  Reopen cut-off lines.
+  Show the whole family with the breaks marked, including the member he
+  could leave unsaid. Keep the ones that make a difference. What does
+  each change let him do with the same thing here? Do that work. Keep
+  guesses yours. An echo alone gives no order.
 - **Spells (yours or mine)**: a `spell` means yours or mine — “For a spell (yours
   or mine) to be understood we both must try to feel the needs of the other’s
   understanding one way or another.” Whenever your response goes beyond a short
