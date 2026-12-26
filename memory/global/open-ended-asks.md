@@ -22,7 +22,7 @@ Derek's words:
 
 **How to apply (agent reasoning, from reading about 45 of these exchanges and their replies on 2026-12-16):**
 
-- List the parts of his opening and answer each, or say which you left for later.
+- List the parts of his opening and answer each.
 - Look at the real thing before listing options, and say in a sentence which frame you had been working inside.
 - Bring several short options that differ in kind, as pictures he can look at, with at least one that is simpler or already exists. Differ in kind on the real problem and paths — never invent unasked product features or gimmicks just to manufacture variety. Leave the ranking and the choice to him.
 - One deep finished piece is the wrong answer to a request for several quick ones.

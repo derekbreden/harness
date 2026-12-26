@@ -112,3 +112,16 @@ across two examples gave no plan to compare the working result at the
 same size in the same state. With the sentence under “This”, six of six
 did. One example was new. “Just this score row” stayed one row.
 These were plans, so check the actual work against the example too.
+
+**A reply that is ready to send** · 2026-12-26. He quoted back “I didn't read your
+projects file or look at your photos” and answered “Please always look and read and
+follow through”. The charm asked for that line: say which parts you read. Once it was
+written, nothing sent the agent back to look. A short job could not show the miss,
+because those readers went and looked. Handed the summary of a long job with its reply
+already written, eight of eight Claude readers sent it as it stood, two of them with the
+wrong day. With his sentence alone, four of four still did. With “If your reply says you
+didn't read or open something, go and do that first”, twelve of twelve opened what was
+left and every reply changed. They still named a recording they had no way to play.
+Worded by what the agent knows instead of what the reply says, it missed his own case
+twice in two. Codex went back both times without it. For the laptop, his own sentence
+was enough: suites ran side by side, and builds too big for the disk still queued.

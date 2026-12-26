@@ -27,7 +27,8 @@ order is complete when both are true:
      sub agent and all. Write its **specific** meaning, even a partial or wrong one, in
      `~/Developer/harness/memory/global/charms.md` and its name in `MEMORY.md`,
      and show it back to him to clarify in his next draft. Fold his corrections
-     into the same entry. Private material stays private.
+     into the same entry. His lines for it go on derekbreden.com/words the same night,
+     without his asking. Private names and private material stay private.
 
 If you are the sub agent, do the work yourself. If your app can't spawn one, do
 it yourself and say so. Talking about a mark ("document [[]]") isn't using it.
@@ -161,11 +162,13 @@ LLM looking up files.
   transcripts and their antecedents. Then connect the dots. Read more into his
   words than other agents have so far. Add `--literal` to match his exact
   marks, case and line breaks.
+- **“Please always look and read and follow through”.** If your reply says you didn't
+  read or open something, go and do that first.
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."
-- Mind the limits of this laptop, especially disk space. Queue work when
-  running it together risks a crash.
+- “The only laptop resource I meant and mean to conserve is disk space which is all I
+  see crashing the latop in my recent memory.”
 - **What he shows you is a sample.** “my base level expectation has always been for you
   to derive the categories to investigate from the sample and fix all of it”. An exact
   order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
