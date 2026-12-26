@@ -59,8 +59,16 @@ SINGLE_QUOTES_RE = re.compile(
 )
 
 
-def _names_command(before: str, after: str) -> bool:
+def _names_command(before: str, after: str, name: str, charms: Sequence[str]) -> bool:
     """Test this occurrence only. The same line may also use the command."""
+    # Both names in “point X at Y” are mentions. “Point me at photos” can
+    # still use photos, since the other word is not a command.
+    other = (re.match(r"\s+at\s+([\w-]+)", after, re.I) if re.search(r"\bpoint\s+$", before, re.I)
+             else re.search(r"\bpoint\s+([\w-]+)\s+at\s+$", before, re.I))
+    if other and any(other[1].casefold() == word.casefold() for word in charms):
+        return True
+    if name.casefold() == "fix" and re.search(r"\b(?:the|a|this|that|my|your|our|do not|don['’]t|did you)\s+$", before, re.I):
+        return True
     return bool(
         re.search(r"\b(?:the|a|this|that|my|your|our)\s+command\s+$", before, re.I)
         or (re.search(r"\b(?:the|a|this|that|my|your|our)\s+$", before, re.I)
@@ -365,7 +373,7 @@ def _scan_bare_charms_in_span(
         cpat = _bare_charm_pattern(cname)
         for cm in cpat.finditer(span_text):
             before = span_text[: cm.start()]
-            if PRIOR_USE_RE.search(before) or _names_command(before, span_text[cm.end():]) or META_MENTION_BEFORE_RE.search(before):
+            if PRIOR_USE_RE.search(before) or _names_command(before, span_text[cm.end():], cname, charms) or META_MENTION_BEFORE_RE.search(before):
                 continue
             rel_line = span_text.count("\n", 0, cm.start())
             if rel_line == 0:
@@ -1139,10 +1147,10 @@ def analyze_utterance(
                 spoken_spells.append(sp)
 
     # ---- PASS 2: Line-level & clause-level operators (E105, E107, E108, E109, W201..W209) ----
-    # Precompute bracketed/quoted character spans so we don't fire bare-charm warnings inside [[...]] or "..."
+    # Keep bracketed, quoted and withdrawn words out of bare calls.
     in_charm_or_mention = [False] * len(text)
     for sp, ep, nd in closed_nodes:
-        if nd.kind in ("charm", "mention", "smart_quote"):
+        if nd.kind in ("charm", "mention", "smart_quote", "strike"):
             for k in range(sp, min(ep, len(text))):
                 in_charm_or_mention[k] = True
 
@@ -1326,7 +1334,7 @@ def analyze_utterance(
                         continue
                     before = ln[: cm.start()]
                     after = ln[cm.end() :]
-                    if PRIOR_USE_RE.search(before) or _names_command(before, after):
+                    if PRIOR_USE_RE.search(before) or _names_command(before, after, cname, charms):
                         continue
                     # Clear command invocation patterns (`sleep on`, `use charm on`) -> bare charm call, never W204
                     is_explicit_call = bool(

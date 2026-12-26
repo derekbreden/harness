@@ -880,15 +880,19 @@ base level expectation has always been for you to derive the categories to inves
 from the sample and fix all of it”. The connection dropped before he had an answer, and
 the word was not written down until 2026-12-26.
 
-## fbd
+## fbd / fix
 
 **Do** · Fix broadly and deeply. Take what he shows you as a sample
 (see `deeply`). Find why it happens and where else it happens. Fix
 the whole family. Check the original and the others and tell him what
 each turned up.
 
+**In context** · When he asks you to `fix` something, `fix` points to
+`fbd`. An exact order keeps its size.
+
 **Evidence** · Derek, 2026-12-26, `Fbd` with a picture. Past the bare
-`(` he wrote “Fix broadly and deeply and define fbd”.
+`(` he wrote “Fix broadly and deeply and define fbd”. Then he wrote
+“And point fix at fbd”.
 
 ## Humor
 

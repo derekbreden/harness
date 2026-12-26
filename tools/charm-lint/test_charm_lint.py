@@ -336,6 +336,20 @@ class TestCharmLint(unittest.TestCase):
             self.assertEqual(len(calls(phrase)), 1, phrase)
         self.assertNotIn('(charm "teach")', analyze_utterance("'[[teach]]'", []).root.to_sexp())
 
+    def test_alias_names_and_a_repair_in_the_same_line(self):
+        def calls(text):
+            result = analyze_utterance(text, ["fix", "fbd", "lamp", "sleep"])
+            return [m.charm for m in result.bare_charms]
+        for line in ["fix", "Fix this", "Please fix", "Just fix this one"]:
+            self.assertEqual(calls(line), ["fix"], line)
+        for line in ["And point fix at fbd", "Point lamp at sleep", "Did you fix it?", "The fix worked.",
+                     "Don’t fix it, just tell me yes or no.", "What does fix mean?", "I fixed it.", "“fix”"]:
+            self.assertEqual(calls(line), [], line)
+            self.assertEqual(calls("Speak a spell. " + line + ". End spell."), [], line)
+        self.assertEqual(calls("Point fix at fbd and fix this."), ["fix"])
+        self.assertEqual(calls("Point me at sleep"), ["sleep"])
+        self.assertEqual(calls("~~answer or fix all quotes and orders~~"), [])
+
     def test_last_true_refers_to_an_earlier_invocation(self):
         charms = ["lantern", "read"]
         ref = "Last true lantern in this case was the first lantern"
