@@ -166,6 +166,9 @@ LLM looking up files.
   reviewer or 20. What I mind is ***levels*** of spawning."
 - Mind the limits of this laptop, especially disk space. Queue work when
   running it together risks a crash.
+- **What he shows you is a sample.** “my base level expectation has always been for you
+  to derive the categories to investigate from the sample and fix all of it”. An exact
+  order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
 - **Fix or build a bridge between instructions "with the engineering help you
   need".** He won't say it again. Spawn an instruction engineer "to model the gap
   being closed so that we can refine and validate that model":

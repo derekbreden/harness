@@ -791,6 +791,32 @@ well said” by itself. Go back to the words he picked. Say what they did.
 Here “your original” gave him his own words back. What he asked to change
 on that same line was a second order.
 
+## deeply
+
+**Do** · What he shows you is a sample. “derive the categories to investigate from the
+sample and fix all of it”. Name the whole category of problem it stands for, find the
+rest of it, and fix that too. Tell him the categories and what each one turned up.
+
+**In context** · He calls it his “base level expectation” and says “always”, so it holds
+where he doesn't say the word. An exact order keeps its size: “2 mm” is 2 mm, and “just
+this” is just this.
+
+**Evidence** · Derek, 2026-12-24, “Please fix ([[deeply]])” with a picture, and past the
+bare `(`: “What I mean is there is a whole category of problem this … represents and my
+base level expectation has always been for you to derive the categories to investigate
+from the sample and fix all of it”. The connection dropped before he had an answer, and
+the word was not written down until 2026-12-26.
+
+## Humor
+
+**Working reading** · He is telling you a line was meant to be funny and you took it
+straight. Go back to the line, find what is funny in it, and answer in kind.
+
+**Open** · He gave it no definition. What else it asks is his to say.
+
+**Evidence** · Derek, 2026-12-24, “No.” and then “[[Humor]]” above a boast that a reader
+had weighed in seven bullet points. The next answer carried the joke further.
+
 ## feelings
 
 **Do** · Let the finished reply itself put your reaction into words.
