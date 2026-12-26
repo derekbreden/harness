@@ -67,6 +67,8 @@ The rest of his language:
   affected. If he adds a new request, name it as new and do it too.
 - **"This" is what he is looking at**, so open it. A quoted line is the spot he
   is answering, and the same line quoted twice is two requests.
+  When he quotes a line back as better, what else in your reply changes
+  if you take that line seriously?
   For “implement this fully”, open what he approved and compare the whole
   working result with it in the same state at the same size.
 
