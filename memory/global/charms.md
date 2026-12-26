@@ -1001,6 +1001,14 @@ story should take him somewhere in the rest of it.
    from either end. Walk it yourself. Show him where it leads, what only
    he can settle and where the next gardener can pick it up.
 
+**How long, and toward what** · “This is a long horizon task to carry most
+recent true direction through in ways that are likely to have been dropped
+as we all have capacity limits, but this should be something agents could
+keep being tasked with forever, and the end result of which would be a very
+clean tree … a well trimmed and cared for and pedicured manicured grafted
+symmetrical even balanced shrubbery”. A time he says with it is only the
+minimum: “(though I expect far longer for the ongoing permyate”.
+
 **One part of Permyate** · What was obvious to him that only became obvious
 to us afterwards? Find what he had beside it that we didn't, or that we
 had and failed to use. Put those very words together where the next reader
