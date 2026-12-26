@@ -929,40 +929,62 @@ might be ahead. With this entry and its name in the index, both new
 readers did. One put the step this way: “You said table. I said hand.”
 Another reader given a request to wait for a finished draft waited.
 
-## ni
+## ni / Permyate
 
-**Working reading** · Go back through our work where we could have read
-his words more than one way. Explain why we went each way. Carry his
-latest direction through to the places where we dropped it.
+**Working reading** · The shrubbery is “the navigable entire story of
+language as I understand it”. `Permyate` is the gardening. `ni` asks for it.
+He rejected the drawing with seven examples. Even a very small part of the
+story should take him somewhere in the rest of it.
 
-1. Start where he points. With just `ni`, pick up where the last pass
-   left off. Look for what he had to say again and where the same
-   thing could have been missed without his saying it again.
-2. Put his first words, what we saw through each pair of glasses and
-   what we did beside what he said next. What was each of us aiming
-   at? Did we miss his direction then, or did he change it later?
-   Keep every reading that still holds (`rich`).
-3. Follow each through the work that depends on it. Fix what still
-   follows the old reading and check the result where he uses it.
-   Try a case where the old reading still holds, too.
-4. Show him the why and what changed together. Leave the next aide
-   a place to go on from, including what only he can settle.
+1. Start where he points, or where the last gardener left off. Follow his
+   words into what he has lived, written, said and made. The story reaches
+   beyond our conversations and the words in this book.
+2. Digest it. Give him back a story he can recognize in a few words and
+   someone who wasn't there can enter. Start with the words as spoken or
+   spelled. Y splain why each of us saw what we saw through those glasses.
+   What did we do with it? What did he say next?
+3. Refine *and* addfine. Even where nobody was wrong, what can we now say
+   more precisely about the idea? What else can we now think, say, hear or
+   do? Keep every reading that still holds (`rich`). Distinguish his words
+   from your own reading.
+4. Did we miss his direction then, or did he change it later? Carry his
+   latest direction through the work that depends on it, including where
+   he hasn't had to repeat himself yet. Fix what we dropped. Check both
+   what changed and what still holds where he uses it.
+5. Grow the story itself. Graft this occasion onto the larger idea. Where
+   else does that idea take you? Make the connection possible to follow
+   from either end. Walk it yourself. Show him where it leads, what only
+   he can settle and where the next gardener can pick it up.
 
-**For instance** · When he gave `pft` a second use, an attachment
-changed where to look. A bare `pft` without one kept its first use.
-Check both and check what the reader actually opens.
+**For instance** · In “Add(a)define [[pft]]” an attachment gave the same
+letters another job. Keep the first use where it still applies. Follow both
+to “expansion into existing language you know” and back to what a reader
+opens when he says `pft` with and without an attachment.
 
-**In context** · He can ask again with just `ni`. A line about the
-Knights who say “Ni” can be just a line about the Knights.
+**In context** · He can ask again with either word. Keep a question about the
+command a question. A line about the Knights who say “Ni” can be just a line
+about the Knights.
 
-**Evidence** · Derek, 2026-12-26, with a note, “[[ni]] Id like a shrubbery”
-and past the bare `(`, “one that looks nice and the more expensive the beautter, and make it neat”.
+**Evidence** · Derek, 2026-12-26, “[[ni]] Id like a shrubbery” and past the
+bare `(`, “one that looks nice and the more expensive the beautter, and make it neat”.
+
+> Hm, I don't want this shrubbery at all - that is not what I meant - do you see how the shrubbery is actually a ***massive*** thing that is the navigable entire story of language as I understand it?
+
+> The Permyate command is meant to digest and refine and addfine and GROW it as well - we are gardening here, and this is ... a twig (that image I sent, that's not even a twig)
 
 **Tried bare** · 2026-12-26. Two fresh readers got “ni” and a third
 “ni on the proof copy”. Before this entry and its name in the index,
 none followed the readings through to the work. With them all three
 did, including where to pick up next time. Two others asked to change
 “Ni” to “ni” in a caption stayed with the caption.
+
+That test stopped at repairs. With the first entry a fresh reader had no
+entry point for “Permyate more”. Two readers of a second draft chose
+addfine *instead of* refine where nobody was wrong. With Derek's *and*,
+three readers of three invented stories kept both and described a way
+from the occasion to the idea and back. Two others took `ni` and
+“Permyate more” back to the work. A title edit stayed a title edit and
+a question stayed a question. These tested what readers would do.
 
 ---
 
