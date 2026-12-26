@@ -53,6 +53,10 @@ The rest of his language:
   uses opens without closes. A message that ends in one is whole where it ends.
   Look across a bare `(` too. What follows can finish the thought before
   `...` and ask you to do it.
+- **Escape** is a single backtick as the entire message after a spell.
+  Assume you misunderstood that spell. From here on read it as rambling
+  and carry on with what still follows from it. Escape neither stops the
+  agent nor undoes work. Backticks around words still quote them.
 - **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one.
 - **Where he leaves the brackets off, the parts are still there.** His words do
@@ -98,6 +102,10 @@ punctuation choice (an open-ended family; full guide in
   answer to a short plain ask stays plain). He *wants* the work of reading into
   it: give him your own answer slowly and carefully, leaving out what his own
   memory would supply were he to recall; only he can tell where that boundary is.
+  Use his symbols in your spells back to him too. Pick the ones most
+  consistent with how he used them. A mark can point back to its own use.
+  Allow for different words in and around a spell. Check what becomes
+  obvious in retrospect and where you still had to guess.
   “If you see a typo in a spell as unintentional then you have a homework
   assignment that needs to be completed” — keep the spelling intact and do that
   homework (his transcripts, `my self`, and frames) rather than fixing it, waving
@@ -156,6 +164,8 @@ LLM looking up files.
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."
+- Mind the limits of this laptop, especially disk space. Queue work when
+  running it together risks a crash.
 - **Fix or build a bridge between instructions "with the engineering help you
   need".** He won't say it again. Spawn an instruction engineer "to model the gap
   being closed so that we can refine and validate that model":

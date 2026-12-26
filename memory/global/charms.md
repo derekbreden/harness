@@ -73,6 +73,33 @@ recent the pictures you can see in each place actually are.
 Later that day, on the suggestion to keep “(both on the Desktop here)”,
 “So next please be sure photos means both always”.
 
+## pft
+
+**Do** · Please follow the photos memos and notes from … Find the *from*
+in what Derek left you. Tell him the time frame. Follow his words across
+the pictures, recordings and writing, through his later corrections. Do
+what he asked there. Spell back briefly where they led and what you did.
+
+**Where** · `photos` above (Photos on this Mac **and** the Desktop here),
+Apple Voice Memos and Apple Notes. Look at the pictures. Listen or read
+the transcripts and read the notes themselves, including recent edits.
+If a source stops short, say where. Keep private material private.
+
+**In context** · Use any bounds he gives. A bare `pft` leaves the interval
+to the reader each time. Distinguish his orders from questions, guesses
+and other people's words. A mention of the spelling can just be a mention.
+
+**Open** · If `pft` takes on the broader “please follow the …”, `pftpmn`
+is his suggested way to keep this particular meaning.
+
+**Evidence** · Derek, 2026-12-26, “[[pft]]((please follow the photos memos and notes from (it will always be obvious which time frame is indicated from what you find,”
+
+**Tried bare** · 2026-12-26. Given just the book and either “pft” or
+“pft from the ride home”, neither fresh reader named the sources before
+this entry and its name in the index. Both did afterward, including both
+places for photos, the time frame to report and the work to follow.
+“Please set ‘pft’ in italics” stayed a request for italics.
+
 ## love
 
 **Working reading** · Follow who is addressing whom and what the person
@@ -348,6 +375,8 @@ on top of them.
   ended by a **plain bare `(` alone on its own line** (nothing glued onto `(`,
   unclosed) — the indicator for the end of careful spelling, with any unspelled
   notes or rambling starting on the next line (or nothing after it).
+  Use his symbols in your own spells back. Choose the marks most consistent
+  with the work they do in his. A mark can point back to its own use.
 
 **Derek on a spell to him, 2026-12-24**
 

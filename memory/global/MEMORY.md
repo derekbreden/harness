@@ -6,7 +6,7 @@ Notes live in `~/Developer/harness/memory/global/`.
 ## How Derek communicates & steers
 
 - [Parsing Derek's asides](compressed-speech-and-parentheticals.md) — an aside in single brackets or after a dash is an instruction for the words right before it, with its own extra work; one message parsed, twelve more with the job each gave and what came of it, and how agents did on 81 real ones; his quote idea for the Think app is still forming
-- [Charm definitions](charms.md) — charm · sleep · photos · love · Oy vey · ... / … · framed on a wall · is an app · casting spells · warn · word. · rich · spell · should · my self · Beautiful · feelings · wow — look these up even without brackets. Record what new ones do here
+- [Charm definitions](charms.md) — charm · sleep · photos · pft · love · Oy vey · ... / … · framed on a wall · is an app · casting spells · warn · word. · rich · spell · should · my self · Beautiful · feelings · wow — look these up even without brackets. Record what new ones do here
 - [Parentheticals, charms & punctuation](charms-and-punctuation.md) — his own definitions of `((…))`, `[[…]]` and a bare `(` he never closes, how the marks attach to words and to one another, word splits and recurring frames
 - [When Derek asks "Do you get me?"](do-you-get-me.md) — frame-alignment check, not rhetorical filler; slow down and play back the non-literal distinction or picture in your own words before running tools (neither skip straight to edits nor echo a glib "Yes")
 - [How Derek reads AI replies](how-derek-reads-ai-replies.md) — he skims, guesses, and recalibrates on the next reply, and often stops at the first line he needs to correct; lead with the point in his own words, and say where a borrowed example came from or leave it out
