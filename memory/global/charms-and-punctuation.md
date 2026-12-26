@@ -352,10 +352,12 @@ of you. Keep the exact original beside any cuts you make.
   Try all three on the *same* word, as with `pft` under [[charms]].
   Test a fourth beginning by asking what it would change there. An
   ordinary “Thats fine” can simply assent.
-- **Move one letter at a time.** In `letter by latter` I hear /ɛ/ then
-  /æ/. In `toke[n i n]zation` step from `ni` to `in` sharing the same
-  `i`. Now try `garde[n i n]g` in his earlier order. You can see the
-  overlap without deciding he meant it. Only Derek has his intent.
+- **Try the whole spelling with spaces.** In `letter by latter` I hear
+  /ɛ/ then /æ/. His correction to my reading of `tokeninzation` is
+  `token in zation`. Put it back in “things your tokeninzation hides”.
+  My choice of boundaries hid a word *in* the name of the process
+  that hid it. The overlapping letters `ni` and `in` were a connection
+  I drew to another spell. I let that echo displace his whole line.
 
 How the miss happened and what fresh readers caught is in
 `docs/instruction-bridges.md`. See `spell` in [[charms]] for his words.

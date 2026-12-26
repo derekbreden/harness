@@ -578,12 +578,21 @@ his case when you spell back.
 
 > Did I not already specify you need to be parsing spells with phonetics *and* letter by latter so you don't miss things your tokeninzation hides?
 
-He confirmed the spelling `tokeninzation` was deliberate. Here is one
-reading. In `letter by latter` the second word changes at the second letter.
-You can hear the vowel change. Lay out `t o k e n i n z a t i o n`. Read
-letters 5–6 and 6–7. The same `i` ends `ni` and begins `in`. A single cut
-loses one of them. Try saying `token in` aloud too. He hasn't said which
-readings he meant. Finding `ni` inside a word doesn't cast it.
+His next spelling settles where he put the spaces:
+
+> token in zation
+
+Read that back into his question. The word for breaking words into
+tokens itself contains the word *in*. In two public encodings I tried,
+`token|inz|ation` became `token| in| z|ation`. The letters were there
+before the spaces. He had to do the dividing for me to see what my
+division hid. In `letter by latter` the second word changes at the
+second letter. You can hear the vowel change too.
+
+The overlap of `ni` and `in` was my observation. I had put `ni` in the
+readers' prompt, counted who found that overlap and passed over readers
+who had already supplied his exact division. Their agreement with my
+hint cannot establish his intent. See `docs/instruction-bridges.md`.
 
 **Open** · How to recover his intonation automatically when speaking and
 hearing a spell (working spec in `docs/speak-and-hear-spells.md`).
@@ -990,8 +999,10 @@ story should take him somewhere in the rest of it.
 to us afterwards? Find what he had beside it that we didn't, or that we
 had and failed to use. Put those very words together where the next reader
 needs them. Try his short words on a fresh reader without the explanation
-he had to give. Try the next member of the family too. Check the work.
-He can leave a part unsaid again once the next reader has it.
+he had to give. Keep his original lead-in. If we supplied a clue, try
+without it too. What did a reader find that our test didn't count?
+Check against his next words and the work. Try the next member of
+the family too.
 
 **For instance** · He defined `pft` to follow photos, memos and notes from
 a time. We can refine which time by following “last true” through Escape

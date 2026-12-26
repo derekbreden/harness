@@ -117,6 +117,10 @@ punctuation choice (an open-ended family; full guide in
   Desktop here)” can now be “recent photos”. “Both photos on the Desktop”
   still picks just that pair.
 - **Read every spell by sound *and* letter by letter.** Keep his spelling.
+  When he asks how we read a spell, read the question itself as a spell
+  first. Show where you would put spaces in each unfamiliar spelling
+  in the question. Read the whole line back that way. Does it do what
+  it says?
   Hear it with other breaks and stresses. Lay repeated parts side by side,
   even where they overlap or cross word boundaries. Search his own
   words for the shared piece (`jsonl2md search 'piece' --literal --human-only`).

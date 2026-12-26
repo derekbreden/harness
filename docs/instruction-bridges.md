@@ -67,6 +67,13 @@ such as which places the reader opens. Try a new request, then move the
 same word to where it ought to do something else. A typed transcript
 tests the words that reached us. It cannot test what his voice carried.
 
+Preserve the immediate exchange. Don't replace it with a clue selected
+from elsewhere. If you added a clue, run a separate trial without it.
+Keep answers that disagree with the expected answer. Read those first
+against his next words. Does the winning interpretation explain the
+whole line? Did it survive into the actual reply and the next reader's
+directions? Agreement on a supplied clue is evidence about the prompt.
+
 **A fresh reader can reach the book and nothing else.** One that can open his
 transcripts may find the answer there. In a new folder put a copy of this repository
 as `harness/`, point the paths inside it at the copy, and add a `CLAUDE.md` with the
@@ -187,13 +194,65 @@ Readers with only the old instructions and the markings sometimes
 copied a marked word without finding the family. These are small
 trials of generated replies. Don't treat a count as a guarantee.
 
-**Try another family.** Two readers saw *ni* and *in* sharing one
-letter in *tokeninzation* before the follow-up. Both also guessed
-*ladder* for *latter*. Hearing a possibility is cheap. Check what it
-does. With *X ex plain*, two readers heard *Y* as *why* yet treated
+**Try another family.** With *X ex plain*, two readers heard *Y* as
+*why* yet treated
 *Y splain* as the next entry on a list. With his gloss alongside it
 two readers asked for why each person heard it that way. Keep that
 job in `Permyate`. On an ordinary request to change *sideview* to
 *side view* in a caption, both readers kept the change in the caption.
 Check the next actual use too. An invented sibling, an assent or a
 preference alone doesn't authorize wider changes.
+
+## What the score left out · 2026-12-26
+
+The next test concerned “things your tokeninzation hides”. I led all
+15 readers with the same line about `ni` and a shrubbery from another
+conversation. This displaced the immediately preceding exchange about
+*re-fine*, *de-fine* and *add-fine*. I reported two readers who saw
+overlapping *ni* and *in*. I had supplied one of those words myself.
+
+Later Derek wrote “token in zation”. Two of the first three readers
+had already printed that full division, one with spaces and one with
+hyphens. One of the two I reported had printed it too, with dots.
+I had the answer and measured something else. Keep the earlier tests
+of *fine* separate from this failed test.
+
+I tried the question again, withholding his later words. With an
+instruction to put spaces in the whole spelling, three of three fresh
+readers printed the complete division when given just the question.
+With the same instructions and my added lead-in about `ni`, zero of
+three did. These small samples illustrate the risk of a cue. They
+don't establish a cause in model training.
+
+**Put the exchange back.** I next gave fresh readers his selection,
+his explanation of *addfine*, my answer and his question, in order.
+One of three with the earlier rules showed his full division. A general
+request to try spaces and ask if the line did what it said gave zero
+of three. Several readers returned to explaining *addfine*. When told
+to read the question itself first, three of three showed the division.
+With my misleading lead-in restored, another three showed it too, though
+one still said the two cuts shared an *n*. Lay the letters out and check.
+
+Two readers linked *smushedtogetherwords* in a new question to the
+mistake of running two endings together. Two asked only for an exact
+copy returned `tokeninzation` alone. The trials used Claude with only
+the arrival rules and index, no access to the correction. A reader
+giving our favored answer would still be insufficient. What settled
+the division was Derek putting the spaces in himself.
+
+To reproduce the distinction between a written word and a model token,
+try the public [tiktoken](https://github.com/openai/tiktoken) encodings
+`o200k_base` and `cl100k_base` with the strings in isolation:
+
+```python
+import tiktoken
+for name in ("o200k_base", "cl100k_base"):
+    enc = tiktoken.get_encoding(name)
+    for spelling in ("tokenization", "tokeninzation", "token in zation"):
+        pieces = [enc.decode_single_token_bytes(i) for i in enc.encode(spelling)]
+        assert b"".join(pieces) == spelling.encode()
+        print(name, pieces)
+```
+
+Both returned `token|ization`, `token|inz|ation` and `token| in| z|ation`.
+Neither test identifies the encoding of a particular conversation.
