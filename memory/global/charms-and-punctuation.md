@@ -3,7 +3,7 @@ name: charms-and-punctuation
 description: "Derek's own definitions of ((said once)) and [[a word he will say again]], both of which send a sub agent, and of a bare ( he never closes, and how they combine with his other punctuation orders and deliberate word splits. The live charm definitions are in charms.md"
 metadata:
   type: user
-  model: Codex, gpt-6.3-astra, max effort
+  model: Antigravity, gemini-4-carbon, high effort
 ---
 
 Derek treats human language like a Lisp of nested parentheses and word-functions,
@@ -54,6 +54,8 @@ Then it belongs in that charm's entry, and holds whenever the word is used.
   > "I thought sleep was going to be a new key word I could to very specifically charm you to re-process things that clearly failed to be parsed"
   >
   > "Still, I think even you might have missed that my use of [[]] was meant to define the future use of that charm without [[]] from me."
+- **2026-12-26** (amending `"by finding some meaning in them"` on `/words/#tangent` under *"It is not meaning it is specifically"*):
+  > "I’m basically just specifying shortcuts(and workflows and building and branching and … all of it) that happen to correspond to my own natural reactions by finding some (expansion into existing language you know) in them"
 
 ## The kin pair, as Derek defined it
 
@@ -250,6 +252,11 @@ teach a word, phrase or mark by using it.
   `[[...]] windmills`, what he put between the brackets is the ellipsis.
   `windmills` is outside them. By his definition the dots have a specific
   meaning too. Nobody has written it down yet, and only Derek can.
+- **Expansion into existing language, not new "meaning".** Shortcuts and charms
+  that match his natural reactions (`Oy vey`, `pft`, `Phh`, `wow`, `wait`,
+  `sleep`, single-letter expansions) do not claim hidden or intrinsic meaning in
+  sounds or letters; each specifies a concrete expansion into language the
+  reader already knows, falsifiable on fresh readers.
 
 ## Punctuation as a series of orders (agent reasoning)
 

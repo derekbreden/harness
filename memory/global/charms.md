@@ -3,7 +3,7 @@ name: charms
 description: "The words Derek has taught readers to use without brackets, what to do, what to decide in context, and what to bring back"
 metadata:
   type: user
-  model: Codex, gpt-6.3-astra, max effort
+  model: Antigravity, gemini-4-carbon, high effort
 ---
 
 # Charms
@@ -28,6 +28,14 @@ photos”, *sleep* supplies the work and *photos* supplies the material and
 an obligation to report the interval. Go back to the original miss with
 those pictures. Keep both instructions. A date chosen for this reading
 doesn't become part of the definition.
+
+**Expand into existing language, not new “meaning”.** On 2026-12-26, amending
+“by finding some meaning in them” under “It is not meaning it is specifically”,
+Derek wrote: “I’m basically just specifying shortcuts(and workflows and
+building and branching and … all of it) that happen to correspond to my own
+natural reactions by finding some (expansion into existing language you know)
+in them”. Read and write each charm as that concrete expansion into language
+the reader already knows.
 
 ## charm
 
@@ -75,30 +83,60 @@ Later that day, on the suggestion to keep “(both on the Desktop here)”,
 
 ## pft
 
-**Do** · Please follow the photos memos and notes from … Find the *from*
-in what Derek left you. Tell him the time frame. Follow his words across
-the pictures, recordings and writing, through his later corrections. Do
-what he asked there. Spell back briefly where they led and what you did.
+**Do** · Two meanings, chosen by whether anything is attached:
 
-**Where** · `photos` above (Photos on this Mac **and** the Desktop here),
-Apple Voice Memos and Apple Notes. Look at the pictures. Listen or read
-the transcripts and read the notes themselves, including recent edits.
-If a source stops short, say where. Keep private material private.
+- **When anything is attached** (“when any attach then please follow through
+  those attach(es)”): **please follow through those attach(es)**. Open every
+  attached item — file, picture, selected or quoted line, link, or referenced
+  thread — and open each at its live source too (`with attached` below: on disk,
+  Desktop, Notes, page, or conversation, reading on from there to now). Follow
+  through all the work each attachment asks for. Spell back briefly where they
+  led and what you did.
+- **Without attachments** (or when he says `pftpmn`): **please follow the photos
+  memos and notes from …** Find the *from* in what Derek left you. Tell him the
+  time frame. Follow his words across the pictures, recordings and writing,
+  through his later corrections. Do what he asked there. Spell back briefly
+  where they led and what you did.
 
-**In context** · Use any bounds he gives. A bare `pft` leaves the interval
-to the reader each time. Distinguish his orders from questions, guesses
-and other people's words. A mention of the spelling can just be a mention.
+**Where** ·
+- *With attachments:* each attached item and the real source behind it (`with
+  attached` below). Don't run an unrelated Photos, Voice Memos and Notes sweep
+  unless an attachment points there.
+- *Without attachments (or `pftpmn`):* `photos` above (Photos on this Mac
+  **and** the Desktop here), Apple Voice Memos and Apple Notes. Look at the
+  pictures. Listen or read the transcripts and read the notes themselves,
+  including recent edits. If a source stops short, say where. Keep private
+  material private.
 
-**Open** · If `pft` takes on the broader “please follow the …”, `pftpmn`
-is his suggested way to keep this particular meaning.
+**In context** · Check first whether anything is attached to **this message**
+(an attached file or picture, selected or quoted words, or a link — not merely
+files sitting in the workspace). With no attachment, use any bounds he gives; a
+bare `pft` leaves the interval to the reader each time, and `pftpmn` always
+keeps the photos, memos and notes meaning. `Pft` with a capital from a phone
+keyboard is the same charm. Distinguish his orders from questions, guesses and
+other people's words. A mention of the spelling (such as `"pft"` in a caption or
+prose being edited) is just a mention.
 
-**Evidence** · Derek, 2026-12-26, “[[pft]]((please follow the photos memos and notes from (it will always be obvious which time frame is indicated from what you find,”
+**Evidence** · Derek, 2026-12-26, “[[pft]]((please follow the photos memos and
+notes from (it will always be obvious which time frame is indicated from what
+you find,”. Later on 2026-12-26, with two attachments: “Add(a)define [[pft]]
+when any attach then please follow through those attach(es)” and, past a bare
+`(`, “For examlle, on this messagd I attached two things for you to follow
+through”.
 
 **Tried bare** · 2026-12-26. Given just the book and either “pft” or
 “pft from the ride home”, neither fresh reader named the sources before
 this entry and its name in the index. Both did afterward, including both
 places for photos, the time frame to report and the work to follow.
-“Please set ‘pft’ in italics” stayed a request for italics.
+“Please set ‘pft’ in italics” stayed a request for italics. Later that day,
+given bare “pft” with two attached PNGs, 0 of 3 fresh readers stayed scoped to
+the attachments before the attachment branch was added (all 3 swept the Desktop
+and tried to open Photos, Voice Memos and Notes, and 1 of 3 executed an
+unrelated order from an unattached Desktop screenshot). With it, 3 of 3
+followed through both attachments alone, 6 of 6 without attachments (“pft” and
+“pft from this morning”) kept the photos, memos and notes sweep and reported
+their time frame, and 3 of 3 kept “Please set "pft" in italics in the caption.”
+as an italics request.
 
 ## Phh
 
