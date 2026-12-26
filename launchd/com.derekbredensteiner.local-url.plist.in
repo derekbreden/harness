@@ -5,10 +5,11 @@
   <key>Label</key><string>com.derekbredensteiner.local-url</string>
   <key>ProcessType</key><string>Interactive</string>
   <key>RunAtLoad</key><true/>
+  <key>MaterializeDatalessFiles</key><true/>
   <key>KeepAlive</key><true/>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
+    <string>__PYTHON__</string>
     <string>-u</string>
     <string>__REPO__/tools/local-url/local-url</string>
     <string>--serve</string>

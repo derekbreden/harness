@@ -24,8 +24,10 @@ Served on `127.0.0.1:4777` and `[::1]:4777` (loopback only, `GET`/`HEAD` only, `
 | `/brain/` | `~/.gemini/antigravity/brain/` |
 | `/codex/` | `~/.codex/visualizations/` |
 
-Rejects non-loopback `Host` headers, path traversal, symlinks escaping the mounted roots, `.git`, `.system_generated`, `.env*`, and key/certificate files.
+Older pages and pictures that [offload](../../offload/README.md) moved to iCloud Drive still open at their first address. One that is off this Mac's disk takes as long to open as it takes to come down.
+
+Rejects non-loopback `Host` headers, path traversal, symlinks escaping the mounted roots and those iCloud folders, `.git`, `.system_generated`, `.env*`, and key/certificate files.
 
 ## LaunchAgent
 
-Installed and loaded by `~/Developer/harness/install.sh` (`~/Library/LaunchAgents/com.derekbredensteiner.local-url.plist`), using Apple's `/usr/bin/python3` so Homebrew Python upgrades cannot disrupt it. Logs startup and errors to `~/.local/state/local-url/server.log`.
+Installed and loaded by `~/Developer/harness/install.sh` (`~/Library/LaunchAgents/com.derekbredensteiner.local-url.plist`), using Homebrew's Python like the other jobs. macOS lets it read iCloud Drive, and refuses Apple's `/usr/bin/python3`. Logs startup and errors to `~/.local/state/local-url/server.log`.

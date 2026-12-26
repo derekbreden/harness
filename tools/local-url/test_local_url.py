@@ -11,6 +11,7 @@ import socket
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "local-url"
 
@@ -195,6 +196,28 @@ class LocalUrlTests(unittest.TestCase):
         status, hdrs, _ = self.request("POST", "/dev/site/search.html")
         self.assertEqual(status, 405)
         self.assertEqual(hdrs["allow"], "GET, HEAD")
+
+    def test_older_work_kept_in_icloud_still_opens(self) -> None:
+        kept = self.root / "kept"
+        (kept / "cid" / ".system_generated").mkdir(parents=True)
+        (kept / "cid" / "page.html").write_text("<h1>Moved</h1>", encoding="utf-8")
+        (kept / "cid" / ".system_generated" / "log.txt").write_text("log", encoding="utf-8")
+        page = self.brain / "cid" / "page.html"
+        page.symlink_to(kept / "cid" / "page.html")
+        (self.brain / "cid" / "log.txt").symlink_to(kept / "cid" / ".system_generated" / "log.txt")
+        self.assertEqual(self.request("GET", "/brain/cid/page.html")[0], 403)
+        with mock.patch.object(MOD, "kept_roots", lambda: [kept]):
+            status, _, body = self.request("GET", "/brain/cid/page.html")
+            self.assertEqual((status, body), (200, b"<h1>Moved</h1>"))
+            self.assertEqual(MOD.path_to_url(str(page), self.mounts, 4777), "http://localhost:4777/brain/cid/page.html")
+            self.assertEqual(self.request("GET", "/brain/cid/log.txt")[0], 403)
+            self.assertEqual(self.request("GET", "/dev/site/escape.txt")[0], 403)
+
+    def test_a_file_it_may_not_read_is_answered(self) -> None:
+        shut = self.dev / "site" / "shut.html"
+        shut.write_text("<p>shut</p>", encoding="utf-8")
+        shut.chmod(0)
+        self.assertEqual(self.request("GET", "/dev/site/shut.html")[0], 403)
 
     def test_byte_ranges_and_head(self) -> None:
         status, hdrs, body = self.request("GET", "/dev/site/clip.mp4", headers={"Range": "bytes=4-9"})

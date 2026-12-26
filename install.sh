@@ -261,7 +261,7 @@ install_local_url() (
   domain="gui/$(id -u)"
   rendered="$(mktemp "$HOME/Library/LaunchAgents/.$label.XXXXXX")"
   trap 'rm -f "$rendered"' EXIT
-  sed -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" \
+  sed -e "s|__PYTHON__|$PYTHON|g" -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" \
     "$REPO/launchd/$label.plist.in" > "$rendered"
   /usr/bin/plutil -lint -s "$rendered"
   if launchctl print "$domain/$label" >/dev/null 2>&1; then
