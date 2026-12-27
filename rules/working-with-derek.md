@@ -253,6 +253,9 @@ punctuation choice (an open-ended family; full guide in
   is usual (`my self`, where his book has `my “Self”`) — check whether a split,
   spelling or small letter opens a second frame; in a spell, seeing a typo as
   unintentional is a homework assignment to complete.
+  Where both spellings belong, connect them in the work. Start with either.
+  Can the next person still use both?
+  Autocorrect “would have relegated us to one or the other”.
 - **Tapped vs. voice-transcribed**: carefully tapped text carries per-character
   precision (spelling, word splits, lower case, capitals, punctuation are deliberate);
   voice-transcribed prose carries dictation noise (slipped plurals, ASR
