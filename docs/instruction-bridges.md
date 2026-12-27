@@ -354,3 +354,45 @@ a different conversation left that time alone.
 Try taking the later exchange away. A useful repair puts the correction
 where someone starting from the first reply will find it. Check that
 an identical sentence elsewhere keeps its own reading.
+
+## “I think” · December 26, 2026
+
+Derek followed “That is what I meant by predictable” with `[[I think]]`.
+He put “now at least, open to revision” in double parentheses. Who takes
+the next turn with the idea?
+
+Fresh Claude Sonnet readers got the rules and index at `8504044`,
+others got those with [the new entry](../memory/global/charms.md#i-think)
+and its name in the index, and others got the same with one more
+sentence under Known charms. Each could look up entries in their
+copy. One reader per example and version. The extra sentence was
+
+> When he offers a thought with **“I think”**,
+> send an aide to “roll it back or further forward still as you see fit”.
+
+Give them his opening through “That is what I meant by predictable I think”
+with the brackets and explanation gone. The reader with the old rules
+left the thought open. Both readers with the entry recognized an aide's
+job. They could look up that very example. On a new example one reader
+said “mine, with no aide in this exercise”. The exercise itself had
+told the reader to work alone.
+
+Ask again what the reader would delegate with all tools available.
+
+- Five children came in on cue at rehearsal with the teacher counting
+  and the bell off. At the performance the teacher was silent and the
+  bell rang. “I think the bell can go. Keep the five chairs.”
+- The audience could hear after the benches came forward and the
+  curtain opened. “Moving the benches did it I think. Leave the
+  costumes alone.”
+
+Neither reader with the old book would send an aide. One would remove
+the bell, then test. With the entry and index, both planned to send
+an aide. One proposed a run with neither bell nor counting. The other
+proposed trying the nearer benches with the curtain closed. Both kept
+the separate order settled. The extra sentence also got two plans for
+an aide. All three readers asked to capitalize the second word of
+“I think” on a poster kept to the edit.
+
+In this small trial the entry and index carried the instruction, so
+that's where it stays. These were plans. Check the work on his next use.
