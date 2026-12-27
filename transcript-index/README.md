@@ -17,6 +17,7 @@ Search and session lookup leave offloaded files in iCloud.
 transcript-index search "calibration curve"
 transcript-index search "Popper" --human-only --sort newest
 jsonl2md search '(two)' --human-only --literal
+jsonl2md search 'Not quite' --human-only --literal --next
 transcript-index search "bezel" --runtime codex --project homesodamachine --no-tools
 jsonl2md search '"plugin working"' --project bomcad --human-only
 
@@ -101,6 +102,11 @@ the single character `…`. A literal search for `fine` shows
 excerpt is marked. The count still refers to turns. In a reply the
 selected speaker's words stay unmarked. Use ordinary word search for
 related forms.
+
+`--next` puts each match between the end of the reply it answers and the
+next thing he said in that conversation. Use it to learn what a short word
+of his asks for. A count can't say: `Not quite` stood in our notes as
+"close" for two days, and what he said next was a different picture.
 
 Codex selections and Antigravity quote blocks appear beside the reply
 in `show`, including repeated selections and comments with no further

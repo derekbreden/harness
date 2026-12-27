@@ -3177,6 +3177,28 @@ def _literal_reply(reply, query):
                    for i, part in enumerate(parts))
 
 
+def _either_side(con, key, seq, visible):
+    """The reply a turn answers, and what its writer said next in that conversation."""
+    before = con.execute("""SELECT text FROM turns WHERE session_key=? AND seq<? AND role='assistant'
+                             ORDER BY seq DESC LIMIT 1""", (key, seq)).fetchone()
+    human, params = _human_only_sql()
+    after = con.execute(f"""SELECT t.id, COALESCE(t.reply, t.text) AS said FROM turns t
+                              JOIN sessions s USING(session_key)
+                              JOIN turns this ON this.session_key=t.session_key AND this.seq=?
+                             WHERE t.session_key=? AND t.seq>this.seq AND t.text<>this.text AND {human}
+                             ORDER BY t.seq LIMIT 1""", (seq, key, *params)).fetchone()
+    said = after["said"] if after else ""
+    return before["text"] if before else "", _chat_words(said) if after and after["id"] in visible else said
+
+
+def _one_line(text, n):
+    """`n` characters from the start, or from the end when `n` is negative."""
+    text = " / ".join(filter(None, map(str.strip, text.splitlines())))
+    if len(text) <= abs(n):
+        return text
+    return text[:n].rstrip() + " …" if n > 0 else "… " + text[n:].lstrip()
+
+
 def cmd_search(args):
     if args.literal and not args.query:
         sys.stderr.write("--literal needs at least one character.\n")
@@ -3351,6 +3373,9 @@ def cmd_search(args):
                 if bridge_hits:
                     row["voice_bridge"] = sorted(bridge_hits)
                 rows.append(row)
+        if args.next:
+            for row in rows:
+                row["before"], row["next"] = _either_side(con, row["session_key"], row["seq"], visible)
         ms = (time.time() - t0) * 1000.0
 
         if args.json:
@@ -3397,6 +3422,9 @@ def cmd_search(args):
                 print(reply + "\n")
             else:
                 print(f"  {snippet}\n")
+            if args.next:
+                print(f"  before: {_one_line(r['before'], -240) or '(nothing)'}\n"
+                      f"  next:   {_one_line(r['next'], 300) or '(nothing)'}\n")
         return 0
     finally:
         con.close()
@@ -3610,6 +3638,7 @@ def main(argv=None):
     p_search.add_argument("--case", action="store_true", help="only turns with the words in the query's case: `self` without `Self` (any one of them with OR)")
     p_search.add_argument("--exact-words", action="store_true", help="skip spoken_lexicon.json voice ~ text equivalents (e.g. `loki` without `low key`)")
     p_search.add_argument("--literal", action="store_true", help="exact substring, including punctuation, case and line breaks (newest first)")
+    p_search.add_argument("--next", action="store_true", help="with each match, the end of the reply it answers and what Derek said next there")
     p_search.add_argument("--sort", choices=["rank", "newest", "oldest"], default="rank")
     p_search.add_argument("-n", "--limit", type=int, default=20)
     p_search.add_argument("--json", action="store_true")

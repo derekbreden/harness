@@ -645,6 +645,30 @@ class TranscriptIndexTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(ti.main(["search", "", "--literal"]), 2)
 
+    def test_next_shows_the_reply_a_short_word_answers_and_what_was_said_after(self):
+        def said(who, text, minute):
+            content = [{"type": "text", "text": text}] if who == "assistant" else text
+            return {"type": who, "message": {"role": who, "content": content},
+                    "timestamp": f"2026-01-01T01:{minute:02d}:00Z"}
+        self.write_records(
+            ti.CLAUDE_PROJECTS / "example" / "main.jsonl",
+            said("user", "Draw the kettle", 1),
+            said("assistant", "First line.\n\nHere is a tall kettle.", 2),
+            said("user", "Not quite", 3), said("user", "Not quite", 4),
+            said("assistant", "I made it taller.", 5),
+            said("user", "I was picturing a teapot", 6))
+        args = ("Not quite", "--literal", "--human-only", "--sort", "oldest", "-n", "1")
+        row, = self.lookup("search", *args, "--next")
+        self.assertEqual(row["before"], "First line.\n\nHere is a tall kettle.")
+        self.assertEqual(row["next"], "I was picturing a teapot")
+        out = self.printed(*args, "--next")
+        self.assertIn("  before: First line. / Here is a tall kettle.\n  next:   I was picturing a teapot\n", out)
+        self.assertNotIn("next", self.lookup("search", *args)[0])
+        last, = self.lookup("search", "teapot", "--human-only", "--next")
+        self.assertEqual((last["before"], last["next"]), ("I made it taller.", ""))
+        self.assertEqual(ti._one_line("one two three", 7), "one two …")
+        self.assertEqual(ti._one_line("one two three", -5), "… three")
+
     def test_literal_marks_the_shared_piece_in_context(self):
         text = "refine and addfine\nAdd(a)define. Fine."
         marked = "re⟦fine⟧ and add⟦fine⟧\nAdd(a)de⟦fine⟧. Fine."
