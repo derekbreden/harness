@@ -978,6 +978,8 @@ on that same line was a second order.
 **Do** · What he shows you is a sample. “derive the categories to investigate from the
 sample and fix all of it”. Name the whole category of problem it stands for, find the
 rest of it, and fix that too. Tell him the categories and what each one turned up.
+Follow each as far as it goes. What looks like the bottom of one might
+only be the start of another. See the coast under `fbd`.
 
 **In context** · He calls it his “base level expectation” and says “always”, so it holds
 where he doesn't say the word. An exact order keeps its size: “2 mm” is 2 mm, and “just
@@ -994,7 +996,7 @@ the word was not written down until 2026-12-26.
 **Do** · Fix broadly and deeply. What he shows you is a sample.
 Follow it back to what made it happen and forward to what he gets.
 Where else does that question arise, even in places that look different?
-Go that deep in each. At every depth look across again. Different answers
+Find the bottom in each. At every depth look across again. Different answers
 can tell you what to ask next in all of them, including the first.
 Put them together. Try the things he can do while another is still
 happening. Check what follows if he comes back and changes nothing,
@@ -1010,6 +1012,14 @@ and the others and tell him what each turned up.
 > A shallow lake with a bore hole at its center is broad and deep
 > A bore hole into an aquifer is deep and broad
 > I am asking for the ocean and getting puddles
+
+**Where to stop** · Derek, October 9, 2026, “staying at the bottom so
+we know exactly how deep it is at what distance from land.” He had
+already drawn a boundary in May and objected both to going outside it
+and to assuming a short walk inside it. The question travels. The
+answer can change from place to place. Even a different depth in
+the next place can change what counts as the bottom in the first.
+See `pddb` for the work of digging.
 
 **On something that worked** · Find what made it work and which
 ***other*** ones like it there are to use the same way. Do those too.
