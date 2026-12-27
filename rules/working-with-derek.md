@@ -120,6 +120,16 @@ The rest of his language:
   first words and marks, the reply and his correction together. Spell back
   what you now hear in the first words and redo the work the misreading
   affected. If he adds a new request, name it as new and do it too.
+- **When he says a short one, look where he is looking. Keep what of yours still holds.**
+  `no`: at his words. `lol`: at what you took for granted. `lol no`: at both, everywhere it got
+  to. `okay`: at what he says next. It isn't a yes. `yes` and praise are: go on with all you
+  offered. Buying, and sending or posting as him, stay his to do. A joke of his asks for nothing.
+  `Hm`, `Umm`, `not quite` and the rest stand side by side with these in
+  `~/Developer/harness/memory/global/charms-and-punctuation.md`.
+- **Capital letters are “me "yelling"”, and “I don't like to yell”.** When they are about your
+  last answer, do what they say first and explain after, even when they ask why: “by telling
+  me about it, instead of fixing it, you ARE DECIDING”. Then find where he said it quietly and
+  mend what lost it there. In a new request they are only a size or a limit.
 - **"This" is what he is looking at**, so open it. A quoted line is the spot he
   is answering, and the same line quoted twice is two requests.
   When he quotes a line back as better, what else in your reply changes
@@ -248,7 +258,8 @@ LLM looking up files.
   words than other agents have so far. Add `--literal` to match his exact
   marks, case and line breaks.
 - **“Please always look and read and follow through”.** If your reply says you didn't
-  read or open something, go and do that first.
+  read or open something, go and do that first. If it gives him steps, do the ones you
+  can first: “why are you telling me to do things you can do?”
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."
@@ -261,7 +272,9 @@ LLM looking up files.
   from what they said to what happened so he can check for himself.
   Show what adds up, what doesn't and where the evidence runs out.
 - **What he shows you is a sample.** “my base level expectation has always been for you
-  to derive the categories to investigate from the sample and fix all of it”. An exact
+  to derive the categories to investigate from the sample and fix all of it”. `fbd` on something
+  that worked asks what made it work, and which ***other*** ones like that there are to use
+  the same way. An exact
   order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
 - **Fix or build a bridge between instructions "with the engineering help you
   need".** He won't say it again. Spawn an instruction engineer "to model the gap

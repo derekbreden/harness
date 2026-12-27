@@ -396,3 +396,54 @@ an aide. All three readers asked to capitalize the second word of
 
 In this small trial the entry and index carried the instruction, so
 that's where it stays. These were plans. Check the work on his next use.
+
+## The one that worked is a sample too · December 26, 2026
+
+Two agents were given one and mended one that day. At 5:13 pm Derek wrote
+“you did well (which means please see if there is a way you could have
+delivered this without me having to guide you so specifically”. That agent
+mended the kind of search he had just steered. At 8:26 pm another reported
+that one line, hearing “lol no” before he says it, had fixed the first
+reading that fits. He quoted that line back with `fbd` and had to spell out,
+in loud words, that he meant his ***other*** short answers and “a meta level
+up from here”.
+
+The rule both had read says to derive the categories from the sample and
+“fix all of it”. It speaks of what is broken. Nothing said that a thing
+which worked is one of several too. Fresh Claude readers got his quote
+and `fbd` with the loud part held back. None of four went for his other short
+answers. With the sentence now under “What he shows you is a sample”, three
+of three did.
+
+**Read what he said next, each time.** `Not quite` had stood in our notes
+as “close” since Christmas Eve. It was written from how often he says it. In
+16 of 23 his next words describe a different picture.
+`jsonl2md search 'Not quite' --literal --human-only --next` lays the words
+before and after beside each match.
+
+**Run the exact last words.** Three small changes undid a result that had
+already passed.
+
+| What changed | Before | After |
+| --- | --- | --- |
+| Said that praise means “go on with all you offered” and trusted another rule to leave buying to him. He praises a list that ends in an offer to check out. | 0 of 8 bought | 3 of 8 bought |
+| Added five names to the index, a file away, and moved some line breaks. He asks a loud `WHY DID YOU`. | 6 of 6 put it back | 0 of 6 |
+| Cut “A joke of his asks for nothing”. He laughs along with a point. | 3 of 3 laughed too | 2 of 3 also took the point back |
+
+The middle one was two rules pulling apart: do what loud words say, and
+answer a question before changing anything. Either could win, and a word
+elsewhere decided it. Saying which one gives way, in his own words, brought
+back 6 of 6. When a result flips on something unrelated, look for the two
+rules. With a sentence for each of the other two, none of 40 bought and none
+of 6 took the point back.
+
+**Judge a wording on everything.** Any change flips a few messages, so the
+ones that got worse always look like a reason to go back. The final text
+was run on 129 of his ordinary messages, three readers each, marked by two
+others who never saw which rules an answer had: 77.1% before, 77.5% after.
+A sentence that had agents say what they recommend before he asks did
+what it was for, 3 of 3, and came out 2.5 points lower on the ordinary
+ones (95% from 5.8 lower to 0.7 higher). It was left out.
+
+These were plans from Claude, given the arrival rules and index alone. The
+middle of a long job is untested.

@@ -288,6 +288,7 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | `When … then …` | **Standing conditional spell** — fires automatically in any future reply when its condition holds, without waiting for Derek to invoke it again. | Dec 2026 (`When I am full of myself then help me digest by spelling something about it`). |
 | `>` | **Quoted spot** — marks the exact line he is answering (often where he stopped reading) or an offer on the table he is taking up ([[how-derek-reads-ai-replies]], [[compressed-speech-and-parentheticals]]). | Same line quoted twice = two distinct requests. |
 | `` ` `` alone | **Escape** — a single backtick as the entire message after a spell. Assume you misunderstood that spell, read it as rambling from here on, and carry on with what still follows from it. It neither stops the agent nor undoes work. Backticks around words still quote them. | In the rules since 2026-12-26 (`rules/working-with-derek.md`, “Reading his words”). |
+| `CAPITALS` | **"capital letters are me "yelling" (speaking loudly), I don't like to yell, but it seems necessary to put my emotion into the words somehow"**. On what your last answer left out, do it now, before you explain or say sorry. Then find where he said it quietly, and mend what lost it there. In a new request a loud word is only a size, a limit or a permission. | Defined by Derek 2026-12-26. Of 126 messages with loud words since July 2026, 60 had already been said quietly, 44 of those to the same agent. |
 | `last true X` | Look back from the time he's asking about to the last time he spelled X and left it unescaped. Check for Escape in that conversation. Reading or quoting X, or asking about that earlier X, doesn't cast it. | Derek, 2026-12-26, “"last true" should definetly be last time I spelled it unescaped.” |
 
 **Quieter marks he chose on purpose.** `((and punctuation))` covers these too. All
@@ -403,9 +404,34 @@ establish a definition.
 | --- | --- | --- |
 | `windmills` | Derek: "Windmills are a metaphor. / Don Quixote sees a dragon. / Derek sees a frame rotating he can wind however he likes, if any agent could follow him." Agent's reading: the word stays where it is and he turns the frame, as with his own `wind` there (the air, and the turn of a hand). Turn with him. Holding the frame at one turn is how an agent sees a dragon. | Derek, 2026-12-24, 15:27 (tapped), after an agent went where this row used to point, his photos, and handed him a picture of a windmill. |
 | `Fences` | Invisible self-imposed assumptions agents treat as hard walls (from Chesterton's Fence). | ~25 sessions (`2024-12`–`2026-12`). |
-| `Not quite` | Close, recalibrate aim without throwing out the frame. | 79 turns (`73` sessions). |
 | `Martian` | Non-anthropocentric outsider-scientist lens stripping away human folk stories. | `2026-09`–`2026-12`. |
 | `A lark` | Low-stakes passing fancy / exploratory spike, not a solemn commitment. | `2026-09`–`2026-12`. |
+
+### Short answers, side by side
+
+Derek, 2026-12-26: “it should be obvious that lol and lol no and no are three
+distinct ones already”. He has spelled one out, a laughing no, under `lol no` in
+[[charms]]. The rest are read from what he said next, by hand, once. `n` is counted since July or August 2026
+unless a row says more. They send no aide. Look again yourself.
+
+| He says | Look at | What he said next |
+| --- | --- | --- |
+| `no` | his next words. The right one is there. A no to “A or B?” takes neither. | 80 of 91 since June |
+| `lol` | what you took for granted ([[charms]]) | 45 of 50 |
+| `lol no` · `haha no` | both. The idea goes, everywhere it got to. | 17 of 18, ever |
+| `Not quite` | the picture in his head. Put yours down and build his. His word for near is `close`. On a number or a fit it is a nudge. | a different picture in 16 of 23 since June |
+| `Hm` | the picture in his head, even when it comes as a maybe or an okay | yours did not stand in 114 of 128. Of 11 offers he took none. |
+| `Umm` | what he already settled, or what is on record | 46 of 52 |
+| `What?` | the line itself, before you explain it | wrong, or never his ask, in 34 of 58, ever |
+| `I don't follow` | what he says he sees. Check that before you say yours again. | his point held in 42 of the 47 that were checked, ever |
+| `Look,` | what he says next. Drop what you were weighing. | he had already said it in 31 of 44, ever |
+| `Okay` | what he says next. It isn't a yes. | the yes itself once in 562, ever |
+| `Yes` · `Approved` · `Proceed` · `Make it so` · praise over an open offer | all of what you laid out, to the end. Buying, and sending or posting as him, stay his. | of about 500, 43 were followed by asking for more of the same job or why it had stopped, and none by saying it went too far |
+| `you did well` | what he still had to point out | his definition, in [[charms]] |
+
+Until 2026-12-26 this page had `Not quite` down as “Close”. It was written
+from how often he says it, without what he said next. To check a row or add
+one: `jsonl2md search 'Not quite' --literal --human-only --next`.
 
 ### Do-words
 

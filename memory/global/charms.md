@@ -251,7 +251,9 @@ Find where the readings diverged, consult the actual history and repair
 the miss without making Derek reconstruct it again.
 
 **In context** · Follow the surviving request. A crossed-out course of
-action is evidence of the tension he saw.
+action is evidence of the tension he saw. Where he restates or quotes what
+he had already said, that is the miss: 4 of the 11 on record. In the rest,
+answer what he says after it.
 
 **Evidence** · Derek, 2026-12-24, “[[Oy vey]]” with “please read deeply into the spelling and recent transcripts and their antecedents”.
 
@@ -934,6 +936,12 @@ the whole family, including any instruction that teaches the mistake.
 Try the corrected instruction on a fresh reader. Check the original
 and the others and tell him what each turned up.
 
+**On something that worked** · Find what made it work and which
+***other*** ones like it there are to use the same way. Do those too.
+Derek, 2026-12-26, `fbd` under a line that had worked: “consider how it
+could be applied more broadly (i.e. which ***other*** "short reactions"
+from me do you need to parse”.
+
 **In context** · When he asks you to `fix` something, `fix` points to
 `fbd`. An exact order keeps its size.
 
@@ -1014,6 +1022,9 @@ had said to what you added. Leave him room to say where he was.
 **In context** · He wrote “Oh that is a small wow from me - wait did I just point out something you missed?”
 Answer what comes after `wait` too. What you said later couldn't have
 prompted that `wait`. “Wait until I get back” still asks you to wait.
+Check your own line first: in 9 of the 20 that stopped on one, it was wrong
+or said two things at once. `Oh wait` and `wait no` are him catching
+himself, so go on from what he says next.
 
 **Tried bare** · 2026-12-26. Two fresh readers got new questions with
 `wait` in them. Both answered the question. Neither heard that the reader
@@ -1137,6 +1148,69 @@ Keep the invitation with the thought it belongs to. An order alongside
 it still stands. Quoting “I think” for a spelling change only asks for
 that change.
 
+## lol no / lol
+
+**Working reading** · `lol` is at something you took for granted. Find it,
+take it out and redo whatever stood on it, not only the thing he names. At
+`lol no` the idea itself is wrong too. Let go of it everywhere it got to,
+and of whatever taught it to you. He has understood you by then, so put it
+right instead of explaining it.
+
+**In context** · `haha no` is `lol no`. `lol what` is `lol`, unless he says
+he is lost. `no` by itself is about the thing, and the right one is in his
+next words. `haha` by itself, a `lol` at the end of an order and a laugh at
+himself ask for nothing. He never put `[[ ]]` on it, so it sends no aide.
+Look again yourself. The same goes for `Hm` and `Umm` below.
+
+**Derek, 2026-11-15** · remembering one he had given: “haha no that is totally
+wrong we never use those please get rid of them”. And 2026-12-26: “it should be
+obvious that lol and lol no and no are three distinct ones already”
+
+**Open** · He hasn't defined them. This is read from what he said next. `lol`
+was at something taken for granted 45 times in 50 since July, and `lol no`
+threw out the idea 17 times in 18.
+
+## Hm / Hmm
+
+**Working reading** · He had something else in mind. Put yours down and build
+from the words after it, even when they come as a question, a maybe or an
+okay.
+
+**In context** · What he hasn't told you about his picture is still open. He
+wrote that a little tab makes him peel a film off sooner. The computer put a
+tab in. “No tab. Intentionally. Please.” Where the words after `Hm` question
+nothing of yours, just answer them. `Not quite` does the same work. His word
+for near is `close`.
+
+**Open** · He gave it no definition. This is read from what he said next.
+Since August the thing on the table did not stand as it was in 114 of 128,
+and of the 11 offers that met a `Hm` he took none.
+
+**Evidence** · Derek, 2026-12-16, “Hmm, what you're saying, and also what they did - neither of those matched what I expected”
+
+## Umm
+
+**Working reading** · It was already settled, or it is on record. Find where
+yours went another way, tell him how, and mend it there, so that everything
+after it changes too.
+
+**In context** · `Um` is the same word. A soft one that only adds something
+or asks something needs just that answered.
+
+**Open** · He gave it no definition. This is read from what he said next. It
+fits 46 of the 52 since August.
+
+## you did well
+
+**Derek, 2026-12-26** · “you did well (which means please see if there is a way you could have delivered this without me having to guide you so specifically”
+
+**Do** · Find what he still had to point out. Look for the rest of what that
+missed, and leave the way there for the next agent in a note, a check or a
+tool.
+
+**In context** · This is praise for you. Praise for what you made is a
+go-ahead: carry on with all you offered.
+
 ---
 
 ### When Derek teaches the next one
@@ -1169,3 +1243,10 @@ that change.
    sent from the conversation is not fresh: on 2026-12-24 six of them each
    reported that Derek's messages to the main agent were in their startup
    context, and that test was thrown out.
+5. **Then do its kin.** What is it one of? He pays a message for every word we
+   learn one at a time: nine of his short answers got a line each in 58 hours,
+   each after he taught it. Find the others in his record and write them the
+   same night, marked as your reading. Read what he said *next* each time
+   (`jsonl2md search 'Not quite' --literal --human-only --next`). A count
+   can't tell you what a word asks. `Not quite` stood in our notes as “close”
+   for two days.
