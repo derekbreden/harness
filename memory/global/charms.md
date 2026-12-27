@@ -874,6 +874,10 @@ understanding and his.
    on, exact, dated and sourced. An earlier word in another case may not be the
    same word: say so beside it, and go on looking for one spelled as he spells it
    here, in what he has read too. Look with `--case`, and use `grep` without `-i`.
+   Now try the words *you* supplied. What did your answer or even your
+   question take for granted about him? Look for when he spoke about
+   that, in his own terms. What does it change in your first reading?
+   Change the answer or the question there.
 4. **Bring back** what the spell says with his self appended that it did not
    say bare. **Tell Derek which parts of his self you read**, and which you
    could not reach.

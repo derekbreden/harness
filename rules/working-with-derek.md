@@ -157,9 +157,11 @@ The rest of his language:
   example still work perfectly? Make those parts matter. Change sides.
   What happens to the person acting and to what they want to keep?
   Try it and let the result change what you deliver. Give a fresh reader
-  the original and the work when your conclusion turns on it. Ask them
-  to find what your example let you leave out, without giving them
-  your explanation.
+  the original and the work when your conclusion turns on it. Leave
+  out your explanation. Ask them to cross out one word at a time
+  in the rule the work claims to follow. Which changes can they get
+  away with while every example still works? Make the difference
+  visible in the example itself. Try it from each side.
 - **Where the order can change, walk it each way.** Could the reader
   hear an answer before the question? Could a child use a word before
   hearing it? Follow the difference through to the end.

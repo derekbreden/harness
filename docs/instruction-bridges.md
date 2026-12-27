@@ -36,6 +36,46 @@ agent's, not his.)
    refine the model first and the words after.
 8. Correct everything that already teaches the miss. Then make it live.
 
+**When an example survives a change in the rule**
+
+A working example can protect the very reading being tested. Give an
+independent reader the original request and the work, without the
+explanation that came later. Ask explicitly in the assignment.
+
+> Cross out one word at a time in the rule the work claims to follow.
+> Which changes can you get away with while every example still works?
+> Make the difference visible in the example itself. Try it from each side.
+
+For example, children can trade any two books, maps or puzzles on
+Saturday morning. Ask each owner before each thing goes. Two children
+with two books each can each press Yes and swap. Lose *maps*, *puzzles*,
+*Saturday*, *morning*, even the second *each*. The demonstration still
+works. One fresh reader gave the map to a child to hold for somebody
+else. Who gets asked? Now *owner* does something too. Try a refusal by
+each side and try changing a choice while the other one is deciding.
+The writer still has to check what happens when somebody says No.
+
+December 27, 2026. In the original example, a rule named three kinds
+of things. Keeping only one kind left every result intact. Changing the
+two phrases about sharpness alone still left the omission in all three
+Sonnet and both Codex drafts, as it had in the five originals. Three
+Sonnet readers explicitly asked to change sides each found a loss to the
+person acting. None needed all three kinds. With the question above in
+their assignment two Sonnet readers and one Codex reader made all three
+kinds matter. All three also did that on the new trade. The two Sonnet
+writers with the question only in the standing rules still missed the
+original. Put the actual question to the reader. These were short,
+tool-free drafts. They test the example, leaving open what happens in a
+long job. One of two italic-only controls added bold. Both 2 mm controls
+kept the two widths exact.
+
+Crossing out words in a clause tests the clause. It can miss the whole
+question if the writer chose the wrong clause. Read the result back
+against the request. Could the example work perfectly even if nobody
+had done the thing he asked about? Look up what the writer introduced
+too. A search for the words Derek supplied can miss what he said about
+the assumption the writer brought to them.
+
 **When he had to say more**
 
 Start with the short request. Read past the match to his next words. A
