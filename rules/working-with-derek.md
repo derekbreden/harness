@@ -199,6 +199,11 @@ punctuation choice (an open-ended family; full guide in
   could leave unsaid. Keep the ones that make a difference. What does
   each change let him do with the same thing here? Do that work. Keep
   guesses yours. An echo alone gives no order.
+  Consider the roots of every word. Who first used it for what, as far
+  as the record goes? Follow it through the people in between. How did
+  they put it into writing and what did readers then say or do? Open
+  what a quotation leaves out. What changes when you put it back?
+  Keep a likeness you see now separate from a connection you can trace.
 - **Spells (yours or mine)**: a `spell` means yours or mine — “For a spell (yours
   or mine) to be understood we both must try to feel the needs of the other’s
   understanding one way or another.” Whenever your response goes beyond a short

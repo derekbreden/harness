@@ -525,6 +525,30 @@ what that person says started it.
 > Investigate the public and current record of `prower`
 > Spell me where it leads me and what it means to others
 
+## pddb / please dig deeper and broader
+
+**Do** · Send an aide to dig where he points. Follow what made it
+happen and what came of it. At each depth look across for other cases,
+including the ones that look different. Go that deep in each. What
+does one tell you to go back and look for in the others, including
+the first? Follow it there and show what it changes.
+
+**In context** · The two spellings each carry the whole request.
+The initials leave out the word *and*. Keep its work. One deep
+example beside a list of others would still leave most of it shallow.
+For words, follow the people who spoke, wrote, copied, read and heard
+them. Restore what the quotation left out. What did the words mean to
+those people and what happened because they read them that way?
+`pddb` asks to dig. `fdb` and `fbd` ask to fix.
+
+**Evidence** · Derek, 2026-12-27
+
+> [[pddb]][[please dig deeper and broader]]
+
+> to consider the roots of all words, and how they came to be encoded as they are, and what they ORIGINALLY meant to folks
+
+See also the lake, the bore hole and the ocean under `fbd`.
+
 ## spell
 
 **Do** · `((yours or mine))` is his own piece of this definition and he won't
