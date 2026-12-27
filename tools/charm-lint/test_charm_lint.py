@@ -27,6 +27,19 @@ class TestCharmLint(unittest.TestCase):
         return [d.code for d in diags if d.severity == "error"]
 
     # --- Clean syntax passes (must produce ZERO E1xx errors!) ---
+    def test_first_close_distinguishes_an_order_in_an_aside_from_the_reverse(self):
+        for text, kind, inside in [
+            ("(((A))B((C)))", "paren", [("double_paren", "A", 2), ("double_paren", "C", 8)]),
+            ("(((A)B((C))))", "double_paren", [("paren", "A", 3), ("double_paren", "C", 7)]),
+            ("(((A)))", "double_paren", [("paren", "A", 3)]),
+        ]:
+            with self.subTest(text=text):
+                root, diagnostics = lint_utterance(text + " after", BASE_CHARMS)
+                self.assertEqual([d.code for d in diagnostics if d.severity == "error"], [])
+                outer, = root.children
+                self.assertEqual(outer.kind, kind)
+                self.assertEqual([(child.kind, child.text, child.col) for child in outer.children], inside)
+
     def test_valid_real_utterances_pass_syntax(self):
         self.assertEqual(
             self.error_codes("Please document [[]] as the format for new charm ((a kin to parenthetical))"),

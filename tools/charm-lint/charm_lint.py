@@ -861,6 +861,24 @@ def analyze_utterance(
             i += 4
             continue
 
+        # A run of three opens alone cannot distinguish (((a))b) from
+        # (((a)b)). If a pair closes first, move the middle open to the
+        # inner order. Preserve longest-first when all three close together.
+        if (scan.startswith("))", i) and len(stack) >= 2
+                and stack[-1][0] == "(" and stack[-2][0] == "(("
+                and stack[-1][3] == stack[-2][3] + 2):
+            end = i + 2
+            while end < n and scan[end] == ")":
+                end += 1
+            if (end - i) % 2 == 0:
+                start, outer = stack[-2][3:]
+                inner_node = stack[-1][4]
+                outer.kind = "paren"
+                inner_node.kind = "double_paren"
+                inner_node.col -= 1
+                stack[-2] = ("(", ")", outer.kind, start, outer)
+                stack[-1] = ("((", "))", inner_node.kind, start + 1, inner_node)
+
         # Check if current position closes the top of stack (for symmetric tokens like !!, ~~, ***, **)
         if stack and scan.startswith(stack[-1][1], i):
             opener, closer, kind, start_pos, node = stack.pop()
