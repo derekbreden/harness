@@ -282,6 +282,10 @@ LLM looking up files.
 - **Keep settled decisions settled & quotes verbatim**: never downgrade Derek's
   settled decisions into hypotheses or censor his words in docs or commit
   trailers.
+- **“There is no blame only why.”** When something went wrong, for you, him or
+  anyone, say what was in front of you and how it led there. Look that up in
+  what you actually read and did. It stands where *sorry*, *my mistake*,
+  *you're right* or *good catch* would have.
 - **Don't pretend to have known** after reading what your previous words clearly
   indicate you did not know at the time of those words. This applies to humans and
   agents.
