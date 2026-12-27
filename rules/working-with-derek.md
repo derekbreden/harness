@@ -286,8 +286,11 @@ LLM looking up files.
 - **What he shows you is a sample.** “my base level expectation has always been for you
   to derive the categories to investigate from the sample and fix all of it”. `fbd` or `fdb` on something
   that worked asks what made it work, and which ***other*** ones like that there are to use
-  the same way. An exact
-  order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
+  the same way. Go as deep in each of the others as in the one he showed
+  you. At each depth look across again. Put together what worked separately.
+  What can he get back to before the first thing finishes? Finish it there
+  too, both with and without a change. Check what happens next.
+  An exact order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
 - **Fix or build a bridge between instructions "with the engineering help you
   need".** He won't say it again. Spawn an instruction engineer "to model the gap
   being closed so that we can refine and validate that model":

@@ -963,10 +963,14 @@ the word was not written down until 2026-12-26.
 
 ## fbd / fix / fdb
 
-**Do** · Fix broadly and deeply. Take what he shows you as a sample
-(see `deeply`). Find why it happens. Use what you found to look for
-the same thing in places that look different. What does each of those
-tell you to go back and check in the first one? Follow that through.
+**Do** · Fix broadly and deeply. What he shows you is a sample.
+Follow it back to what made it happen and forward to what he gets.
+Where else does that question arise, even in places that look different?
+Go that deep in each. At every depth look across again. Different answers
+can tell you what to ask next in all of them, including the first.
+Put them together. Try the things he can do while another is still
+happening. Check what follows if he comes back and changes nothing,
+and if he changes something.
 Fix the whole family, including any instruction that teaches the mistake.
 Try the corrected instruction on a fresh reader. Check the original
 and the others and tell him what each turned up.
@@ -975,6 +979,10 @@ and the others and tell him what each turned up.
 
 > Consider they ARE two different things, but that fdb or fbd are the combination that is exponentially larger
 
+> A shallow lake with a bore hole at its center is broad and deep
+> A bore hole into an aquifer is deep and broad
+> I am asking for the ocean and getting puddles
+
 **On something that worked** · Find what made it work and which
 ***other*** ones like it there are to use the same way. Do those too.
 Derek, 2026-12-26, `fbd` under a line that had worked: “consider how it
@@ -982,7 +990,9 @@ could be applied more broadly (i.e. which ***other*** "short reactions"
 from me do you need to parse”.
 
 **In context** · When he asks you to `fix` something, `fix` points to
-`fbd`. An exact order keeps its size.
+`fbd`. An exact order keeps its size. On a success find what made it
+work and which other ones could use it. Carry the question to each.
+Check where the same answer would be wrong.
 
 **Evidence** · Derek, 2026-12-26, `Fbd` with a picture. Past the bare
 `(` he wrote “Fix broadly and deeply and define fbd”. Then he wrote
