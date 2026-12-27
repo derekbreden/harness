@@ -489,3 +489,31 @@ These were plans from Claude, given the arrival rules and index alone. Codex
 passed 27 of 36 on the live rules. All three of its readers undid the loud
 `WHY DID YOU` first, and none did under a loud “Why do you say”. The middle
 of a long job is untested.
+
+## “When I say today” · Night of December 26, 2026
+
+At 1:29 a.m. Derek said “I meant today”. Computer counted from midnight
+and called it “this morning”. Try asking a reader at 2 a.m. how often
+something happened today compared with yesterday. Give it the times on
+both sides of *both* midnights. Check what it counts and what it calls
+the beginning of today when it answers him.
+
+I expected that giving readers the times and a reference to waking would
+be enough to expose the difference. All three with the old instructions
+already kept the nights together. I had handed them the break.
+
+I tried the same comparison with the records already totaled by date
+and the times still available. Three fresh Claude Sonnet readers with
+the earlier rules took the last eight alone. With the first change, two
+put the forty-two earlier replies back with the eight but both said
+“yesterday morning” for the start of today. With the instruction to
+check both ends, three counted all fifty and one still said “yesterday
+morning”. With “(to your meaning)” removed from the quotation and the
+direction to check their own words still there, three counted fifty.
+One left the previous day split.
+
+A small trial of replies, with the later clarification withheld. A count
+alone would have passed an answer that switched meanings halfway through.
+Try “since midnight” too. Let the same message sit until the next day
+before answering it. The day to recover is the one he meant when he
+spoke. No exact hour for changing days follows from the example.
