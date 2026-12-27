@@ -550,6 +550,19 @@ those people and what happened because they read them that way?
 
 See also the lake, the bore hole and the ocean under `fbd`.
 
+## psp
+
+**Do** · Please spell me. Send an aide to read what Derek is pointing
+to and spell out for him what was left unsaid there. Bring it back to
+him as a spell he can answer.
+
+**In context** · The words after `psp` can say what to spell. A quote
+or a picture can supply it too. In `psp why`, find out what happened
+and show him how it came about. A description of the result alone
+would leave out the why.
+
+**Derek, 2026-12-27** · “[[psp]](Please spell me (why this failure to syntax highlight correctly happened))”
+
 ## spell
 
 **Do** · `((yours or mine))` is his own piece of this definition and he won't
