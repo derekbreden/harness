@@ -411,9 +411,9 @@ up from here”.
 The rule both had read says to derive the categories from the sample and
 “fix all of it”. It speaks of what is broken. Nothing said that a thing
 which worked is one of several too. Fresh Claude readers got his quote
-and `fbd` with the loud part held back. None of four went for his other short
-answers. With the sentence now under “What he shows you is a sample”, three
-of three did.
+and `fbd` with the loud part held back. None of six went for his other short
+answers. With the sentence now under “What he shows you is a sample”, six
+of six did.
 
 **Read what he said next, each time.** `Not quite` had stood in our notes
 as “close” since Christmas Eve. It was written from how often he says it. In
@@ -445,5 +445,7 @@ A sentence that had agents say what they recommend before he asks did
 what it was for, 3 of 3, and came out 2.5 points lower on the ordinary
 ones (95% from 5.8 lower to 0.7 higher). It was left out.
 
-These were plans from Claude, given the arrival rules and index alone. The
-middle of a long job is untested.
+These were plans from Claude, given the arrival rules and index alone. Codex
+passed 27 of 36 on the live rules. All three of its readers undid the loud
+`WHY DID YOU` first, and none did under a loud “Why do you say”. The middle
+of a long job is untested.
