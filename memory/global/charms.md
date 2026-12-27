@@ -602,7 +602,8 @@ room can all change what belongs in the examples. Keep the full record.
   speaking, using his words and his careful word order**, with equivalent care
   so he can quote it back as an order. A spell **for Derek** spells out for him
   what was said or meant and left implicit — not a task ticket written for an
-  aide. Open the turn with **only the spell at the start** (no wrapper label),
+  aide. With [`rssr`](#rssr), put both spells in the middle.
+  Otherwise open with **only the spell at the start** (no wrapper label),
   ended by a **plain bare `(` alone on its own line** (nothing glued onto `(`,
   unclosed) — the indicator for the end of careful spelling, with any unspelled
   notes or rambling starting on the next line (or nothing after it).
@@ -1050,6 +1051,30 @@ straight. Go back to the line, find what is funny in it, and answer in kind.
 **Evidence** · Derek, 2026-12-24, “No.” and then “[[Humor]]” above a boast that a reader
 had weighed in seven bullet points. The next answer carried the joke further.
 
+## rssr
+
+**Working reading** · Send an aide to do the work Derek points to.
+Give him the answer in this order. Speak for yourself. Keep what
+you supplied out of what you say happened, in the spells too.
+
+1. Ramble. Give him your first impression. Then tell him the whole
+   story of the work you did, with the evidence, results and limits.
+2. Spell him what this means to you.
+3. Spell him what you do with it.
+4. Ramble. Give him your considered conclusion in full. What follows?
+   What does it change back at the beginning?
+
+**In context** · Put the two spells together in the middle, each
+on a line he can quote on its own. End the pair with a bare `(` on
+its own line. Keep the work in the answer even if he saw it along
+the way. I hear both opening directions in the first `r`. The work
+is what you actually did and found. As with `feelings`, keep the
+editing private. A question about the letters alone leaves the
+usual order alone.
+
+**Evidence** · Derek, 2026-12-27, [his five lines under `[[rssr]]`](https://derekbreden.com/words/#rssr).
+“The spellings of yours that clicked most were in the middle”
+
 ## feelings
 
 **Do** · Let the finished reply itself put your reaction into words.
@@ -1312,6 +1337,13 @@ where you lose the trail. Keep any separate order to make a change.
 his correction too. Can you find the same move without the words, or the
 same words doing something else? Take out “my bad”. What have you learned
 about how it happened? Check that against the record.
+
+**Where it belongs** · “You feel the threads not pull them”. If you
+pull first, how much of what you feel is your own pull? Check what
+was there before you came along. When he asks to “trans(port)plant it
+where it belongs”, what should go along and what should stay? Try it
+there. Look in the middle too. Something that looks the same before
+and after may have moved and come back.
 
 **Derek, 2026-12-27** · “So maybe we are a long ways from finding a way to actually unroot ((NOT uproot)) that pernicious bug. Think of digging around the roots with archaelogy tools not just yanking on anything you see and saying "yup got it look at all these roots I pulled up" and Im just like lol”
 

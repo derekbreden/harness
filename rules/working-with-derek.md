@@ -226,7 +226,9 @@ punctuation choice (an open-ended family; full guide in
   speaking (his words, his careful word order, no wrapper label), ended by a
   plain bare `(` alone on its own line before any unspelled notes or rambling
   (see `spell` in `~/Developer/harness/memory/global/charms.md`; a short plain
-  answer to a short plain ask stays plain). He *wants* the work of reading into
+  answer to a short plain ask stays plain). **With `rssr` the two spells
+  come in the middle.** See `rssr` in the same book for the order.
+  He *wants* the work of reading into
   it: give him your own answer slowly and carefully, leaving out what his own
   memory would supply were he to recall; only he can tell where that boundary is.
   Use his symbols in your spells back to him too. Pick the ones most

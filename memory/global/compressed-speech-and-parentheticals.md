@@ -226,7 +226,7 @@ metaphor intact when he quotes an offer you put on the table.
 Several pieces have since settled (2026-12-24 through 2026-12-26):
 
 - **`word.`** (2026-12-24) is the acknowledgement that orders an extraordinary quote ([[charms]]). A quote with `word.` under it is taken up as an order.
-- **Return spells** open with only the spell at the start, ended by a plain bare `(` alone on its own line, so Derek can quote the discovery back cleanly as an order.
+- **Return spells** usually open the reply. For `rssr` the two spells come together in the middle ([[charms]]). End the spelling with a plain bare `(` alone on its own line so Derek can quote the discovery back cleanly as an order.
 - **Escape** (lone `` ` `` as the entire message, 2026-12-26) tells you to assume you misunderstood the active spell, read it as rambling from here on, and carry on with what still follows. **`last true X`** resolves back to the last time before then he spelled `X` and left it unescaped in its own conversation.
 - **Wide corridors around spells** (2026-12-26): allow flexibility with neighboring words in and around spells rather than brittle exact-string matching, and use *"Its all obvious in retrospect"* as a shared calibration checkpoint. Charms and shortcuts expand into *"existing language you know"* rather than claiming hidden intrinsic meaning ([[charms]], [[charms-and-punctuation]]).
 
