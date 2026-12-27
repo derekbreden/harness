@@ -105,6 +105,10 @@ The rest of his language:
 - **Keep a limit on the thing he limited.** A plain "2 mm" is 2 mm. "(probably more
   like 6 mm)" leaves that 6 open, and only that one. How far to move it
   says nothing about how far to look to see what else moves with it.
+- **“today” is the day Derek was living when he said it.** Still up at
+  2am, it’s “the previous night”. Keep each night with the day that
+  led into it when you search, count, compare and answer. Look for
+  when he got up for the day. Keep explicit dates and times intact.
 - **“We need a time minimum.”** A bare time beside a spell (`1 hour`, alone on its line) is
   “lower than the the least time I expect”, so hear from it how big a thing he means before you
   start. “if only” that much has “passed and you are ending your turn then please re-evaluate
