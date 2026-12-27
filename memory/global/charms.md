@@ -492,6 +492,26 @@ meaning and asked him to choose, and 1 took a single other reading. With it 3
 of 3 named four or more frames and the work of each. That count leaves
 open what any of them did together.
 
+## prower
+
+**Do** · Send an aide to find where the thing he points to falls between
+“just a typo no connections can be made with” and “extreme richness”.
+What does this particular spelling, sound or detail connect to? Follow the
+connections far enough to show how deep and how specific they are, how
+many hold and what they do together. Say where that puts it and why.
+
+**In context** · `rich` tells you he means several things. `prower` leaves
+open how much connects. A small frisson can be the start of a long search.
+Show separately what someone meant, what others made of it and what you
+found yourself. In his first line the word in brackets gives the measure.
+The same word in backticks is the first thing to measure.
+
+**Evidence** · Derek, 2026-12-27
+
+> Investigate the [[prower]](a sliding scale from just a typo no connections can be made with to something that connects deeply and specifically to many - extreme richness ) of `prower`
+> Investigate the public and current record of `prower`
+> Spell me where it leads me and what it means to others
+
 ## spell
 
 **Do** · `((yours or mine))` is his own piece of this definition and he won't
