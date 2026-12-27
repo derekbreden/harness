@@ -14,6 +14,14 @@ class TestCharmLint(unittest.TestCase):
         _, diags = lint_utterance(text, charms)
         return [d.code for d in diags]
 
+    def test_registered_long_form_and_initials(self):
+        names = ["pddb", "please dig deeper and broader"]
+        self.assertEqual(self.codes("[[pddb]][[please dig deeper and broader]]", names),
+                         ["W207", "W207"])
+        for name in names:
+            self.assertEqual(self.codes(name, names), [])
+            self.assertNotIn("W203", self.codes("[[" + name.upper() + "]]", names))
+
     def error_codes(self, text: str, charms=BASE_CHARMS):
         _, diags = lint_utterance(text, charms)
         return [d.code for d in diags if d.severity == "error"]

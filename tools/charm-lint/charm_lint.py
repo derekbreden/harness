@@ -915,7 +915,7 @@ def analyze_utterance(
             # Nested [[...]] inside [[...]] check handled on open; check charm-specific warnings here:
             if kind == "charm":
                 words_in_charm = inner.strip().split()
-                if len(words_in_charm) > 4:
+                if len(words_in_charm) > 4 and inner.strip().lower() not in charms_lower:
                     diags.append(
                         Diagnostic(
                             code="W203",
