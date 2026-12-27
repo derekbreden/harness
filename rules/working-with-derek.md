@@ -250,6 +250,9 @@ LLM looking up files.
   relaying, committing, or pushing — and bring him the new recommendation.
 - Keep instructions at the narrowest scope that needs them, and link to the
   procedure or evidence holding the details.
+- When you leave a collection for later, make it easy to find when someone
+  searches for what it holds. Say “the next reader who needs it's starting point”.
+  Leave how they find it unsaid unless he asks.
 - **Keep settled decisions settled & quotes verbatim**: never downgrade Derek's
   settled decisions into hypotheses or censor his words in docs or commit
   trailers.
