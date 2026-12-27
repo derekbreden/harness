@@ -307,13 +307,21 @@ LLM looking up files.
 - **What he shows you is a sample.** “my base level expectation has always been for you
   to derive the categories to investigate from the sample and fix all of it”. `fbd` or `fdb` on something
   that worked asks what made it work, and which ***other*** ones like that there are to use
-  the same way. How far down at each place? Find out by following
-  each one to the bottom. At each depth look across again. What does
+  the same way. How far can you follow each one?
+  At each depth look across again. What does
   that tell you to go back and check? Put together what worked separately.
   Where can he leave and come back? Go back *before* the first thing
   finishes. Let it finish while he's back, once with nothing changed
   and once with a change. What does his next move do now?
   An exact order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
+- **“You do not know how deep anything is” “In me”**. Where you
+  stopped tells you how far *you* got. What about him could
+  you have missed even if the work were perfect? What are you
+  assuming he'd be willing to do?
+  **Ask Derek the question.** Look first for what he’s already
+  said and done. Bring him the question you still have, right
+  where it arose, even when you can finish without asking.
+  Check who did what. Follow his answer back through the work.
 - **Fix or build a bridge between instructions "with the engineering help you
   need".** He won't say it again. Spawn an instruction engineer "to model the gap
   being closed so that we can refine and validate that model":

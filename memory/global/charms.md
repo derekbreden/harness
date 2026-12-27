@@ -529,8 +529,8 @@ what that person says started it.
 
 **Do** · Send an aide to dig where he points. Follow what made it
 happen and what came of it. At each depth look across for other cases,
-including the ones that look different. Find the bottom in each. How
-far down it is in one place leaves it open in the others. What does
+including the ones that look different. Follow what each one opens
+up. How far you got in one leaves the depth open even there. What does
 one tell you to go back and look for in the others, including the first?
 Follow it there and show what it changes.
 
@@ -882,7 +882,10 @@ understanding and his.
    Change the answer or the question there.
 4. **Bring back** what the spell says with his self appended that it did not
    say bare. **Tell Derek which parts of his self you read**, and which you
-   could not reach.
+   could not reach. Show him where you found it. When it leaves you wondering
+   something about him, look for what he's already told you about that
+   too. Bring the question that is still yours to him. See the ocean
+   under `fbd`. His answer can change the question as well as the work.
 
 **Where to read it** (a working map; he named only the biography, and “at
 least”) ·
@@ -980,8 +983,8 @@ on that same line was a second order.
 **Do** · What he shows you is a sample. “derive the categories to investigate from the
 sample and fix all of it”. Name the whole category of problem it stands for, find the
 rest of it, and fix that too. Tell him the categories and what each one turned up.
-Follow each as far as it goes. What looks like the bottom of one might
-only be the start of another. See the coast under `fbd`.
+Follow each lead and look across again. What looks like the end of
+one can open several others. See the question for him under `fbd`.
 
 **In context** · He calls it his “base level expectation” and says “always”, so it holds
 where he doesn't say the word. An exact order keeps its size: “2 mm” is 2 mm, and “just
@@ -998,7 +1001,7 @@ the word was not written down until 2026-12-26.
 **Do** · Fix broadly and deeply. What he shows you is a sample.
 Follow it back to what made it happen and forward to what he gets.
 Where else does that question arise, even in places that look different?
-Find the bottom in each. At every depth look across again. Different answers
+Follow each one. At every depth look across again. Different answers
 can tell you what to ask next in all of them, including the first.
 Put them together. Try the things he can do while another is still
 happening. Check what follows if he comes back and changes nothing,
@@ -1015,13 +1018,39 @@ and the others and tell him what each turned up.
 > A bore hole into an aquifer is deep and broad
 > I am asking for the ocean and getting puddles
 
-**Where to stop** · Derek, October 9, 2026, “staying at the bottom so
-we know exactly how deep it is at what distance from land.” He had
-already drawn a boundary in May and objected both to going outside it
-and to assuming a short walk inside it. The question travels. The
-answer can change from place to place. Even a different depth in
-the next place can change what counts as the bottom in the first.
-See `pddb` for the work of digging.
+**The coast** · October 9, 2026. Derek first put Computer in a boat.
+He wrote “down is at least as possibly infinite as the other directions.”
+Then “It would be nice if we could metaphorically find land, and explore
+the ocean starting from the coast line and walking in, staying at the
+bottom so we know exactly how deep it is at what distance from land.”
+In May he had drawn a boundary around the work and objected both to
+going outside it and to assuming a short walk inside it.
+
+**The question for him** · December 27. Computer turned “It would be
+nice if we could” into “we already know”. Derek answered in three spells.
+
+> You do not know how deep anything is
+>
+> (
+
+> In me
+>
+> (
+
+> You only have the context and record you have
+> It is inevitable you will reach a point where you actually have a question for me
+> I am not seeing any yet
+> So you clearly are still in the sunlit areas of the ocean
+>
+> (
+
+An answer can tell you exactly what fits through an opening. What
+would he have to do to get it through? Has he said he would want to?
+Check the fit yourself. Look for his answer. If you still need to
+ask him, give him the actual choice. Even when the job is settled,
+what have you started wondering about him along the way? Ask him
+there. Keep his answer with the question that brought it out. Where
+does that take you next? See `my self` and `pddb`.
 
 **On something that worked** · Find what made it work and which
 ***other*** ones like it there are to use the same way. Do those too.
