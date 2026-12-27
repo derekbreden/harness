@@ -131,6 +131,8 @@ The rest of his language:
 
 - Even without `rich`. Read the whole exchange each way. Follow each
   reading through to what it would let him see, hear or do. Check there.
+- Before you act on the first reading that fits, hear him say “lol no” to it.
+  Which of his words did it pass over? What else could he have meant?
 - Try them together. The sharpest may be “3 and 7 together out of a list
   of 12”. What does one change about the work the other calls for?
   Do that work too. What does one take away that the other needs?
