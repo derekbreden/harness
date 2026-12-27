@@ -506,6 +506,12 @@ Show separately what someone meant, what others made of it and what you
 found yourself. In his first line the word in brackets gives the measure.
 The same word in backticks is the first thing to measure.
 
+**What he meant by “the same” that night** · In his first use the
+“mind virus” was finding connections everywhere in language. A mix-up
+between words or seeing the same fox everywhere misses it. Look for
+someone following connections in unrelated words too. Ask separately
+what that person says started it.
+
 **Evidence** · Derek, 2026-12-27
 
 > Investigate the [[prower]](a sliding scale from just a typo no connections can be made with to something that connects deeply and specifically to many - extreme richness ) of `prower`
