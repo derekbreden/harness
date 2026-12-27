@@ -304,6 +304,12 @@ LLM looking up files.
   it in their own words. Open their public work. Follow one example
   from what they said to what happened so he can check for himself.
   Show what adds up, what doesn't and where the evidence runs out.
+- **“There is no delete there is only connect”**. When an understanding
+  changes, what grew out of the old one, even where it worked? Change
+  what follows from it. Did a guess about how Derek got an idea turn
+  out wrong? Try letting it give *you* an idea. Tell who did what when.
+  Give someone the old way in, without the news. Do they find it and
+  do something differently? Follow them through the next use.
 - **What he shows you is a sample.** “my base level expectation has always been for you
   to derive the categories to investigate from the sample and fix all of it”. `fbd` or `fdb` on something
   that worked asks what made it work, and which ***other*** ones like that there are to use

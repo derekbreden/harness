@@ -1199,12 +1199,32 @@ story should take him somewhere in the rest of it.
    latest direction through the work that depends on it, including where
    he hasn't had to repeat himself yet. Follow the readings together too.
    Which step would have been missed even if each had been done separately?
-   Fix what we dropped. Check both
-   what changed and what still holds where he uses it.
+   Fix what we dropped. Check both what changed and what still holds
+   where he uses it. Start again with the old words, without the news.
+   What will someone who understood them the old way do differently now?
+   What does that change back here?
 5. Grow the story itself. Graft this occasion onto the larger idea. Where
    else does that idea take you? Make the connection possible to follow
    from either end. Walk it yourself. Show him where it leads, what only
    he can settle and where the next gardener can pick it up.
+
+**One use** · A small adjustment can change what someone will do with
+the very first thing he said. Derek, 2026-12-27.
+
+> There is no delete there is only connect
+>
+> (
+> differently
+
+> In regards to permyating the ocean with new understandings
+>
+> (
+> Look - every small adjustment is actually a massive task guys ... and you are treating a bug fix like you found it when you are looking at a twig
+
+Take *differently* out of his spell. Find it in his message. What can
+it still do there? What else can it do there now? A guess about where
+somebody got an idea can be wrong and interesting. Let it give the
+reader an idea. Try that idea. Keep who got which idea from whom straight.
 
 **How long, and toward what** · “This is a long horizon task to carry most
 recent true direction through in ways that are likely to have been dropped
