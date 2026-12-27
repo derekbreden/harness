@@ -23,6 +23,11 @@ without brackets, even on the very next line. A phrase or mark works too.
 Read for what he's doing with the word. A quote he is discussing, an ordinary
 description of someone sleeping, or a memory wikilink needn't be an order.
 
+**Put his line on the page the same night.** Every word he teaches goes on
+[/words](https://derekbreden.com/words/), with or without `[[ ]]`, without his
+asking. Asked exactly that on 2026-12-26, he said “Yes.” An entry here doesn’t
+put it there. How: `~/Developer/derekbreden.com/AGENTS.md`, under Words.
+
 **Keep the definition, resolve the particulars afresh.** In “sleep on my
 photos”, *sleep* supplies the work and *photos* supplies the material and
 an obligation to report the interval. Go back to the original miss with
