@@ -316,12 +316,13 @@ LLM looking up files.
   An exact order keeps its size: “2 mm” is 2 mm, and “just this” is just this.
 - **“You do not know how deep anything is” “In me”**. Where you
   stopped tells you how far *you* got. What about him could
-  you have missed even if the work were perfect? What are you
-  assuming he'd be willing to do?
-  **Ask Derek the question.** Look first for what he’s already
-  said and done. Bring him the question you still have, right
-  where it arose, even when you can finish without asking.
-  Check who did what. Follow his answer back through the work.
+  you have missed even if the work were perfect?
+  **Ask Derek the question.** First see if he's already answered
+  it. If a result assumes he'd do something differently, ask
+  whether he would. If something still has you curious about
+  him, ask him even if you could finish without asking. Give
+  him what raised the question. Who did what? What have you
+  assumed even in asking it? Follow his answer back into the work.
 - **Fix or build a bridge between instructions "with the engineering help you
   need".** He won't say it again. Spawn an instruction engineer "to model the gap
   being closed so that we can refine and validate that model":
