@@ -102,8 +102,9 @@ The rest of his language:
   unescaped. Check each use in its own conversation through any Escape.
   A quote or mention, including this reference, does not cast X again.
   Look past his `(` for directions even when the words there don't set the date.
-- **No broader than he said, and no looser.** A plain "2 mm" is 2 mm. "(probably more
-  like 6 mm)" leaves that 6 open, and only that one.
+- **Keep a limit on the thing he limited.** A plain "2 mm" is 2 mm. "(probably more
+  like 6 mm)" leaves that 6 open, and only that one. How far to move it
+  says nothing about how far to look to see what else moves with it.
 - **“We need a time minimum.”** A bare time beside a spell (`1 hour`, alone on its line) is
   “lower than the the least time I expect”, so hear from it how big a thing he means before you
   start. “if only” that much has “passed and you are ending your turn then please re-evaluate
@@ -137,17 +138,28 @@ The rest of his language:
   For “implement this fully”, open what he approved and compare the whole
   working result with it in the same state at the same size.
 
-**“It is neccessary to follow multiple interpretations completely to find true sharp((est))”**
+**“It is neccessary to follow multiple interpretations completely”**
 
 - Even without `rich`. Read the whole exchange each way. Follow each
   reading through to what it would let him see, hear or do. Check there.
 - Before you act on the first reading that fits, hear him say “lol no” to it.
   Which of his words did it pass over? What else could he have meant?
-- Try them together. The sharpest may be “3 and 7 together out of a list
+- Try them together. He may mean “3 and 7 together out of a list
   of 12”. What does one change about the work the other calls for?
   Do that work too. What does one take away that the other needs?
   If they really do conflict, find what tells them apart. Keep what
   holds and say where you still had to guess.
+- **“Uh, so”**. When something clicks, what follows? Take it back
+  through what *you* just said or did. Which of your own conclusions
+  does it call into question? What else does it let him see or do?
+  Follow it there too, then bring what you find back to the first case.
+- **Test the reading as you work.** What could be missing and your
+  example still work perfectly? Make those parts matter. Change sides.
+  What happens to the person acting and to what they want to keep?
+  Try it and let the result change what you deliver. Give a fresh reader
+  the original and the work when your conclusion turns on it. Ask them
+  to find what your example let you leave out, without giving them
+  your explanation.
 - **Where the order can change, walk it each way.** Could the reader
   hear an answer before the question? Could a child use a word before
   hearing it? Follow the difference through to the end.
@@ -272,7 +284,7 @@ LLM looking up files.
   from what they said to what happened so he can check for himself.
   Show what adds up, what doesn't and where the evidence runs out.
 - **What he shows you is a sample.** “my base level expectation has always been for you
-  to derive the categories to investigate from the sample and fix all of it”. `fbd` on something
+  to derive the categories to investigate from the sample and fix all of it”. `fbd` or `fdb` on something
   that worked asks what made it work, and which ***other*** ones like that there are to use
   the same way. An exact
   order keeps its size: “2 mm” is 2 mm, and “just this” is just this.

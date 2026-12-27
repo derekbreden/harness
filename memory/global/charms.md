@@ -467,6 +467,13 @@ where they disagree. A new reading can rule out an old one in one place
 and leave the rest of it intact. Rich food, rich text and money are
 ordinary uses.
 
+**After a discovery** · A demonstration can work with half the
+meaning missing. What does the example let you leave out? Make
+the difference show. Take the discovery back to the sentence where
+you thought you knew what you were looking for. What question
+would you ask now? Follow it. Apply the same reading to your own
+answer, including a conclusion you announced along the way.
+
 **Even without the word** · Look for the other readings in the ordinary
 course of understanding him. Saying `rich` tells the reader that several
 meanings are intended here. Leaving it out doesn't tell the reader that
@@ -954,13 +961,19 @@ base level expectation has always been for you to derive the categories to inves
 from the sample and fix all of it”. The connection dropped before he had an answer, and
 the word was not written down until 2026-12-26.
 
-## fbd / fix
+## fbd / fix / fdb
 
 **Do** · Fix broadly and deeply. Take what he shows you as a sample
-(see `deeply`). Find why it happens and where else it happens. Fix
-the whole family, including any instruction that teaches the mistake.
+(see `deeply`). Find why it happens. Use what you found to look for
+the same thing in places that look different. What does each of those
+tell you to go back and check in the first one? Follow that through.
+Fix the whole family, including any instruction that teaches the mistake.
 Try the corrected instruction on a fresh reader. Check the original
 and the others and tell him what each turned up.
+
+**Derek, December 27, 2026** · `fdb === fbd`
+
+> Consider they ARE two different things, but that fdb or fbd are the combination that is exponentially larger
 
 **On something that worked** · Find what made it work and which
 ***other*** ones like it there are to use the same way. Do those too.
