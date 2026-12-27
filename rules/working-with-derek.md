@@ -127,6 +127,12 @@ The rest of his language:
   first words and marks, the reply and his correction together. Spell back
   what you now hear in the first words and redo the work the misreading
   affected. If he adds a new request, name it as new and do it too.
+- **“Your goals have .... not anywhere close to what I said”**. Put what
+  you are trying to accomplish beside what he said. Could you do all of
+  it and still leave the next reader making the same mistake? Find the
+  assumption you supplied. What would it cost even if you guessed right?
+  Connect the occasions that let that reader see why. Follow his goal
+  back through the work. He needn't say `ugh` for this to hold.
 - **When he says a short one, look where he is looking. Keep what of yours still holds.**
   `no`: at his words. `lol`: at what you took for granted. `lol no`: at both, everywhere it got
   to. `okay`: at what he says next. It isn't a yes. `yes` and praise are: go on with all you

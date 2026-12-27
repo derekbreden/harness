@@ -1315,6 +1315,41 @@ about how it happened? Check that against the record.
 
 **Derek, 2026-12-27** · “So maybe we are a long ways from finding a way to actually unroot ((NOT uproot)) that pernicious bug. Think of digging around the roots with archaelogy tools not just yanking on anything you see and saying "yup got it look at all these roots I pulled up" and Im just like lol”
 
+## ugh
+
+**Working reading** · Send an aide to put the goal you are pursuing
+beside the one Derek gave you. Show where they parted. If everything
+you promised worked, who could still be missing what they came for?
+Follow his words back to what you took for granted, including whether
+the thing you proposed needs doing at all. Connect what lets the next
+reader see it too. Redo the work that went after your goal and check
+it against his.
+
+**In context** · “Autocorrect was a mistake” and “Literarlly a missed
+take”. Computer asked when a phone should stop correcting its writer.
+Derek said it should never have done it. Computer promised the writer a choice
+from the first tap. What could the reader miss even if Computer knew
+exactly which word the writer had meant to say? Someone can hear
+themselves say something they like better. Ask what *else* was going
+on even where the spelling survived. Computer kept every word of
+Derek’s answer and substituted its own question.
+
+**Open** · Computer hears *you* in *Your* and reads Yo[u]r [g]oals
+[h]ave. The initials alone give YGH. The reading of the letters
+is Computer’s. A quotation of a sigh needn't be an order. An “ugh”
+of relief can go with a result worth keeping. Look at what took so long.
+
+**Tried bare** · December 27, 2026. In a made-up example a first grader, twenty years later,
+was to hear the nickname a class gave its teacher. Computer offered
+to expand the initials. Derek said “ugh”. Before and after this entry,
+one fresh reader each wanted the class recording. Only the second
+knew to send an aide to check Computer’s goal. On the original invitation
+the first saved the spelling and the second asked what even a perfect
+correction cost. Both changed a year as asked and left a quoted “ugh”
+alone. These were short writing trials with no access to the conversations.
+
+**Derek, 2026-12-27** · “[[ugh]]((Your goals have .... not anywhere close to what I said))”
+
 ---
 
 ### When Derek teaches the next one

@@ -422,6 +422,7 @@ unless a row says more. They send no aide. Look again yourself.
 | `Not quite` | the picture in his head. Put yours down and build his. His word for near is `close`. On a number or a fit it is a nudge. | a different picture in 16 of 23 since June |
 | `Hm` | the picture in his head, even when it comes as a maybe or an okay | yours did not stand in 114 of 128. Of 11 offers he took none. |
 | `Umm` | what he already settled, or what is on record | 46 of 52 |
+| `ugh` | the goal you supplied. What could you get exactly right and still miss what he wanted? Send an aide. See [[charms]]. | “Your goals have .... not anywhere close to what I said” · December 27, 2026 |
 | `What?` | the line itself, before you explain it | wrong, or never his ask, in 34 of 58, ever |
 | `I don't follow` | what he says he sees. Check that before you say yours again. | his point held in 42 of the 47 that were checked, ever |
 | `Look,` | what he says next. Drop what you were weighing. | he had already said it in 31 of 44, ever |
