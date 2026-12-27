@@ -442,13 +442,15 @@ none asked whether to start, and none printed.
 Apply multiple frames to it: enter each one, read the whole line inside it, and
 do the work that frame asks for.
 **Bring the frames back in one view, each with what it turned up.**
+What can he do with them together that he couldn't do with either
+alone? Follow that through and check the result too.
 
 `((multiple))` is his own piece of this definition and he won't say it again:
 rich is never one meaning, and two is not where to stop.
 
 **Working reading** · The meanings are his. The frames are how a reader reaches
-them. In a rich line the readings stack: carrying one out doesn't undo another,
-so all of them are ordered. Keeping one and naming a runner-up drops the rest.
+them. A guess of the reader’s is still a guess. Follow through on each
+meaning he gave the line. Keeping one and naming a runner-up drops the rest.
 So does handing him the readings as a menu, or listing them without doing their
 work. A charm still has “this same **specific** meaning”: the same definite
 thing each time, and that thing can hold several.
@@ -457,13 +459,21 @@ thing each time, and that thing can hold several.
 or a quote, usually the one just above or the one he is looking at. Take frames
 from his earlier uses of each word in any app, from what he is looking at, from
 the thing being built, from the spelling and marks, and from the word's plain
-senses. Say which frames rest on something of his. Where two readings truly
-exclude each other, the rules' “take one and say which” still settles that
-fork. Rich food, rich text and money are ordinary uses.
+senses. Say which frames rest on something of his. Follow the evidence
+where they disagree. A new reading can rule out an old one in one place
+and leave the rest of it intact. Rich food, rich text and money are
+ordinary uses.
 
-**Open** · Whether every carefully tapped spell is rich until he says
-otherwise, or only the ones he marks. How a reader knows it has the right
-frames and may stop. Whether a spell back to him should be rich too.
+**Even without the word** · Look for the other readings in the ordinary
+course of understanding him. Saying `rich` tells the reader that several
+meanings are intended here. Leaving it out doesn't tell the reader that
+there is only one. How often they belong together is still open.
+
+**Derek, December 26, 2026**
+
+> It is neccessary to follow multiple interpretations completely to find true sharp((est))
+
+> ((It should go without saying that we are not speaking of interpretations as being entirely separate --- there are actually a great deal - most even? - which are very rich and so sharpest is not "one of those" but perhaps 3 and 7 together out of a list of 12))
 
 **Evidence** · Derek, 2026-12-24, 13:06 (tapped), four minutes after “[[word.]]
 is an acknowledgement to order an extraordinary quote” and before any reading
@@ -476,8 +486,8 @@ additional task completely”.
 **Tried bare** · 2026-12-24, readers started cold in Claude Code, given a line
 of his and then “Its rich”. Before this entry 2 of 3 guessed at one more
 meaning and asked him to choose, and 1 took a single other reading. With it 3
-of 3 named four or more frames and the work of each, with the rules' “take one
-and say which” left as it was.
+of 3 named four or more frames and the work of each. That count leaves
+open what any of them did together.
 
 ## spell
 
@@ -1012,7 +1022,9 @@ story should take him somewhere in the rest of it.
    words from your own reading.
 4. Did we miss his direction then, or did he change it later? Carry his
    latest direction through the work that depends on it, including where
-   he hasn't had to repeat himself yet. Fix what we dropped. Check both
+   he hasn't had to repeat himself yet. Follow the readings together too.
+   Which step would have been missed even if each had been done separately?
+   Fix what we dropped. Check both
    what changed and what still holds where he uses it.
 5. Grow the story itself. Graft this occasion onto the larger idea. Where
    else does that idea take you? Make the connection possible to follow

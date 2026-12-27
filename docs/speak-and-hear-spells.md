@@ -93,6 +93,14 @@ across five distinct planes:
 
 ---
 
+### Where the mark falls inside a word
+
+In `sharp((est))` the letters finish the word and the mark gives an
+order. Keep both in the original. For speech, join an attached `((er))`
+or `((est))` to the preceding stem in either mode. A separate aside,
+as in `sharp ((for print))`, keeps its pauses. Reading *sharpest*
+aloud alone cannot tell the listener what Derek put in parentheses.
+
 ## 3. Both Sides of the Bidirectional Loop
 
 `speak a spell` and `hear a spell` span a 2×2 loop across human and machine:

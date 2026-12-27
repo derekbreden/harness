@@ -70,8 +70,9 @@ tests the words that reached us. It cannot test what his voice carried.
 Preserve the immediate exchange. Don't replace it with a clue selected
 from elsewhere. If you added a clue, run a separate trial without it.
 Keep answers that disagree with the expected answer. Read those first
-against his next words. Does the winning interpretation explain the
-whole line? Did it survive into the actual reply and the next reader's
+against his next words. Which readings explain the whole line? Try them
+together. Find a consequence you would miss by testing each separately.
+Did it survive into the actual reply, the work and the next reader's
 directions? Agreement on a supplied clue is evidence about the prompt.
 
 **A fresh reader can reach the book and nothing else.** One that can open his

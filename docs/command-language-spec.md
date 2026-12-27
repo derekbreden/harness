@@ -60,7 +60,7 @@ Raw utterance
   │     ──▶ E1xx  Syntax Error          (ill-formed tree; warn softly + recover, do NOT stop)
   │
   ▼  2. DISAMBIGUATE (static: tree shape & lexical tokens; channel-aware)
-  │     ──▶ W2xx  Parse / Lexical Warn  (competing parses, prefix `()` voice slip, or tapped slips)
+  │     ──▶ W2xx  Parse / Lexical Warn  (multiple parses, prefix `()` voice slip, or tapped slips)
   │
   ▼  3. BIND & RESOLVE (context: history, open files, photos, charms.md bodies)
   │     ──▶ B3xx  Binding Error         (valid syntax, target/param unbound; draft-create new defs)
@@ -78,8 +78,8 @@ Raw utterance
   or invoking any tool. Classifying an issue as `E1xx` is strictly static,
   while the action policy is soft-warn (`warn`) — report it and recover rather
   than aborting.
-- **`W2xx` Warnings** are also static, surfacing competing parse trees or
-  probable typos without pretending certainty.
+- **`W2xx` Warnings** can flag several groupings of the same words.
+  Only the work of reading them in context can tell which hold together.
 - **`B3xx` Binding Errors** and **`R4xx` Runtime Errors** happen **only after**
   the utterance parsed cleanly. A blocked photo library, an offline cloud
   session, a hidden system prompt hijacking execution, an `Open` charm body, or
@@ -214,7 +214,7 @@ mention        := '"' text '"' | '“' text '”' ;
 | Code | Name | Condition | Example |
 | --- | --- | --- | --- |
 | `W201` | Ambiguous attachment | `((...))` sits between two plausible hosts or has stray interior boundary whitespace | `[[Oy vey]] ((... just )) please read...` |
-| `W202` | Unparenthesized multi-verb chain | Long zero-punctuation chain of 3+ verb/preposition links with competing Lisp groupings | `drive an agent to submit to order for ... to publish ...` |
+| `W202` | Unparenthesized multi-verb chain | At least 14 words and 4 links in the active prose of an ungrouped line. Several groupings may work together. | `Here is a way to drive an agent to submit to order for people` |
 | `W203` | Charm vs. parenthetical shape | `[[...]]` wraps a long clause (>4 words — looks like `((...))`) | `[[please read the last three commits first]]` |
 | `W204` | Bare charm / prose collision | Registered bare charm (`sleep`, `love`, `photos`, `charm`) appears in prose where literal vs. command reading could collide | `I need to say more about sleep` (mention vs. call) |
 | `W205` | Pause to read in context | Trailing `…` / `...` or a possible jump to a new sentence. If the next nonblank line begins a bare `(` with his own words after it, read across the pause without warning. | `I might wake up to …` |
@@ -269,8 +269,8 @@ When pointing out a syntax error to Derek:
 2. **Pin the exact span** with the offending token(s) quoted verbatim (clip
    long voice-dictated lines to ~100 chars around the column so warnings stay
    scannable).
-3. **State what parse failed** (and, for `W2xx`, the 2 competing Lisp groupings
-   or recovery taken).
+3. **State what failed.** For `W2xx`, say what the readings change, if
+   anything. The same words can do several jobs.
 4. **Offer the tightest 1-line fix** in his own syntax.
 5. **Policy (`warn` = *"Tell the user but do not stop them."*):**
    - On **`E1xx` (Syntax Errors)**: **warn softly, do NOT stop.** Surface the
@@ -278,12 +278,13 @@ When pointing out a syntax error to Derek:
      then keep the draft and all safe work moving. **Only pause for
      confirmation if the syntax break makes a destructive, irreversible, or
      human-only action (`R404`) ambiguous** (deleting, sending, posting, buying).
-   - On **`W2xx` (Parse / Channel Warnings)**: state the parse taken in one
-     line and proceed; stay quiet on tapped-only nitpicks inside `voice` spans.
-     A span Derek calls `rich` is the exception: it has “((multiple))
-     meanings” and “requires multiple frames applied”, so keep every parse
-     that fits, carry each one out, and bring them back in one view (`rich`
-     in `memory/global/charms.md`).
+   - On **`W2xx` (Parse / Channel Warnings)**, keep moving. Follow the
+     readings through the whole task even without the word `rich`. Try
+     them together. Carry the result into the work and verify it there.
+     For a real conflict look for evidence that distinguishes the readings.
+     A quote alone gives context. A short answer under it may order
+     the very work the quote describes. Keep the two together and do
+     that work once. Stay quiet on tapped-only warnings in `voice` spans.
    - On **new/rough `[[...]]` definitions**: create the initial definition now
      and display it back for clarification on the next draft.
    - On **`B3xx` / `R4xx`**: never mislabel as a syntax error — report the

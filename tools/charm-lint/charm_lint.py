@@ -408,7 +408,9 @@ def render_for_speech(
     entries = list(lexicon if lexicon is not None else load_spoken_lexicon())
 
     # 1. Translate structural spell operators into speech-friendly phrasing/pauses
-    out = re.sub(r"~~.*?~~", "", text, flags=re.DOTALL)
+    # An ending attached to the stem is spoken as part of the same word.
+    out = re.sub(r"([a-zA-Z])\(\((er|est)\)\)(?!\w)", r"\1\2", text)
+    out = re.sub(r"~~.*?~~", "", out, flags=re.DOTALL)
     out = re.sub(r"\[\[(.*?)\]\]", r"\1", out)
     out = re.sub(r"\(\(\s*(.*?)\s*\)\)", r", \1,", out)
     out = re.sub(r"!!\s*(.*?)\s*!!", r"\1", out)
@@ -698,7 +700,8 @@ def analyze_utterance(
     diags: List[Diagnostic] = []
     root = Node("utterance", text, 1, 1)
 
-    lines = text.splitlines()
+    # Offsets below advance by one character for each LF, including in CRLF.
+    lines = text.split("\n")
     fence_flags = _in_code_fence_lines(lines)
 
     # ---- PASS 0: Segment paragraph blocks into tapped vs. voice channels ----
@@ -917,18 +920,19 @@ def analyze_utterance(
                         )
                     )
                 elif inner.strip() in ("...", "…"):
-                    diags.append(
-                        Diagnostic(
-                            code="W206",
-                            severity="warning",
-                            phase="disambiguate",
-                            line=node.line,
-                            col=node.col,
-                            span=text[start_pos:end_pos],
-                            message="`[[...]]` is ambiguous between the ellipsis charm (`...`) and a metasyntactic placeholder",
-                            suggestion="If defining/invoking the ellipsis charm, state it; if showing syntax, use `[[]]`",
+                    if node.channel == "tapped" and not any(frame[2] in ("quote", "smart_quote", "strike") for frame in stack):
+                        diags.append(
+                            Diagnostic(
+                                code="W206",
+                                severity="warning",
+                                phase="disambiguate",
+                                line=node.line,
+                                col=node.col,
+                                span=text[start_pos:end_pos],
+                                message="`[[...]]` is ambiguous between the ellipsis charm (`...`) and a metasyntactic placeholder",
+                                suggestion="If defining/invoking the ellipsis charm, state it; if showing syntax, use `[[]]`",
+                            )
                         )
-                    )
                 elif inner.strip().lower() in charms_lower:
                     diags.append(
                         Diagnostic(
@@ -1080,8 +1084,11 @@ def analyze_utterance(
     # error. Any other mark left open is an E101. Innermost first, so each open lands
     # inside the open it was written in.
     continued_lines: set[int] = set()
+    unfinished_quote_or_strike = len(text)
     while stack:
         op, cl, kind, start_pos, node = stack.pop()
+        if kind in ("quote", "smart_quote", "strike"):
+            unfinished_quote_or_strike = start_pos
         if kind in ("paren", "double_paren"):
             node.kind = f"open_{kind}"
             node.text = text[start_pos + len(op) :].strip()
@@ -1258,9 +1265,17 @@ def analyze_utterance(
 
         # Tapped-only lexical, chain, hole, and bare-charm-in-prose checks (quiet in voice spans)
         if ch == "tapped":
+            # Keep columns intact. A quote or a withdrawn phrase cannot supply
+            # a link, interrupt a chain with its punctuation, or join two words.
+            active = "".join(
+                char if pos < unfinished_quote_or_strike and not in_charm_or_mention[pos]
+                and char == scan[pos] == ln_no_urls[pos - char_offset]
+                else "\ufffc"
+                for pos, char in enumerate(ln, char_offset)
+            )
             # Lexical / spelling ambiguities (W206)
             for pat, desc in LEXICAL_AMBIGUITY_PATTERNS:
-                for lm in pat.finditer(ln):
+                for lm in pat.finditer(active):
                     diags.append(
                         Diagnostic(
                             code="W206",
@@ -1274,19 +1289,18 @@ def analyze_utterance(
                     )
 
             # Unparenthesized multi-verb / preposition chain (W202)
-            if not any(tok in ln for tok in ("((", "))", "[[", "]]", "(", ")", ":", ",", " - ", " — ")):
-                chain_hits = CHAIN_LINK_RE.findall(ln)
-                if len(chain_hits) >= 4 and len(ln.split()) >= 14:
+            if not any(tok in active for tok in ("(", ")", "[[", "]]", ":", ",", " - ", " — ")):
+                chain_hits = list(CHAIN_LINK_RE.finditer(active))
+                if len(chain_hits) >= 4 and len(active.replace("\ufffc", " ").split()) >= 14:
                     diags.append(
                         Diagnostic(
                             code="W202",
                             severity="warning",
                             phase="disambiguate",
                             line=line_no,
-                            col=1,
-                            span=ln[:72] + ("…" if len(ln) > 72 else ""),
-                            message=f"Unparenthesized chain with {len(chain_hits)} nested verb/preposition links ({', '.join(chain_hits[:4])}) — multiple Lisp groupings compete",
-                            suggestion="Add `((...))` or line breaks if you want one grouping locked",
+                            col=chain_hits[0].start() + 1,
+                            span=chain_hits[0].group(),
+                            message="Several readings may fit. Follow each through and try them together.",
                         )
                     )
 

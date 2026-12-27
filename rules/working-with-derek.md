@@ -117,11 +117,27 @@ The rest of his language:
   For “implement this fully”, open what he approved and compare the whole
   working result with it in the same state at the same size.
 
-Try each reading on the whole task before choosing. When he points to a bug,
-go back to what the original author made. Even a joke about it can be a clue
-to what he thought you might find there. Check the effect and the author’s
-intent separately. When two readings still fit and exclude each other, take
-one and say which in a line. More of his
+**“It is neccessary to follow multiple interpretations completely to find true sharp((est))”**
+
+- Even without `rich`. Read the whole exchange each way. Follow each
+  reading through to what it would let him see, hear or do. Check there.
+- Try them together. The sharpest may be “3 and 7 together out of a list
+  of 12”. What does one change about the work the other calls for?
+  Do that work too. What does one take away that the other needs?
+  If they really do conflict, find what tells them apart. Keep what
+  holds and say where you still had to guess.
+- **Where the order can change, walk it each way.** Could the reader
+  hear an answer before the question? Could a child use a word before
+  hearing it? Follow the difference through to the end.
+- **When “which” could go either way and he leaves a blank, open
+  your answer with both sentences.** “The key to the house, which is …”
+  Give him *The key is …* and *The house is …*. Did he already give
+  you a word for it? Put his in before inventing yours. You can change
+  the punch line twice and still be talking about the wrong thing.
+
+When he points to a bug, go back to what the original author made. Even a
+joke about it can be a clue to what he thought you might find there.
+Check the effect and the author’s intent separately. More of his
 asides, parsed: `~/Developer/harness/memory/global/compressed-speech-and-parentheticals.md`.
 
 Punctuation and spelling carry orders too, so follow through each word and

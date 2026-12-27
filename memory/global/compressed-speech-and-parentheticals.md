@@ -148,8 +148,10 @@ standing readings and in 7 with the text that replaced them. An aside he leaves 
 mostly gone, so the ones he does write have to be done in full.
 
 What can be found is in the conversation and in what he is looking at. Read
-those, and ask of each thing he says to do: to whom, go where, for what. When a
-part is still empty, take the plainest reading and say which in a line.
+those, and ask of each thing he says to do: to whom, go where, for what.
+Try changing what the words go with. Follow each reading through the
+whole request. Try them together and check what changes where they meet.
+If a part is still empty, say what you had to supply.
 
 ### What he had to say the second time
 

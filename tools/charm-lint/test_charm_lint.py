@@ -210,6 +210,39 @@ class TestCharmLint(unittest.TestCase):
         self.assertEqual(self.error_codes("() marks what I would drop"), [])
         self.assertIn("E103", self.error_codes("Fix the () title"))
 
+    def test_reading_warnings_follow_the_live_words(self):
+        chain = "Here is a way to drive an agent to submit to order for people"
+        three = chain.replace("for people", "with people")
+        sample = chain + " get remember why"
+
+        def warnings(text, channel="auto"):
+            return [d for d in analyze_utterance(text, BASE_CHARMS, channel=channel).diagnostics
+                    if d.code in ("W202", "W206")]
+
+        self.assertEqual(warnings(three), [])
+        self.assertEqual(warnings(chain.removeprefix("Here ")), [])
+        self.assertEqual(warnings(sample, "voice"), [])
+        self.assertEqual(warnings("[[...]]", "voice"), [])
+        for prefix in ('"', "“", "~~"):
+            self.assertEqual(warnings(prefix + sample), [])
+            self.assertIn("E101", self.codes(prefix + sample))
+        for wrapper in ('"{}"', '“{}”', "'{}'", "‘{}’", "`{}`", "~~{}~~"):
+            self.assertEqual(warnings(wrapper.format(sample)), [], wrapper)
+            self.assertEqual(warnings(wrapper.format("[[...]]")), [], wrapper)
+            self.assertEqual(warnings(wrapper.format("to point to apples") + " " + three), [], wrapper)
+            self.assertEqual(warnings(wrapper.format("get remember why") + " " + chain[5:]), [], wrapper)
+            prefix = "🪄 " + wrapper.format("(to point to apples) get remember why") + " "
+            text = prefix + sample
+            found = warnings("Title\r\n" + text)
+            self.assertEqual(sorted(d.code for d in found), ["W202", "W206"])
+            found = {d.code: d for d in found}
+            for code, span in [("W202", "to drive"), ("W206", "get remember why")]:
+                diag = found[code]
+                self.assertEqual((diag.line, diag.col, diag.span), (2, text.rindex(span) + 1, span))
+                self.assertFalse(diag.blocking)
+            self.assertIn("together", found["W202"].message)
+            self.assertNotIn("((", found["W202"].suggestion or "")
+
     def test_voice_channel_tolerates_dictation_slips(self):
         msg = (
             "() This is a voice transcribed rant where other agent’s have missed more about sleep "
@@ -367,6 +400,18 @@ class TestCharmLint(unittest.TestCase):
             self.assertEqual(render_for_speech(line, mode=mode), line)
         voice = analyze_utterance(line, BASE_CHARMS, channel="voice")
         self.assertEqual(voice.multiplane_matches, [])
+
+    def test_speech_keeps_attached_endings_and_only_those(self):
+        line = "sharp((er)) and sharp((est))"
+        result = analyze_utterance(line, BASE_CHARMS)
+        self.assertEqual(result.root.text, line)
+        self.assertEqual([node.text for node in result.root.children if node.kind == "double_paren"],
+                         ["er", "est"])
+        for mode in ("natural", "expanded"):
+            self.assertEqual(render_for_speech(line, mode), "sharper and sharpest")
+            self.assertEqual(render_for_speech("soft((est)).", mode), "softest.")
+            self.assertEqual(render_for_speech("sharp ((est))", mode), "sharp, est,")
+            self.assertEqual(render_for_speech("sharp((always))", mode), "sharp, always,")
 
     def test_render_for_speech_natural_and_expanded(self):
         self.assertEqual(render_for_speech("Im a poet", mode="natural"), "I'm a poet")
