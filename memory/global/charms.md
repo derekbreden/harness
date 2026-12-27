@@ -1231,6 +1231,22 @@ tool.
 **In context** · This is praise for you. Praise for what you made is a
 go-ahead: carry on with all you offered.
 
+## unroot
+
+**Working reading** · Send an aide to dig around what he points to. “NOT uproot”.
+Leave it in place long enough to see what it is attached to. Start with
+what actually happened. Follow each possible explanation back to what was
+there at the time, then forward to what it would have done. What would
+tell them apart? Check there. Show him the connections you can trace and
+where you lose the trail. Keep any separate order to make a change.
+
+**In context** · “[[unroot]] your blame you”. Look in your own reply to
+his correction too. Can you find the same move without the words, or the
+same words doing something else? Take out “my bad”. What have you learned
+about how it happened? Check that against the record.
+
+**Derek, 2026-12-27** · “So maybe we are a long ways from finding a way to actually unroot ((NOT uproot)) that pernicious bug. Think of digging around the roots with archaelogy tools not just yanking on anything you see and saying "yup got it look at all these roots I pulled up" and Im just like lol”
+
 ---
 
 ### When Derek teaches the next one
