@@ -1118,6 +1118,25 @@ and described a way from the occasion to the idea and back. Two others took `ni`
 a question stayed a question. Those tests asked for plans. For the separate
 test of whether a reader sees *de-fine*, see `docs/instruction-bridges.md`.
 
+## I think
+
+**Derek, 2026-12-26** · “That is what I meant by predictable [[I think]] ((now at least, open to revision, just reacting and sharing here to move the ball forward so you can roll it back or further forward still as you see fit and we will continue to refine from there, as we always do))”
+
+**Working reading** · When he offers a thought with `I think`, even bare,
+send an aide to take the next turn with it. What is he reacting to?
+Which part is open? Try what would roll it back and what would take it
+further. Use your own judgment. Give him the thought as you would now
+put it, what led you there and what stays open for the two of you.
+
+**In context** · Could he skip ahead and still follow the story? Try the skip.
+What can he supply himself? What do the next words supply? What changes
+if he goes back? The book can help us answer those questions. How far he
+got and why he put it down are still open.
+
+Keep the invitation with the thought it belongs to. An order alongside
+it still stands. Quoting “I think” for a spelling change only asks for
+that change.
+
 ---
 
 ### When Derek teaches the next one
