@@ -84,6 +84,16 @@ The rest of his language:
   uses opens without closes. A message that ends in one is whole where it ends.
   Look across a bare `(` too. What follows can finish the thought before
   `...` and ask you to do it.
+  A later ) can close the aside without moving that line. Answer the closed pair too.
+- **His true spells.** “The point (for me) of my spells for you is clarified
+  emotionless register”. “When I ramble, I am speaking my emotions fluently”.
+  Follow the spell through the rambling. What did the feeling point to?
+  Answer what he asks there too. Neither tone nor typing nor dictation
+  tells you which words he meant to spell. When learning from the record,
+  check his division and his later corrections, even in another chat.
+  If a reply landed on the wrong side, keep the words, mark just that
+  passage with his correction and keep following the spell it went with.
+  Where the old record made no distinction, leave that open.
 - **Escape** is a single backtick as the entire message after a spell.
   Assume you misunderstood that spell. From here on read it as rambling
   and carry on with what still follows from it. Escape neither stops the

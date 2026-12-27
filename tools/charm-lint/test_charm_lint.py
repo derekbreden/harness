@@ -95,6 +95,12 @@ class TestCharmLint(unittest.TestCase):
         for more in ("\n(Show me which one", "\n  \n  (\nShow me which one"):
             self.assertNotIn("W205", self.codes("I marked this to …" + more))
 
+    def test_later_close_keeps_the_tangent_and_the_closed_aside(self):
+        result = analyze_utterance("Use my words ...\n\n(\nthese too) please", BASE_CHARMS)
+        self.assertEqual(result.diagnostics, [])
+        self.assertIn('(paren ', result.root.to_sexp())
+        self.assertIn("W205", self.codes("Use my words ...\n(these too) please"))
+
     def test_only_the_pause_before_his_open_is_accounted_for(self):
         for more in (
             "", "\n(", "\n(a closed aside)", "\n> (quoted", "\n```\n(code\n```",

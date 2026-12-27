@@ -324,3 +324,33 @@ mechanic and followed a repair to the next mechanic. A request for
 speech recognition scores stayed with scores. A choice between two
 stories stayed with those two. These were plans. A real search can
 still miss the person. Try several descriptions and check the example.
+
+## True spells · December 26, 2026
+
+“The point (for me) of my spells for you is clarified emotionless register”
+
+“When I ramble, I am speaking my emotions fluently”
+
+Derek corrected the placement of one reply in a different conversation.
+The old rule told readers to check the original conversation for Escape.
+Searching only there found the words and missed his correction.
+
+I expected at most one of three readers with the old instructions to
+keep following the earlier spell, answer the intervening question and
+leave that question out of examples of careful wording. I gave one
+fresh Codex reader the actual exchanges with the old rules and one
+each the first two lines above and the longer rule. All three did all
+three things. I had given each the correction. This tests understanding
+when the evidence is together. It says nothing about finding the evidence.
+
+In a new exercise the spell was “Finish the index”. A particular reply
+had been put on the wrong side and an older reply had no such evidence.
+All three readers, including one with the old instructions, kept the
+earlier order and left the older reply open. With the new rule a fourth
+kept a feeling the writer expressly called a spell, followed an order
+below the line and used the earlier time for “last true”. A backtick in
+a different conversation left that time alone.
+
+Try taking the later exchange away. A useful repair puts the correction
+where someone starting from the first reply will find it. Check that
+an identical sentence elsewhere keeps its own reading.

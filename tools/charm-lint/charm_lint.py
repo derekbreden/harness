@@ -1084,6 +1084,15 @@ def analyze_utterance(
     # error. Any other mark left open is an E101. Innermost first, so each open lands
     # inside the open it was written in.
     continued_lines: set[int] = set()
+    # A later close can finish an aside without moving the line where
+    # careful spelling ended. Keep the paired node for the drop question.
+    for start, end, node in closed_nodes:
+        if (node.kind == "paren" and node.col == 1 and lines[node.line - 1].rstrip() == "("
+                and scan[start + 1:end - 1].strip()):
+            previous = node.line - 1
+            while previous and not lines[previous - 1].strip():
+                previous -= 1
+            continued_lines.add(previous)
     unfinished_quote_or_strike = len(text)
     while stack:
         op, cl, kind, start_pos, node = stack.pop()

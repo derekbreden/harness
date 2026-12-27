@@ -1,6 +1,6 @@
 ---
 name: charms-and-punctuation
-description: "Derek's own definitions of ((said once)) and [[a word he will say again]], both of which send a sub agent, and of a bare ( he never closes, and how they combine with his other punctuation orders and deliberate word splits. The live charm definitions are in charms.md"
+description: "Derek's own definitions of ((said once)) and [[a word he will say again]], both of which send a sub agent, and of a bare ( where careful spelling ends, and how they combine with his other punctuation orders and deliberate word splits. The live charm definitions are in charms.md"
 metadata:
   type: user
   model: Antigravity, gemini-4-carbon, high effort
@@ -133,7 +133,10 @@ How to read one (agent reasoning, from the nine messages he sent that day with o
 - **A message that ends in one is whole where it ends**, even on a word that leans on
   one before it. "(or a similar" leans on "a way to do the same". Don't ask what came
   next, and don't warn him.
-- **Quote it as he typed it**, still open.
+- **Quote it as he typed it.** On December 26 a line of its own, `(`,
+  preceded the explanation of his true spells. “do you get me?)” closed
+  the aside. The request to go ahead came after that. The line still ends
+  careful spelling. Answer the closed pair and follow the whole request.
 - **A real cut-off still looks like one:** a word broken in the middle ("not the bl"),
   or a sentence that stops with no open bracket in it. Ask about those.
 
@@ -273,7 +276,7 @@ Counted 2026-12-24 across ~14,259 unique human turns in `transcript-index`:
 | `((...))` | **"I don’t want to say this again."** Send a sub agent, do it here, and write it where the next agent reads on arrival. | Defined by Derek 2026-12-24 (`words ((and punctuation))`, `((a kin to parenthetical))`, `**that** message ((and this one))`). |
 | `[[word]]` | **"I will say this again for this same **specific** meaning."** Send a sub agent, do it here, and record its expansion into existing language you know in [[charms]]. The bare word is the same command thereafter. | Defined by Derek 2026-12-24; amended 2026-12-26 (`expansion into existing language you know`). Words, phrases (`[[Oy vey]]`) and punctuation (`[[...]]`) can all be keys. |
 | `(...)` closed | **"Things I’d like to drop but I need you (all) to specifically tell me if I can or cannot drop it and why, briefly, spelled out carefully for me."** Do what it says, then answer each one. | Derek 2026-12-24, [above](#a-closed--what-hed-like-to-drop). |
-| `(` with no `)` | **"The indicator for the end of careful spelling."** What follows is still his order. Nothing is cut off. | Defined by Derek 2026-12-24, [below](#a-bare--as-derek-defined-it). |
+| `(` on its own line or opening his unclosed explanation | **"The indicator for the end of careful spelling."** What follows is still his order. Nothing is cut off. | Defined by Derek 2026-12-24, [above](#a-bare--as-derek-defined-it). |
 | `!!...!!` | **Hard constraint** — do not skim, paraphrase away, or drop; follow through every part inside. | Paired debut 2026-12-24 (`!!follow through each word ((and punctuation)) choice!!`); trailing `!!`/`!!!` appears in only 16 turns (0.11%), almost always hard boundaries or sudden insight. |
 | `~~...~~` | **Withdrawn impulse kept visible** — he crossed it out instead of backspacing. Do not blindly execute the crossed-out scope, *do* read what he pulled back from and reconcile any real tension underneath. | Debut 2026-12-24 (`~~answer or fix all quotes and orders~~ *sigh* just`). |
 | `*` / `**` / `***` | **Tiered logical hinges & pointers** (`*not*`, `*each*` and `*every*`, `**that**` / `**specific**` sharp pointer, `***you***` / `***all***` high-stakes hinge — skips `**` 3:1 in favor of `***` except for deliberate pointer emphasis) OR **rare inline stage beats** (`*sigh*`). | 756 turns `*...*`, 205 turns `***...***`, 72 turns `**...**`. Trailing `word*` is a live typo fix (`Fix everything* please`). |
@@ -376,13 +379,16 @@ verb appeared in only 4 of 18,668 turns, not across thousands.)
 
 ## Tapped vs. voice-transcribed messages
 
-Derek clarified on 2026-12-24 that **tapped** messages and **voice-transcribed**
-messages are distinct registers and must be parsed differently both in agent
-conversations and in draft editors:
+Two questions. Which words did he mean to spell? How did he put them
+there? On December 24 he distinguished tapping from transcription. On
+December 26 he described his two registers in [his own words](https://derekbreden.com/words/#register).
+He can speak or tap either one. A reader who wants examples of a spell
+must check his choice and any later correction. An older undivided
+passage can stay undecided. Keep the words and what he asked for in them.
 
-| Register | What to trust | How to handle slips |
+| Input | What to trust | How to handle slips |
 | --- | --- | --- |
-| **Tapped** | Every character, apostrophe, capital, lower case letter, word split, line break, and punctuation mark is carefully crafted. | Parse every layer (`casting spells`); surface syntax issues softly (`warn`: tell the user, do not stop them). |
+| **Tapped** | Where he spelled, attend to every character, apostrophe, capital, lower case letter, word split, line break and punctuation mark. | Parse every layer (`casting spells`). Surface syntax issues softly (`warn`). |
 | **Voice-transcribed** | Fluid spoken intent, context, clarifications, and rants. | Ignore ASR noise (missing periods, dropped plurals like `"all additional task"`, comma splices, cursor landing outside `()`), **except** spans explicitly framed as spoken spells (e.g. *"that is a spell. Tell the user but do not stop them. That was the spell, end spell."*), which enter strict spell parsing. |
 
 ## Other recurring language (agent observations)

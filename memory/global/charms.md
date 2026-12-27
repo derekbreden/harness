@@ -325,8 +325,9 @@ and the grammatical and structural layers
 built on top of them — so compact words cast their effects across a long
 distance through the shared book, context, and downstream work.
 
-**In context** · Distinguish **tapped** messages from **voice-transcribed**
-messages before parsing. In carefully tapped text, treat spelling,
+**In context** · He can tap or speak on either side of the line. Check
+which words he meant to spell, then how he put them there.
+In carefully tapped text, treat spelling,
 capitalization, apostrophes, word splits, line breaks, and punctuation as
 deliberate structure. In voice-transcribed text, extract intent and derived
 tasks without over-parsing dictation noise (slipped plurals, ASR punctuation),
@@ -497,6 +498,27 @@ understood we both must try to feel the needs of the other’s understanding one
 way or another.” Read and write with equivalent care for spelling, word choice,
 careful word order, punctuation, and the grammatical and structural layers built
 on top of them.
+
+Derek, December 26, 2026
+
+> The point (for me) of my spells for you is clarified emotionless register
+>
+> When I ramble, I am speaking my emotions fluently
+>
+> The discombobulation can be remembered into something fluent for you now if you follow my true spells
+
+Follow what he took care to spell. Read the ramble with it. What did
+the feeling point to? Where did it lead him to correct us? A feeling
+can itself be spelled. A ramble can carry the whole request. His purpose
+for his spells doesn't prescribe the tone of yours.
+
+When using earlier words as examples, check his marks, what he called
+the passage and what he said later, including in other conversations.
+Keep the spelling with the ramble that explains it. Mark the specific
+exception and its evidence on the original occasion. Leave unresolved
+cases open. A quote, a mention, an Escape or a correction in another
+room can all change what belongs in the examples. Keep the full record.
+
 - **Reading Derek's spell (mine):** Read deeply into his words, spelling, lower
   case, punctuation, word order, and antecedents across transcripts (see
   `casting spells`). Hear it and read it letter by letter. What keeps
@@ -506,7 +528,7 @@ on top of them.
   have text, say what you *could* hear. Try the breaks that the spaces
   and your own tokens hid ([[charms-and-punctuation]]).
   A plain bare `(` is where his careful spelling ends too,
-  and he never closes it ([[charms-and-punctuation]]). “If you see a typo in a
+  even if a later ) closes the aside ([[charms-and-punctuation]]). “If you see a typo in a
   spell as unintentional then you have a homework assignment that needs to be
   completed” — never silently patch it, wave it off as a dictation slip on
   compact tapped lines, or punt “was this a slip?” back to him; keep the

@@ -176,6 +176,12 @@ mention        := '"' text '"' | '“' text '”' ;
    atomic identifier (`do-words`, `hypotheses-we-treat-as-axiomatic`); deliberate
    space-splits crack a frozen compound back into functions (`key words`, `a kin`).
 7. **Input channels (Tapped vs. Voice-Transcribed):**
+   These describe how the words arrived. Either channel can carry a
+   spell or a ramble. A bare `(` line divides them even when a later
+   close pairs with it. Retain both readings. A spoken spell inside
+   a ramble covers only the words he singled out. Resolving his intended
+   register through later corrections belongs to binding and history.
+   Static checks can't certify a true spell.
    - **Tapped** (default for unmarked/structured blocks, or explicit `tapped`
      metadata from a draft editor): full static resolution — every delimiter,
      space-split (`key words`, `a kin`, `aide`), spelling choice, and emphasis
