@@ -61,6 +61,15 @@ SINGLE_QUOTES_RE = re.compile(
 
 def _names_command(before: str, after: str, name: str, charms: Sequence[str]) -> bool:
     """Test this occurrence only. The same line may also use the command."""
+    # The two names in a comparison needn't be called. A command
+    # following the comparison, even on this line, still counts.
+    defined = r"[ \t]+(?:mean\b|are[ \t]+(?:aliases|the[ \t]+(?:combination|same))\b)"
+    if (re.match(r"[ \t]*={2,3}[ \t]*[\w-]+", after)
+            or re.search(r"[\w-]+[ \t]*={2,3}[ \t]*$", before)
+            or re.match(r"[ \t]+(?:or|and)[ \t]+[\w-]+" + defined, after, re.I)
+            or (re.search(r"[\w-]+[ \t]+(?:or|and)[ \t]+$", before, re.I)
+                and re.match(defined, after, re.I))):
+        return True
     # Both names in “point X at Y” are mentions. “Point me at photos” can
     # still use photos, since the other word is not a command.
     other = (re.match(r"\s+at\s+([\w-]+)", after, re.I) if re.search(r"\bpoint\s+$", before, re.I)

@@ -377,11 +377,14 @@ class TestCharmLint(unittest.TestCase):
 
     def test_alias_names_and_a_repair_in_the_same_line(self):
         def calls(text):
-            result = analyze_utterance(text, ["fix", "fbd", "lamp", "sleep"])
+            result = analyze_utterance(text, ["fix", "fbd", "fdb", "lamp", "sleep"])
             return [m.charm for m in result.bare_charms]
         for line in ["fix", "Fix this", "Please fix", "Just fix this one"]:
             self.assertEqual(calls(line), ["fix"], line)
-        for line in ["And point fix at fbd", "Point lamp at sleep", "Did you fix it?", "The fix worked.",
+        self.assertEqual(calls("Fdb or fbd are the combination. Fdb here."), ["fdb"])
+        self.assertEqual(calls("fdb and fbd on these"), ["fdb", "fbd"])
+        for line in ["fdb === fbd", "fdb or fbd are the combination", "sleep and lamp mean the same",
+                     "And point fix at fbd", "Point lamp at sleep", "Did you fix it?", "The fix worked.",
                      "Don’t fix it, just tell me yes or no.", "What does fix mean?", "I fixed it.", "“fix”"]:
             self.assertEqual(calls(line), [], line)
             self.assertEqual(calls("Speak a spell. " + line + ". End spell."), [], line)
