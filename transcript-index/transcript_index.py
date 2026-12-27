@@ -2965,6 +2965,40 @@ def _human_only_sql(turn="t", session="s"):
     return sql, [*HUMAN_ORIGINS, root, len(root) + 1, root + "/"]
 
 
+# A client put this block before the request, after any media names. Keep the
+# original in the index, including an archived turn whose log is unavailable.
+_CHAT_PREFACE = re.compile(
+    r"\A(?P<files>\[Attached: [^\r\n]+\]\r?\n\r?\n)?"
+    r"\[Chat Mode — Intellectual Partner\]\r?\n.+?\r?\n---(?:\r?\n\r?\n|\Z)", re.S,
+)
+
+
+def _chat_words(text):
+    if not text:
+        return text
+    prefix = _CHAT_PREFACE.match(text)
+    if not prefix:
+        return text
+    files, words = prefix["files"] or "", text[prefix.end():]
+    return files + words if words else files.rstrip("\r\n")
+
+
+def _human_chat_index(con):
+    """Re-match only wrapped inputs. Filtering highlighted hits would miss NOT and ^."""
+    candidates = con.execute("""
+        SELECT t.id, t.text FROM turns_fts JOIN turns t ON t.id=turns_fts.rowid
+          JOIN sessions s USING(session_key)
+         WHERE turns_fts MATCH '"Chat Mode Intellectual Partner"'
+           AND s.runtime='antigravity' AND t.role='user' AND s.is_subagent=0
+    """)
+    visible = {tid: body for tid, text in candidates if (body := _chat_words(text)) != text}
+    if visible:
+        con.execute("""CREATE VIRTUAL TABLE temp.chat_fts USING fts5(
+            text, tokenize='porter unicode61 remove_diacritics 2')""")
+        con.executemany("INSERT INTO chat_fts(rowid,text) VALUES (?,?)", visible.items())
+    return visible
+
+
 # FTS5 folds case, so a search for `self` also finds `Self`. These read the matched words back
 # as they were typed, so a search can say so and --case can keep only the query's case.
 CASE_ROWS = 100  # turns read for the `case:` line
@@ -3083,11 +3117,11 @@ def _match_case(terms, words):
     return best[2], best[1]
 
 
-def _turn_matches(con, q, terms, turn_id):
+def _turn_matches(con, q, terms, turn_id, table):
     """A turn's text with its matches marked, and {match as typed: (term, same case)}."""
     text = con.execute(
-        "SELECT highlight(turns_fts, 0, char(57344), char(57345)) FROM turns_fts"
-        " WHERE turns_fts MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
+        f"SELECT highlight({table}, 0, char(57344), char(57345)) FROM {table}"
+        f" WHERE {table} MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
     matches = [WORD_RE.findall(m) for m in set(MARKED_RE.findall(text))]
     return text, {" ".join(words): _match_case(terms, words) for words in matches}
 
@@ -3192,18 +3226,38 @@ def cmd_search(args):
             where.append("COALESCE(t.timestamp, s.ended_at) <= ?")
             params.append(args.until + "T99")
 
+        visible = {}
+        if args.human_only and args.runtime in (None, "antigravity"):
+            visible = _human_chat_index(con)
         # FTS discards punctuation before matching. Even a candidate set from FTS
         # would miss punctuation-only queries and fragments inside a word.
         if args.literal:
             source = "turns t"
             match = "instr(t.text, ?) > 0"
+            if visible:
+                match = """instr(CASE WHEN t.id IN (SELECT rowid FROM chat_fts)
+                             THEN (SELECT text FROM chat_fts WHERE rowid=t.id)
+                             ELSE t.text END, ?) > 0"""
             score = "0.0"
             order = "ts DESC, t.id DESC"
         else:
             source = "turns_fts JOIN turns t ON t.id = turns_fts.rowid"
             match = "turns_fts MATCH ?"
             score = "bm25(turns_fts) * CASE WHEN t.role = 'tool_summary' THEN 0.45 ELSE 1.0 END"
-            order = "rank ASC"
+            if visible:
+                # Keep the corpus rank for surviving hits. A NOT or ^ expression
+                # can also find a body which never matched the wrapped input.
+                source = """(
+                    SELECT rowid AS id, bm25(turns_fts) AS score FROM turns_fts
+                     WHERE turns_fts MATCH ?1 AND rowid NOT IN (SELECT rowid FROM chat_fts)
+                    UNION ALL
+                    SELECT c.rowid, COALESCE(
+                        (SELECT bm25(turns_fts) FROM turns_fts
+                          WHERE turns_fts MATCH ?1 AND rowid=c.rowid), bm25(chat_fts))
+                      FROM chat_fts c WHERE chat_fts MATCH ?1
+                ) hits JOIN turns t ON t.id=hits.id"""
+                match, score = "1", "hits.score"
+            order = "rank ASC, t.id ASC"
         if args.sort in ("newest", "oldest"):
             order = "ts DESC, t.id DESC" if args.sort == "newest" else "ts ASC, t.id ASC"
         extra_where = (" AND " + " AND ".join(where)) if where else ""
@@ -3266,12 +3320,16 @@ def cmd_search(args):
             turn_id = row.pop("turn_id")
             if row["reply"] is None:
                 del row["reply"]
+            elif turn_id in visible:
+                row["reply"] = _chat_words(row["reply"])
             if args.literal:
-                text = con.execute("SELECT text FROM turns WHERE id=?", (turn_id,)).fetchone()[0]
+                text = visible.get(turn_id) or con.execute(
+                    "SELECT text FROM turns WHERE id=?", (turn_id,)).fetchone()[0]
                 row.update(snip=_literal_snippet(text, q), matched=[q])
                 rows.append(row)
                 continue
-            text, matches = _turn_matches(con, q, terms, turn_id)
+            table = "chat_fts" if turn_id in visible else "turns_fts"
+            text, matches = _turn_matches(con, q, terms, turn_id, table)
             here = {i for i, same in matches.values() if same and i in orig_indices}
             elsewhere = {(i, m) for m, (i, same) in matches.items()
                          if i is not None and i in orig_indices and not same}
@@ -3287,8 +3345,8 @@ def cmd_search(args):
                 bridged.update(bridge_hits)
             if len(rows) < limit:
                 row["snip"] = _case_snippet(text, terms) if args.case else con.execute(
-                    "SELECT snippet(turns_fts, 0, '[', ']', ' … ', 28) FROM turns_fts"
-                    " WHERE turns_fts MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
+                    f"SELECT snippet({table}, 0, '[', ']', ' … ', 28) FROM {table}"
+                    f" WHERE {table} MATCH ? AND rowid = ?", (q, turn_id)).fetchone()[0]
                 row["matched"] = sorted(matches)
                 if bridge_hits:
                     row["voice_bridge"] = sorted(bridge_hits)
@@ -3386,8 +3444,14 @@ def cmd_show(args):
             params.extend(origins)
         if args.no_tools:
             where.append("role <> 'tool_summary'")
+        chat = args.human_only and sess["runtime"] == "antigravity"
+        if chat:
+            con.create_function("chat_words", 1, _chat_words)
+            where.append("chat_words(text) <> ''")
         sql = f"SELECT * FROM turns WHERE {' AND '.join(where)} ORDER BY seq ASC LIMIT ?"
         rows = con.execute(sql, params + [args.limit]).fetchall()
+        if chat:
+            rows = [dict(r, text=_chat_words(r["text"]), reply=_chat_words(r["reply"])) for r in rows]
 
         if args.json:
             print(json.dumps({"session": dict(sess), "turns": [dict(r) for r in rows]}, indent=2))

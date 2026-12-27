@@ -60,6 +60,14 @@ Pass `--human-only` to search `human`, `queue_op`, and `attachment` in main sess
 It also returns `cli_input` from conversations opened in Derek's own folders
 (`~/Developer` and the projects in it), where the words are his. Readers and
 checks started by scripts run in scratch folders or with no workspace, and stay out.
+
+For Antigravity, `search --human-only` and `show --human-only` leave out a
+leading `[Chat Mode — Intellectual Partner]` instruction block through its
+`---` separator. Attachment lines stay in place. The same words later in the
+request remain searchable. This applies before the result limit, even when
+the original file is offline. Omit `--human-only` to inspect the full input
+at the same turn number and byte offset.
+
 Search collapses Claude messages inherited by forks when project, timestamp,
 origin and text match. Each session still retains its copy in `show`. For every
 CLI conversation, scripted ones included, use `--origin cli_input`. The project filter matches the

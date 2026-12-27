@@ -228,6 +228,66 @@ class TranscriptIndexTests(unittest.TestCase):
             self.assertEqual(len(self.lookup("show", rows[0][0], "--human-only")["turns"]), 1)
             self.assertEqual(self.lookup("show", rows[2][0], "--human-only")["turns"], [])
 
+    def test_human_only_chat_preface_in_an_archived_index(self):
+        preface = "[Chat Mode — Intellectual Partner]\nLook for the sharpest answer.\n\n---"
+        files = "[Attached: one.jpg, two.jpg]\n\n"
+        words = [preface, "sharpest first", files + preface + "\n\nsharpest answer",
+                 preface + "\n\nSHARPEST edge", preface + "\n\nindigo"]
+        key = "antigravity:archived"
+        # Store existing rows directly. There is no local transcript to refresh.
+        with closing(ti.open_db(self.db_path)) as db, db:
+            db.execute("INSERT INTO sessions(session_key, runtime, session_id, cwd, archived)"
+                       " VALUES(?, 'antigravity', 'archived', ?, 1)", (key, str(ti.PERSONAL_CLI_ROOT)))
+            db.executemany("INSERT INTO turns(session_key, seq, role, origin, text, byte_offset)"
+                           " VALUES(?, ?, 'user', 'cli_input', ?, ?)",
+                           [(key, i, text, 100 * i) for i, text in enumerate(words, 1)])
+
+        def find(query, *args):
+            return self.lookup("search", query, "--indexed-only", "--human-only", *args)
+
+        for mode in (("--literal",), (), ("--case",)):
+            hits = find("sharpest", *mode, "--sort", "newest", "-n", "1")
+            self.assertEqual([r["seq"] for r in hits], [4 if not mode else 3])
+            self.assertNotIn("Look for", hits[0]["snip"])
+            self.assertEqual(find("Partner", *mode), [])
+        self.assertEqual([r["seq"] for r in find("sharpest", "--sort", "oldest")], [2, 3, 4])
+        full = self.lookup("search", "sharpest", "--indexed-only")
+        self.assertEqual([(r["seq"], r["rank"]) for r in find("sharpest")],
+                         [(r["seq"], r["rank"]) for r in full if r["seq"] in (2, 3, 4)])
+        self.assertEqual(find("indigo NOT Partner")[0]["snip"], "[indigo]")
+        self.assertEqual(find("^indigo")[0]["byte_offset"], 500)
+        self.assertEqual(find('"sharpest answer"')[0]["snip"], files + "[sharpest answer]")
+        self.assertEqual(find("Partner AND indigo"), [])
+        self.assertEqual(find(files + "sharpest", "--literal")[0]["seq"], 3)
+        shown = self.lookup("show", key, "--human-only", "--indexed-only", "-n", "2")["turns"]
+        self.assertEqual([(t["seq"], t["byte_offset"], t["text"]) for t in shown],
+                         [(2, 200, words[1]), (3, 300, files + "sharpest answer")])
+        self.assertEqual([t["text"] for t in self.lookup("show", key, "--indexed-only")["turns"]], words)
+        self.assertEqual(len(self.lookup("search", "Partner", "--indexed-only")), 4)
+
+    def test_human_only_chat_preface_keeps_attachments_examples_and_replies(self):
+        preface = "[Chat Mode — Intellectual Partner]\nLook for the sharpest answer.\n---\n\n"
+        path = ti.ANTIGRAVITY_CLI_DIR / "log.jsonl"
+        examples = ["Mentioned here\n" + preface + "again", "```\n" + preface + "```",
+                    "> " + preface + "quoted", preface.split("---")[0] + "incomplete"]
+        content = ("<USER_REQUEST>" + preface + "@[Quote] indigo\n---\nkeep this</USER_REQUEST>"
+                   "\n<ADDITIONAL_METADATA>\n@[Quote] is a [Text Block]:\nsharpest choice\n"
+                   "</ADDITIONAL_METADATA>")
+        self.write_records(path, {"type": "USER_INPUT", "content": content,
+                                  "media": [{"uri": "file:///sample.jpg"}]},
+                           *[{"type": "USER_INPUT", "content": x} for x in examples])
+        session, turns = ti.parse_antigravity_jsonl(
+            path, "live", {"workspace_uris": ti.PERSONAL_CLI_ROOT.as_uri()})
+        with closing(ti.open_db(self.db_path)) as db, db:
+            ti.upsert_session(db, session["session_key"], session, turns)
+        shown = self.lookup("show", "live", "--human-only", "--indexed-only")["turns"]
+        self.assertEqual([t["text"] for t in shown[1:]], examples)
+        self.assertEqual(shown[0]["text"], "[Attached: sample.jpg]\n\n@[Quote] indigo\n---\nkeep this")
+        reply = "[Attached: sample.jpg]\n\n> sharpest choice\n\nindigo\n---\nkeep this"
+        self.assertEqual(shown[0]["reply"], reply)
+        self.assertEqual(self.lookup("search", "indigo", "--human-only", "--indexed-only")[0]["reply"], reply)
+        self.assertEqual(self.lookup("search", "choice", "--human-only", "--indexed-only"), [])
+
     def test_claude_midturn_human_attachment_preserves_text_not_reminder(self):
         mid = {"type": "queued_command", "commandMode": "prompt", "humanTurn": True,
                "origin": {"kind": "human"}, "timestamp": "2026-12-24T19:06:04Z",
