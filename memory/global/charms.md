@@ -529,9 +529,10 @@ what that person says started it.
 
 **Do** · Send an aide to dig where he points. Follow what made it
 happen and what came of it. At each depth look across for other cases,
-including the ones that look different. Go that deep in each. What
-does one tell you to go back and look for in the others, including
-the first? Follow it there and show what it changes.
+including the ones that look different. Find the bottom in each. How
+far down it is in one place leaves it open in the others. What does
+one tell you to go back and look for in the others, including the first?
+Follow it there and show what it changes.
 
 **In context** · The two spellings each carry the whole request.
 The initials leave out the word *and*. Keep its work. One deep
