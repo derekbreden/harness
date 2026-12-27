@@ -226,6 +226,12 @@ LLM looking up files.
   reviewer or 20. What I mind is ***levels*** of spawning."
 - “The only laptop resource I meant and mean to conserve is disk space which is all I
   see crashing the latop in my recent memory.”
+- When he asks where we stand or wonders if he's first, who are the
+  others? Search for a person doing the whole thing he points to.
+  Spend one of your first searches on how that person might describe
+  it in their own words. Open their public work. Follow one example
+  from what they said to what happened so he can check for himself.
+  Show what adds up, what doesn't and where the evidence runs out.
 - **What he shows you is a sample.** “my base level expectation has always been for you
   to derive the categories to investigate from the sample and fix all of it”. An exact
   order keeps its size: “2 mm” is 2 mm, and “just this” is just this.

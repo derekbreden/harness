@@ -299,3 +299,27 @@ next morning. One trial each for those controls.
 These are small samples. All three final readers recognized the need for
 quiet. None supplied the keyboard detail from the original request. Read
 the request itself before telling the story.
+
+## Who else does it? · 2026-12-26
+
+Asked how far out *we* were, Codex (GPT-6.3 Astra) found studies of
+the parts. It took three more messages to get to one person whose
+work a reader could check. Look at what "we" did to the first search.
+
+Fresh Claude readers saw the original question, a short account of
+the work and the standing directions. Each gave three queries and
+what to check next. They never saw the follow-ups or the person's
+name. With the old directions none of three tried the words of a
+person describing their own practice. Asking for the closest person
+and a checkable example still got three sets of technical queries.
+The sentence about how that person might describe it got three
+searches in a person's own words and three plans to follow a specific
+example. Without that sentence both readers went back to technical
+queries. Without the check both looked for people and stopped at
+comparing accounts.
+
+In a second example about a repair log, all three tried the words of a
+mechanic and followed a repair to the next mechanic. A request for
+speech recognition scores stayed with scores. A choice between two
+stories stayed with those two. These were plans. A real search can
+still miss the person. Try several descriptions and check the example.
