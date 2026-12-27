@@ -1,9 +1,9 @@
 ---
 name: how-derek-reads-ai-replies
-description: "Derek skims AI replies, guesses, and recalibrates on the next one; lead with the point in his own words, and never rest it on an example borrowed from another assistant's text"
+description: "A skim and a close reading can be two passes over one page. Follow the words where Derek stopped and what he did next."
 metadata:
   type: user
-  model: Claude Code, claude-fable-5-2, max effort
+  model: Codex, gpt-6.3-astra, max effort
 ---
 
 Derek's words, 2026-12-16, in a Claude Code session, after correcting a drawing and the paragraph beside it:
@@ -24,7 +24,8 @@ Derek's words, 2026-12-24, in three messages of one Antigravity conversation. Th
 
 - Put the claim first, in his vocabulary. He may take in only the opening lines and the picture, then guess the rest.
 - A line he quotes back is the spot he is answering, and often where he stopped reading. Answer that spot. Check both above and below it for anything that still matters. He can answer two later questions and still be looking for the paragraph just above them. Check his later words and actions before bringing it forward. A quote alone tells you about the words he chose.
-- He has not read the other assistants' replies closely. An example from one of them reads to him as the writer's own, so say where it came from or leave it out.
+- Separate how far he got from how closely he read. He can skim the whole page and stop on one word when he comes back. He can stop to tell someone what that word got right. A selection can extend beyond what he read. A later reply can reach a line he initially left unread. Give the source of a borrowed example or leave it out.
+- When he asks, or you find yourself saying where or why he stopped, start with the documented occasions. Read the line, his own words about stopping and what happened next. Compare the occasions, including delight and curiosity. Keep trouble going on, a stop for another reason and a quote alone distinct. Follow the line back to the work. Keep a new example beside the earlier ones so the next reader can find them together.
 - A short correction from him is the recalibration step working as he intends. Take it in his terms and move on.
 
 Related: [[compressed-speech-and-parentheticals]], [[do-you-get-me]], [[productive-token-use]] (his time is the cost).

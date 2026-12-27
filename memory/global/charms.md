@@ -3,7 +3,7 @@ name: charms
 description: "The words Derek has taught readers to use without brackets, what to do, what to decide in context, and what to bring back"
 metadata:
   type: user
-  model: Antigravity, gemini-4-carbon, high effort
+  model: Codex, gpt-6.3-astra, max effort
 ---
 
 # Charms
@@ -726,26 +726,26 @@ walked on 2026-12-24:
 
 ## should
 
-**Do** · Check whether Derek already asked for the indicated rule, definition,
-or behavior — and whether it actually holds where future readers or tools
-follow it, or was misunderstood, narrowed, or missed. **Confirm back to him
-with “dida”** (it already did / already says this) **or “willa”** (it did not
-yet — or was misunderstood — so we will put it in place now) **for his
-“shoulda”**, citing what he asked before and where it landed or slipped.
+**Do** · In a check like “There should be many of those documented already”,
+drop *should* and read the claim it leaves. “There are many of those
+documented already.” What was true when he asked? Look in the work as well
+as in what he asked before. Check the live result and his words across
+conversations. Where a prior order applies, show him the closest turn
+and where it took hold or slipped. He need not have given one.
 
-**In context** · Resolve what “should” points to from the clause it sits in (a
-charm entry, a rule, a spec, or an earlier order) and check both the live
-files/book and the transcripts across apps before answering. When the answer is
-“willa”, show him the closest prior turn where it was asked or misunderstood
-and put the missing piece in place (especially when `should` sits inside
-`((…))`). Ordinary English uses of “should” (advice, hypotheticals, or general
-obligations not checking whether an earlier ask took hold) needn't trigger this
-charm.
+Tell him **dida** for what already held and where. For what was missing
+or misunderstood, **willa** means do the work to make it true, then
+check the result. Keep the earlier finding distinct from what changed.
+If an example was there, check the quantity he gave and where the next
+reader would find the others. A repair today cannot make an event happen
+yesterday. Leave an unsupported recollection open.
 
-**Open** · Whether a partial hit (asked before, recorded narrowly or in another
-note) always maps to “willa” with an explanation or warrants its own reply
-word; whether bare `should` triggers only on “should already …” / “shoulda”
-checks or wider past-expectation lines.
+**Derek, December 26, 2026** · “Drop the "should" (as we always do) and it
+becomes a claim that is true or false, but the dropped should indicates your
+task is move the false to true”
+
+Resolve the scope from the clause. A question asking for advice, a
+quotation or a hypothetical can use the same word without giving this order.
 
 **Evidence** · Derek, 2026-12-24, 13:17 (tapped): “((“spell” [[should]] already
 say this))” followed by “(Should as in I am pretty sure I asked for it but it
