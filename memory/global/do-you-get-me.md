@@ -1,6 +1,6 @@
 ---
 name: do-you-get-me
-description: "\"Do you get me?\" is a frame-alignment check, not rhetorical filler; slow down and play back the non-literal distinction or picture in your own words before running tools"
+description: "\"Do you get me?\" and \"Do you understand …?\" are frame-alignment checks, not rhetorical filler; slow down and play back the non-literal distinction or picture in your own words before running tools; when he answers it himself, start from his answer"
 metadata:
   type: feedback
   model: Antigravity, gemini-4-neon, xhigh effort
@@ -16,11 +16,13 @@ Derek's words (representative examples):
 - 2026-12-21, Codex: `"It makes all of our communication very shallow. Do you get me? No. No is the correct answer."`
 - 2026-12-23, Antigravity: `"Apologies, I see that was not specific enough because of what I saw in your thinking. I mean to say, that we could just drive the existing Antigravity and Codex and Claude Harnesses *and* start/stop them as I choose, so all the benefit of precisely the experience I have now, just compressed into something I can picture QR code scan install into my phone. Do you get me?"`
 - 2026-12-23, Antigravity (confirming this note): `"that \"do you get me\" specifically needing an extra slow down emphasis"`
+- 2026-12-28, Developer, Claude Code: `"Do you understand what happens to a human who has not encountered this use of language before when they encounter this page?"` and, under his `(`, `"Nothing happens."` The agent went to test the page. `"I didn't ask you "what happens" / I asked you "Do you understand what happens" and then I told you the answer to "what happens" so you can BEGIN TO UNDERSTAND"`
 
 **How to apply (agent reading, not Derek's words):**
 
 - Treat `"Do you get me?"` as a real stop-and-verify checkpoint, not rhetorical punctuation.
 - Before launching edits or long tool runs, play back the non-literal distinction, priority, or mental picture in your own words — including the default habit or literal reading you are *not* taking.
+- When he gives the answer himself, start from it. Don't test it or look it up. Say what you understand from it, what it changes in what you last said or did, and where you stop.
 - Never echo a glib `"Yes, I get you"` without checking whether your plan actually changed.
 
 Related: [[compressed-speech-and-parentheticals]], [[open-ended-asks]], [[how-derek-reads-ai-replies]].
