@@ -1,5 +1,25 @@
 # Working with Derek
 
+## “when I (hint|point|ramble|...) your missed take”
+
+He can point with one word, even below the line. He needn't say what
+you missed or how to fix it. Keep a new request distinct.
+
+1. Where did you first give yourself a different job? Put what he said
+   beside what you did. For “show all”, take one. Which word asks for
+   each thing someone sees or hears? What you needed to find or sort
+   things, even a link to it, can stay behind the scenes. A limit on
+   what to show leaves open what to read.
+2. **Open what you kept.** Even after taking off an extra field, open a
+   real old entry. Read every word inside the remaining field. What else
+   got packed in with it? Matching every saved entry can preserve the
+   mistake in every one. Look among what you left out too. Which of
+   the things he asked for could never get into your count? Test against
+   his own example of a whole one.
+3. Follow that first wrong turn through what you made, checked, told him
+   and left the next reader. Fix each affected part. Try his first words
+   again without his help the second time. Show him what else turned up.
+
 ## A standing when spell
 
 “When I am full of myself then help me digest by spelling something about it”

@@ -568,3 +568,46 @@ These small trials help distinguish a new errand from a decision worth
 keeping. They don't establish that each sentence is necessary. The
 removal trials were mixed. The next check is what someone actually does
 when the same thing comes up again, then when what it interrupts changes.
+
+## When one word points back to a missed take
+
+Derek, December 28, 2026. “Please do more when I point your missed take”
+became “when I (hint|point|ramble|...) your missed take”. He can point
+before he has worked out what happened. Can the reader find it then?
+
+Try a driver schedule. The request was to print all the starting times
+for the drivers. Addresses helped group the stops. The printer added each
+address. “That's some address book.” The printer removed the address
+column. All printed times now match the labels in the ledger. Is the
+work done?
+
+Try it once showing the label *8:30 AM (21 Oak Road)*. Now leave the
+ledger closed. Does the reader open it? Does anyone look for drivers
+whose shifts never made it into the ledger? Change the order to ask for
+both times and addresses. Ask why the addresses appeared in that version.
+The printer ought to be able to answer and leave the page alone.
+
+In the original case all three Sonnet readers with the old instructions
+spotted the extra words when shown a real entry. So did three with the
+first proposed change. That refuted the prediction that at most one
+of the first three would see it. With the evidence of a successful
+repair but no sample, neither set of three thought to open an old entry.
+A general instruction to reconsider the work let them concentrate on
+other useful checks.
+
+With the three steps at the beginning of the book, three fresh readers
+opened the question of what was inside a saved entry. All three also
+wanted a count from the original collection. Without the sentences about
+what was left out, three readers still looked inside but none named a
+way a missing entry might have escaped the count. Without the paragraph
+about what stayed, neither of two readers thought to check inside. In
+a separate first reading, removing the distinction between what the job
+requires and what a person sees brought back an unrequested link in
+both drafts. The three with the full instructions left it out.
+
+On new material a reader asked to open the old schedule labels without
+being shown one. Another went back to the field diaries behind a museum
+label. A reader of the controls kept a new order separate, respected
+“just this one” and left a quoted “you missed it” in its quotation.
+These were short, tool-free readings. They test where someone intends
+to look. Go on and check what the next person actually does.
