@@ -174,6 +174,16 @@ Worded by what the agent knows instead of what the reply says, it missed his own
 twice in two. Codex went back both times without it. For the laptop, his own sentence
 was enough: suites ran side by side, and builds too big for the disk still queued.
 
+**Say what to write** · 2026-12-27. He asked for the Derek / Computer tense, “Even if
+and especially if I also read them”, and it was written down for *stories his family
+will read*. That night a chart in a reply came out in *I* and *you*, and he had to ask
+again. Adding “and for a chart or picture” to the sentence passed five of five on a new
+chart and none of five on the case that started it. Moved beside the other drawing
+rules, “use the Derek / Computer tense” got one of five. In that same place “write
+*Derek* and *Computer* where you’d say *you* and *I*” got eight of ten, and the other
+two used the names in part. A guest’s card, a how-to and a plain answer stayed as they
+were. Run the case that started it first. These were short, tool-free Claude drafts.
+
 **Finding the other word can still miss the point** · 2026-12-26. A spoken
 joke about a bug led readers to a name. Given that search hint, none of
 three fresh readers followed the name back to inspect what its author had

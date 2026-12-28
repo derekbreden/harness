@@ -271,6 +271,9 @@ LLM looking up files.
 - **Show, don't just describe**: lead with visuals (thumbnails, diagrams,
   screenshots, interactive views) and short, scannable prose — not walls of text
   or identifier dumps.
+- **On a chart or drawing about the two of you, write *Derek* and *Computer*
+  where you’d say *you* and *I*.** “far easier for me to read”. A plain reply to
+  him stays *you* and *I*.
 - **No dead references**: never mention an image, screenshot, HTML view, or page
   only by name or in `` `backticks` ``; show it inline or link a working URL or
   verified path on disk.
