@@ -14,6 +14,7 @@ Project-specific `MEMORY.md` loading lives in each project's `.agents/rules/memo
 | File here | Linked as | What it does |
 | --- | --- | --- |
 | `rules/working-with-derek.md` | `~/.gemini/config/rules/working-with-derek.md` | always on: `../rules/working-with-derek.md` plus Antigravity `<agent-embed>` and gallery delivery |
+| `rules/working-style.md` | `~/.gemini/config/rules/working-style.md` | always on, continues with `../rules/working-style.md` in a separate file so the last instructions reach the reader |
 | `rules/commits-and-provenance.md` | `~/.gemini/config/rules/commits-and-provenance.md` | always on: `../rules/commits-and-provenance.md` (trailers, provenance, `git why`) |
 | `rules/memory.md` | `~/.gemini/config/rules/memory.md` | always on: `../rules/memory.md` (public memory layout & commit provenance) |
 | `rules/global-memory.md` | `~/.gemini/config/rules/global-memory.md` | always on: `../memory/global/MEMORY.md` |

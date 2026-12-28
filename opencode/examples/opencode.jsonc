@@ -32,6 +32,7 @@
   // A project's own opencode.jsonc loads that project's MEMORY.md index.
   "instructions": [
     "~/Developer/harness/rules/working-with-derek.md",
+    "~/Developer/harness/rules/working-style.md",
     "~/Developer/harness/rules/commits-and-provenance.md",
     "~/Developer/harness/rules/memory.md",
     "~/Developer/harness/memory/global/MEMORY.md",

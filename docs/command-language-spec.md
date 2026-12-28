@@ -145,11 +145,11 @@ mention        := '"' text '"' | '“' text '”' ;
    careful spelling."* It holds the rest of the message, opens inside it too,
    and is never an error (`memory/global/charms-and-punctuation.md`).
 2. **Attachment direction:**
-   - `((...))` and `(...)` attach **left (postfix)** to the immediately
-     preceding constituent (`words ((and punctuation))`, `**that** message
-     ((and this one))`, `new charm ((a kin to parenthetical))`), or **right
-     (prefix)** only when opening a clause after a leading pragma (`[[Oy vey]]
-     ((...)) please read...`).
+   - `((...))` and `(...)` usually qualify the preceding words
+     (`words ((and punctuation))`, `**that** message ((and this one))`,
+     `new charm ((a kin to parenthetical))`). Try the following words too
+     (`(faucet) lever`, `[[Oy vey]] ((...)) please read...`). Check the
+     grouping in the whole request. Preserve the original marks.
    - `<<` is strictly **postfix** (tags the clause to its left on the same
      line).
    - `word*` is strictly **postfix** (errata patch targeting a mis-typed word

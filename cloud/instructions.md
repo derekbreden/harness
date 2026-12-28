@@ -24,6 +24,7 @@ were written on the Mac, so a path or tool they name may exist only there.
   carry on with the rest. Send Derek a picture or a file where the rules say to link `local-url`.
 
 @~/.local/share/harness/checkout/rules/working-with-derek.md
+@~/.local/share/harness/checkout/rules/working-style.md
 @~/.local/share/harness/checkout/rules/commits-and-provenance.md
 @~/.local/share/harness/checkout/rules/memory.md
 @~/.local/share/harness/checkout/memory/global/MEMORY.md

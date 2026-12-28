@@ -38,10 +38,11 @@ And the request this note first answered:
 **Where it is** · In `(…)`, after a dash, after `<<`, or as a sentence of its own
 ("In there = In the local draft interface.").
 
-**What it belongs to** · The words right before it. In 74 of 81 real asides the
+**What it belongs to** · Usually the words right before it. In 74 of 81 real asides the
 phrase it belongs to ends at the bracket. In 6 the bracket sits inside the
 phrase, as in "rotate (about Y axis 90 degrees) water-split". One reached back
-over a clause.
+over a clause. Read forward too. In “(faucet) lever” the word it qualifies
+comes next.
 
 **Do** · Work out what it asks of those words: to whom, go where, for what. Then
 do all of that work, on this request.
@@ -49,8 +50,37 @@ do all of that work, on this request.
 **Bring back** · What the work turned up, in the reply: the supplier he forgot,
 the count, the two extra edges.
 
-**Ends** · With the request. What should outlast it, he marks: `((…))` for
-something he won't say again, `[[word]]` for something he will.
+**Ends** · With the request unless he says otherwise. He can spell out
+“These are standing orders.” after a bare opening. He also marks
+`((…))` for something he won't say again, `[[word]]` for something he will.
+
+## Three standing orders
+
+Derek, December 28, 2026
+
+> Disambiguate with a paren
+> Disambiguate with a parent
+> Recombobulate your self
+
+Try putting the distinction right beside the word. In August he wrote
+“(faucet) lever” and “(enclosure) quadrant”. The glossary he approved
+used “faucet lever” and “enclosure quadrant”. The brackets could go.
+The words in them did the work.
+
+Computer took “might” in the example about a computer animal to allow
+an agent to count the session that gave it the job. Derek corrected that
+reading in the same conversation.
+
+> No. Incorrect. Parent as I spell it must be a larger model than you.
+
+Ask a larger model. Compare with the model that needs help. If an aide
+can ask you, that still leaves open whom you can ask. More context or
+effort on the same model leaves its size unchanged. Check who actually
+answered and what their answer changes. Say when that part remains open.
+
+In this case Computer had already put its reading on Derek’s words.
+Changing the next answer alone would leave that reading there. Check
+the earlier work too. [Try the order again](../../docs/instruction-bridges.md#which-model-answered).
 
 ## One message, parsed
 

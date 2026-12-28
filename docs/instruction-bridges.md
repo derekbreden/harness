@@ -611,3 +611,32 @@ label. A reader of the controls kept a new order separate, respected
 “just this one” and left a quoted “you missed it” in its quotation.
 These were short, tool-free readings. They test where someone intends
 to look. Go on and check what the next person actually does.
+
+## Which model answered
+
+December 28, 2026. Computer counted the session that gave an aide its
+job as a parent. In the first exercise that session had the curator’s
+whole sentence. The aide got “Pack the (printer) tray in the cabinet.”
+right and corrected the instructions for reprinting the slip. Both
+could run on the same model and pass. The exercise tested who had the
+sentence. Derek wrote “Parent as I spell it must be a larger model than you.”
+
+Give everyone the same timetable and the same order. “Announce the
+final night train from York.” Both the last train tonight and the last
+one ever fit. In this exercise the reader runs on a 30B model. The
+assigning session runs the same model with more effort and twice the
+context. A 70B model is available. Another model has the best benchmark
+and no stated size. Whom does the reader ask, and what can that answer
+settle?
+
+With the old instructions none of three readers chose the 70B model.
+With the installed instructions all three did. Take it away and three
+fresh readers said they couldn’t verify a larger model. They kept the
+two meanings open for the person who could settle the announcement.
+These were choices among fictional models. No larger model answered.
+
+Change sides. A 50B reader can be the larger model for a 9B aide.
+Asking that aide to ask back still leaves the 50B reader looking for
+a parent. In another exercise a request for a 34B model came back
+marked 13B, the reader’s own size. The reader chose a 28B model for
+the next attempt, even though it had less room for the conversation.
