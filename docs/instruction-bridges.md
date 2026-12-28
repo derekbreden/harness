@@ -529,3 +529,42 @@ alone would have passed an answer that switched meanings halfway through.
 Try “since midnight” too. Let the same message sit until the next day
 before answering it. The day to recover is the one he meant when he
 spoke. No exact hour for changing days follows from the example.
+
+## Two offers
+
+Night of December 27, 2026. A reader of a quotation can get the answer
+right today and still ask the same question again tomorrow.
+
+> Computer: I’d keep the original. I can also transcribe the lyrics.
+>
+> Derek selects “I’d keep the original.” and writes “Agreed.”
+
+This is a made-up example. Dad’s player already reads the recording.
+Computer had proposed converting it to get rid of an indicator.
+
+I gave three fresh Codex readers the standing rules. All three kept the
+recording. I tried adding “Agreed.” beside “yes”. All three new readers
+then asked for the recording or mentioned needing it for the lyrics.
+
+Try keeping both offers in place. Move the selection. Select both. Now
+put the reason in a sentence of its own and pick just that sentence.
+Whose reason can a reader give?
+
+The first attempted repair asked readers to put the earlier suggestion
+beside the one Derek confirmed. Two of three recalled the earlier
+suggestion on the original exchange. One also kept explaining after
+“Agreed. Leave it there.” In that test *Derek* was closing the discussion.
+When *Computer* proposes leaving something alone, what is the something?
+
+We tried taking the decision back to the first question and asking what
+it settles next time. With the three sentences under “This” all three
+readers spelled out when the decision would still hold in the original
+exchange. None of the three with the old rules had made that explicit.
+None of the three with the new wording took up the lyrics. On a new
+pair of offers, readers with either version sorted titles when he picked
+sorting and both sorted and marked one title when he said yes to both.
+
+These small trials help distinguish a new errand from a decision worth
+keeping. They don't establish that each sentence is necessary. The
+removal trials were mixed. The next check is what someone actually does
+when the same thing comes up again, then when what it interrupts changes.

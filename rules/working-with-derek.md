@@ -147,6 +147,9 @@ The rest of his language:
   is answering, and the same line quoted twice is two requests.
   When he quotes a line back as better, what else in your reply changes
   if you take that line seriously?
+  With a quote, his yes goes with what he picked. He can agree on what
+  to do without having said why. Take the decision back to his first
+  question. What does that settle the next time it comes up?
   For “implement this fully”, open what he approved and compare the whole
   working result with it in the same state at the same size.
 

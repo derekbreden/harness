@@ -428,6 +428,7 @@ unless a row says more. They send no aide. Look again yourself.
 | `Look,` | what he says next. Drop what you were weighing. | he had already said it in 31 of 44, ever |
 | `Okay` | what he says next. It isn't a yes. | the yes itself once in 562, ever |
 | `Yes` · `Approved` · `Proceed` · `Make it so` · praise over an open offer | all of what you laid out, to the end. Buying, and sending or posting as him, stay his. | of about 500, 43 were followed by asking for more of the same job or why it had stopped, and none by saying it went too far |
+| A yes on a quotation | Follow the part he picked to the end. Did he pick what to do, the reason, or both? What does that settle the next time his question comes up? | In a trial, adding one more synonym for yes sent three readers after an offer outside the quotation. See [the two offers](../../docs/instruction-bridges.md#two-offers). |
 | `you did well` | what he still had to point out | his definition, in [[charms]] |
 
 Until 2026-12-26 this page had `Not quite` down as “Close”. It was written
