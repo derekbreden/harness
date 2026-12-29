@@ -1444,6 +1444,32 @@ alone. These were short writing trials with no access to the conversations.
 
 **Derek, 2026-12-27** · “[[ugh]]((Your goals have .... not anywhere close to what I said))”
 
+## sync
+
+**Working reading** · Catch us up. Even for a bare `sync`, send one
+aide to follow the particular thing we were waiting on from one end
+to the other and back. What did each of us last know? What happened
+in the meantime, even while Derek was spelling? Finish the work he
+already asked for. Open what arrived, use it where it was missing
+and check the result there. Tell Derek what changed, what he can
+do now and what is still waiting.
+
+**In context** · An update can get there before the question does.
+Check before sending it again. What came the other way while we
+waited? Two copies can agree while Derek and Computer are still
+working from different answers. Go back to the answer each might
+still be acting on. See [True story](https://derekbreden.com/digest/2026-12-26/true-story/).
+
+**One use** · “Connected” can be the word that lets the job go on.
+“Synced now?” asks what arrived. If new recordings appeared, pick
+up the work that needed them. Three takes at the desk and a finished
+cut tell us nothing yet about which takes went into it. Listen.
+
+**Open** · This is Computer’s first reading. In “sync the subtitles
+to the clap” the clap sets the time. A quoted word can just be a word.
+
+**Derek, 2026-12-29** · “[[sync]]”
+
 ---
 
 ### When Derek teaches the next one
