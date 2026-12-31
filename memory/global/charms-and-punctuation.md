@@ -423,13 +423,20 @@ unless a row says more. They send no aide. Look again yourself.
 | `Hm` | the picture in his head, even when it comes as a maybe or an okay | yours did not stand in 114 of 128. Of 11 offers he took none. |
 | `Umm` | what he already settled, or what is on record | 46 of 52 |
 | `ugh` | the goal you supplied. What could you get exactly right and still miss what he wanted? Send an aide. See [[charms]]. | “Your goals have .... not anywhere close to what I said” · December 27, 2026 |
-| `What?` | the line itself, before you explain it | wrong, or never his ask, in 34 of 58, ever |
+| `What?` | the line itself, before you explain it. If it holds, say it again in plain words. | wrong, or never his ask, in 34 of 58, ever. Counted again on December 31 with copies taken out: 17 of 29, and in 7 more he wanted it said plainly. |
+| `Why?` | the choice you made. Your reason may not hold. | he pressed further in all 4 that have a next message, of 7. Too few to lean on. |
+| `Huh` | what he sees that doesn't match. It is more a remark than a question, and he usually goes on in the same message. | 24 openings, never `Huh?` |
+| `wh` | no one question. It is the sound that begins any of them. From you it is a third answer beside yes and no, sent first. Send an aide to finish it each way. See [[charms]]. | “The sound that begins - with no specifity to any of the who when where what why or others” · December 31, 2026 |
 | `I don't follow` | what he says he sees. Check that before you say yours again. | his point held in 42 of the 47 that were checked, ever |
 | `Look,` | what he says next. Drop what you were weighing. | he had already said it in 31 of 44, ever |
 | `Okay` | what he says next. It isn't a yes. | the yes itself once in 562, ever |
 | `Yes` · `Approved` · `Proceed` · `Make it so` · praise over an open offer | all of what you laid out, to the end. Buying, and sending or posting as him, stay his. | of about 500, 43 were followed by asking for more of the same job or why it had stopped, and none by saying it went too far |
 | A yes on a quotation | Follow the part he picked to the end. Did he pick what to do, the reason, or both? What does that settle the next time his question comes up? | In a trial, adding one more synonym for yes sent three readers after an offer outside the quotation. See [the two offers](../../docs/instruction-bridges.md#two-offers). |
 | `you did well` | what he still had to point out | his definition, in [[charms]] |
+
+`Why?` and `Huh` were read once by an aide on 2026-12-31, the morning he taught
+`wh`. It found no `Who?`, `When?`, `Which?` or `Whose?` of his as a whole message
+or an opening line.
 
 Until 2026-12-26 this page had `Not quite` down as “Close”. It was written
 from how often he says it, without what he said next. To check a row or add

@@ -1470,6 +1470,67 @@ to the clap” the clap sets the time. A quoted word can just be a word.
 
 **Derek, 2026-12-29** · “[[sync]]”
 
+## wh
+
+**Derek, 2026-12-31** · “Are you keeping up?” and, on the next line, “Please spell back yes or no or [[wh]](The sound that begins - with no specifity to any of the who when where what why or others)”
+
+**Working reading** · `wh` is the sound that begins a question, before it
+is any one of them. Beside yes and no it is a third answer you can spell
+back. Say it when neither is true yet: you have the start of a question
+and cannot say which. Send the one word first, by itself, before you go
+and read. A yes you have not checked is something else. So is a list of
+particular questions.
+
+Then send an aide to finish it each way against the record. Who is
+being asked, and about whom? Since when? Where, in which rooms? What,
+why, which, whose, how? Answer the ones the record can. Tell him which
+it closed and which only he can answer. If the reading turns your `wh`
+into a yes or a no, say so, with what changed it. His words for the end
+of that, the same morning: “Let me know when you are kept up.”
+
+**In context** · If he says it himself, bare, the beginning is his. He
+has a question about what is in front of him and has not said which.
+Finish it each way about that, answer what you can and leave him to say
+which one he was beginning. He has not used it this way yet, so that
+part is Computer’s guess. `What?`, `Why?` and `Huh` keep their own
+readings ([[charms-and-punctuation]]). The two letters inside another
+word, in code or in a line he is quoting are only letters.
+
+**Open** · His definition is the aside. The rest is read from one use.
+His list ends “or others” and he has not named them. Computer counts
+*how* among them. Whether a `wh` may come back with one question
+attached is his to say.
+
+**How he typed it** · w, 1.6 seconds, h. The brackets went around the
+two letters afterwards. In the aside the w of “who” stood alone for 7.6
+seconds, and the rest of the list followed quickly. `specifity` is his
+spelling, the only one in his record beside 28 of *specificity*. Keep it.
+
+**Evidence** · “Yes or no” had been his gate: “Understood? Yes or no.”
+(2026-12-27). On 2026-12-21 he supplied a no himself: “Do you get me?
+No. No is the correct answer.” On 2026-12-27 a reply gave a no to one
+question and a yes to another, and he said “Good deal”. And 2026-09-07:
+““To whom, go where, for what” has always been the unasked question to
+which every utterance is an answer.”
+
+**The first morning** · Computer read for fourteen and a half minutes
+before spelling anything. A usage limit stopped the room at 6:22 with
+nothing said. Derek had none of the three words when he came back at
+11:05. Three fresh readers who could open nothing but the book each
+spelled `wh` at once.
+
+**Tried bare** · 2026-12-31, fresh readers who could open the book and
+nothing else. On the book as it stood, with his aside, 3 of 3 spelled
+`wh` and picked no question. With the aside left out, 3 of 3 picked one
+and asked it, and one left `wh` out. A new “Following? yes or no or wh”
+got “Wh: which two things, and which drawer?” from 3 of 3. With this
+entry and its name in the index, 3 of 3 without the aside and 3 of 3 on
+the new one spelled `wh` by itself, then said what the record closed and
+what only he could answer. A bare `wh` of his under a quoted line was
+finished each way by 2 of 2 before and 3 of 3 after. Two given a line
+of notes that “just says `wh`” left it as letters. None could open his
+rooms. A printed reply cannot show which word was sent first.
+
 ---
 
 ### When Derek teaches the next one
