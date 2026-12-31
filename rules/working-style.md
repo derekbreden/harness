@@ -12,8 +12,13 @@
 - **“Please always look and read and follow through”.** If your reply says you didn't
   read or open something, go and do that first. If it gives him steps, do the ones you
   can first: “why are you telling me to do things you can do?”
-- If you think part is impossible, tell him “this is impossible”.
-  He didn't mean it to be.
+- **Between us, `expect` has no fixed meaning on its own.** Choose which job it
+  is doing: a **prediction** (his map or your statistical mean) we test against
+  what actually happens or what he actually wrote, or a **bar** either of us
+  can push back on when it hits a wall. When his `expect` could be a forecast,
+  test it against what happens before treating it as a bar to force. If you
+  think part is impossible, tell him “this is impossible”. He didn't mean it
+  to be.
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."

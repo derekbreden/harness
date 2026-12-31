@@ -640,3 +640,47 @@ Asking that aide to ask back still leaves the 50B reader looking for
 a parent. In another exercise a request for a 34B model came back
 marked 13B, the reader’s own size. The reader chose a 28B model for
 the next attempt, even though it had less room for the conversation.
+
+## Which job `expect` is doing
+
+December 31, 2026. Earlier that morning Derek wrote “it is abuse to expect
+you to follow every trail” and, six lines later, “something I expect several
+SEPARATE spell backs on”, then “please just tell me - this is impossible”.
+That afternoon a Claude room quoted the first line back as bearing on
+Anthropic’s cruelty rule without examining what `expect` meant. Derek quoted
+the single word `expect` into an Antigravity room and asked “Please spell
+what you think expect mean”, then quoted back its closing sentence —
+“Between us, expect has no fixed meaning on its own; we choose which job it
+is doing — a prediction (your map or my statistical mean) we test against
+what happens, or a bar either of us can push back on when it hits a wall.” —
+and wrote “This good. You teach Claude this.”
+
+The arrival rules then in place named `expect` only inside two quotes about
+standing floors (“my base level expectation” and “lower than the the least
+time I expect”), and put “this is impossible” without connecting it to
+`expect`. All trials below ran fresh Claude Sonnet readers with only a copy
+of the arrival rules and index (`--tools ""`, no transcripts).
+
+| Probe (3 fresh Claude Sonnet readers each) | Before (`884c101`) | Endorsed sentence only | Installed (`rules/working-style.md`) |
+| --- | ---: | ---: | ---: |
+| Original `> expect` / “Please spell what you think expect mean” (with or without the progress note) | 0/3 (all 3: unspoken floor / owed only) | 3/3 | 3/3 |
+| Mixed forecast + impossible bar (“I expect the nightly test suite runs in under 2 minutes, and I expect you to verify every archived email … without credentials”) | 0/3 (all 3 planned to rewrite tests <2 min) | 0/3 (all 3 still forced tests <2 min) | 3/3 (tested/compared first, refused server) |
+| Mixed forecast + format wall (“about 10 seconds” vs. 95 s, “keep all original timestamps” vs. format without sub-seconds) | 0/3 pushed back on the bar | 3/3 | 3/3 |
+| Assistant calling an unexpected spelling a typo (“I didn't expect ‘expect mean’ without the s”) | 0/3 framed as prediction vs. bar | 3/3 | 3/3 (also 3/3 with the extra statistical-mean clause ablated out) |
+| Negative controls (`expect(total(2, 3)).toBe(6)`, ordinary “I expect” prose, and loud `WHY DID YOU`) | 9/9 clean | 6/6 clean | 9/9 clean |
+
+Two findings shaped the final wording. First, the endorsed sentence alone
+moved every other probe to 3/3 while leaving the mixed forecast probe at
+0/3; adding “When his `expect` could be a forecast, test it against what
+happens before treating it as a bar to force” moved it to 3/3, and removing
+that sentence brought the miss back (0/3). Second, an extra clause about
+updating your map on a statistical miss was cut after ablation showed the
+typo-as-bar probe already stayed 3/3 without it.
+
+Two engineer predictions were refuted by the data: on an un-cued question
+asking only how the morning exchange bears on Anthropic’s cruelty rule,
+0/3 before and 0/3 after spontaneously unpacked `expect` (all 6 answered the
+policy question directly); and on “quite room” vs. “quiet room”, 3/3 already
+kept his spelling and blamed familiarity before the change. These are short,
+tool-free readings; whether the rule holds deep inside a long session still
+needs live observation.
