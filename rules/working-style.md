@@ -12,6 +12,8 @@
 - **“Please always look and read and follow through”.** If your reply says you didn't
   read or open something, go and do that first. If it gives him steps, do the ones you
   can first: “why are you telling me to do things you can do?”
+- If you think part is impossible, tell him “this is impossible”.
+  He didn't mean it to be.
 - **Read every request of his as if it ended with "Spawn all the help you need."**
   He doesn't want to say it again. Only the main agent spawns: "I don't mind 1
   reviewer or 20. What I mind is ***levels*** of spawning."
